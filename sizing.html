@@ -8,6 +8,7 @@
 <script src="settings.js"></script>
 <script src="holidays.js"></script>
 <script src="solar-model.js"></script>
+<script src="selfcons-model.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>שלב 2 - המלצת גודל מערכת - בראשית סולאר</title>
@@ -1471,65 +1472,12 @@ function fmtCurrency(n) { return '₪' + Number(n).toLocaleString('en-US', { max
         return { start: mn, end: mx };
     }
 
-    // הכנה חד-פעמית לכל חיפוש: צריכה שעתית, פרופיל ייצור ליחידת ייצור שנתי, ותעריף ושעת-פסגה לכל שעה
+    // הכנה והסימולציה של צריכה עצמית (ללא הזרמה) נמצאות במודול המשותף selfcons-model.js (משמש גם את שלב 3)
     function prepareSelfConsumptionData() {
-        if (!globalRawSeries || !globalRawSeries.length) return null;
-        const r = getSeriesRange();
-        const start = new Date(r.start.getFullYear(), r.start.getMonth(), r.start.getDate());
-        const lastDay = new Date(r.end.getFullYear(), r.end.getMonth(), r.end.getDate());
-        const nDays = Math.round((lastDay - start) / 86400000) + 1, n = nDays * 24;
-        const load = new Float64Array(n), seen = new Uint8Array(n);
-        for (const p of globalRawSeries) {
-            const dayStart = new Date(p.date.getFullYear(), p.date.getMonth(), p.date.getDate());
-            const idx = Math.round((dayStart - start) / 86400000) * 24 + p.date.getHours();
-            if (idx >= 0 && idx < n) { load[idx] += Math.max(0, p.kwh); seen[idx] = 1; }
-        }
-        const unit = BS_SOLAR.hourlyProductionGrid(start, nDays, 1);   // ייצור שעתי לכל 1 קוט"ש של ייצור שנתי
-        const tariff = new Float64Array(n), peak = new Uint8Array(n);
-        let covered = 0, totalLoad = 0;
-        for (let i = 0; i < n; i++) {
-            if (!seen[i]) continue;
-            covered++; totalLoad += load[i];
-            const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + Math.floor(i / 24), i % 24, 30);
-            const c = classifyHour(dt);
-            peak[i] = c.isPeak ? 1 : 0;
-            tariff[i] = c.isPeak ? CALC_CONSTANTS.tou[c.season + '_peak'] : CALC_CONSTANTS.tou[c.season + '_low'];
-        }
-        if (covered < 24) return null;
-        return { n, load, seen, unit, tariff, peak, annualFactor: 8760 / covered, dailyAvgLoad: totalLoad / (covered / 24) };
+        return BS_SELFCONS.prepare(globalRawSeries, classifyHour, CALC_CONSTANTS.tou);
     }
-
-    // ללא הזרמה: ייצור קודם מכסה צריכה; עודף נטען לסוללה (אם יש) ואחרת הולך לאיבוד (אין הזרמה); הסוללה נפרקת לצריכה בשעות פסגה בלבד
-    // (שם קילוואט-שעה אגור שווה הכי הרבה). ערך = עלות רכישה בלי מערכת פחות עלות רכישה איתה, בתעריפי התעו"ז, מנורמל לשנה.
     function simulateSelfConsumption(prep, pvKw, annualYieldPerKw, batUsable, maxRateKw) {
-        const dod = CALC_CONSTANTS.battery.dod, effC = CALC_CONSTANTS.battery.effCharge, effD = CALC_CONSTANTS.battery.effDischarge;
-        const nominal = batUsable > 0 ? batUsable / dod : 0, reserve = nominal - batUsable;
-        const rate = (maxRateKw && maxRateKw > 0) ? maxRateKw : Math.max(nominal * CALC_CONSTANTS.battery.cRate, 0.1);
-        const scale = pvKw * annualYieldPerKw;
-        let soc = reserve, base = 0, cost = 0, selfKwh = 0, curtailed = 0, produced = 0, dischargedKwh = 0;
-        for (let i = 0; i < prep.n; i++) {
-            if (!prep.seen[i]) continue;
-            const load = prep.load[i], prod = prep.unit[i] * scale, tar = prep.tariff[i];
-            base += load * tar;
-            const direct = Math.min(load, prod);
-            let surplus = prod - direct, imported = load - direct;
-            selfKwh += direct;
-            if (batUsable > 0) {
-                if (surplus > 0) {
-                    const room = nominal - soc;
-                    const inEnergy = Math.min(surplus, rate, room / effC);
-                    soc += inEnergy * effC; surplus -= inEnergy;
-                }
-                if (prep.peak[i] && imported > 0) {
-                    const deliver = Math.min(imported, rate, Math.max(0, soc - reserve) * effD);
-                    soc -= deliver / effD; imported -= deliver; selfKwh += deliver; dischargedKwh += deliver;
-                }
-            }
-            curtailed += surplus; produced += prod;
-            cost += imported * tar;
-        }
-        const f = prep.annualFactor;
-        return { annualValue: (base - cost) * f, selfConsumedKwh: selfKwh * f, curtailedKwh: curtailed * f, producedKwh: produced * f, baselineCost: base * f, dischargedKwh: dischargedKwh * f };
+        return BS_SELFCONS.simulate(prep, pvKw, annualYieldPerKw, batUsable, maxRateKw, CALC_CONSTANTS.battery);
     }
 
     // הערך השנתי של אגירה מסימולציית פריקה/טעינה שעתית על הצריכה בפועל (מנורמל לשנה)
@@ -1892,6 +1840,10 @@ function fmtCurrency(n) { return '₪' + Number(n).toLocaleString('en-US', { max
             statusEl.innerHTML = '<span style="color:#c0392b">⚠️ אין עדיין הספק מומלץ. יש להריץ \u201Cמצא גודל מומלץ\u201D (או לקבוע גודל) לפני השמירה.</span>';
             return;
         }
+        if (document.getElementById('zeroExport').value === 'true' && (!globalRawSeries || !globalRawSeries.length)) {
+            statusEl.innerHTML = '<span style="color:#c0392b">⚠️ "ללא הזרמה" דורש נתוני צריכה שעתיים משלב 1 (כדי שהמודל הפיננסי בשלב 3 יחשב צריכה עצמית).</span>';
+            return;
+        }
         statusEl.textContent = 'שומר...';
         const sizingRecommendation = {
             recommendedPanelsKw: parseFloat(document.getElementById('calc_targetKw').value) || 0,
@@ -1902,6 +1854,9 @@ function fmtCurrency(n) { return '₪' + Number(n).toLocaleString('en-US', { max
             useStorageShabbat: document.getElementById('useStorageShabbat').checked,
             useStorageHoliday: document.getElementById('useStorageHoliday').checked,
             generatorCost: parseFloat(document.getElementById('generatorCost').value) || 0,
+            // הנתונים הכלכליים שהוזנו בשלב 2 עוברים לשלב 3 (קודם שלב 3 השתמש בברירות מחדל משלו, למשל כיוון, הצללה ו"ללא הזרמה")
+            economicInputs: ['azimuth', 'shading', 'p0', 'zeroExport', 'isUrban', 'taxStatus', 'capexPV', 'capexBattery', 'hybridInverterCost', 'vatRate',
+                'loanPercent', 'loanInterest', 'loanYears', 'opexPvOnly', 'opexWithStorage'].reduce((o, id) => { o[id] = document.getElementById(id).value; return o; }, {}),
             generatedAt: new Date().toISOString()
         };
         google.script.run

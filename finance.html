@@ -7,6 +7,8 @@
 <script src="gas-shim.js"></script>
 <script src="settings.js"></script>
 <script src="holidays.js"></script>
+<script src="solar-model.js"></script>
+<script src="selfcons-model.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>שלב 3 - מודל פיננסי - בראשית סולאר</title>
@@ -655,7 +657,7 @@
     }
 
 
-    function runFinancialModel(capacityKw, batteryUsableKwh, tariffPerKwh, inputs, peakDayCounts, simAnnualValueOverride) {
+    function runFinancialModel(capacityKw, batteryUsableKwh, tariffPerKwh, inputs, peakDayCounts, simAnnualValueOverride, selfConsAnnualValue) {
         const annualYieldPerKw = CALC_CONSTANTS.yieldBase * inputs.azimuth * inputs.shading;
         const pvCostExVat = capacityKw * inputs.capexPV;
         const batteryNominalKwh = batteryUsableKwh > 0 ? batteryUsableKwh / CALC_CONSTANTS.battery.dod : 0;
@@ -675,9 +677,11 @@
 
         // אם קיימת תוצאת סימולציה שעתית אמיתית (מבוססת קובץ צריכה בפועל) - היא מחליפה את נוסחת
         // ההערכה הגנרית של ערך הארביטראז'. אחרת נופלים חזרה על ההערכה המבוססת ימי-פסגה בלוח השנה.
-        const batteryArbRevenue = (typeof simAnnualValueOverride === 'number')
+        // ללא הזרמה: הערך הוא חיסכון בצריכה עצמית (סימולציה שעתית, כולל תרומת האגירה), ולא מכירה לרשת. אותה לוגיקה כמו בשלב 2.
+        const zeroSelfCons = !!inputs.zeroExport && typeof selfConsAnnualValue === 'number';
+        const batteryArbRevenue = zeroSelfCons ? 0 : ((typeof simAnnualValueOverride === 'number')
             ? simAnnualValueOverride
-            : calcBatteryArbitrageRevenue(batteryUsableKwh, peakDayCounts, capacityKw, tariffPerKwh);
+            : calcBatteryArbitrageRevenue(batteryUsableKwh, peakDayCounts, capacityKw, tariffPerKwh));
         const usedSimulation = typeof simAnnualValueOverride === 'number';
         const shabbatCount = inputs.useStorageHoliday ? 60 : (inputs.useStorageShabbat ? 50 : 0);
         const shabbatSavings = batteryUsableKwh > 0 ? inputs.estShabbatLoad * inputs.genCost * shabbatCount : 0;
@@ -690,7 +694,7 @@
             const degradationFactor = year === 1 ? 1 : Math.max(0, 1 - CALC_CONSTANTS.degradation * (year - 1));
             const energyProduced = annualYieldPerKw * capacityKw * degradationFactor;
             const premium = (inputs.isUrban && year <= CALC_CONSTANTS.urbanPremiumYears) ? CALC_CONSTANTS.urbanPremium : 0;
-            const revSolar = inputs.zeroExport ? 0 : energyProduced * (tariffPerKwh + premium);
+            const revSolar = inputs.zeroExport ? (zeroSelfCons ? selfConsAnnualValue * degradationFactor : 0) : energyProduced * (tariffPerKwh + premium);
             const revenue = revSolar + batteryArbRevenue + shabbatSavings;
 
             const financing = year <= inputs.loanYrs ? pmtYearly : 0;
@@ -741,7 +745,8 @@
             paybackYear: paybackYear,
             cashFlowsEquity,
             usedSimulation,
-            batteryArbRevenue
+            batteryArbRevenue,
+            selfConsAnnualValue: zeroSelfCons ? selfConsAnnualValue : null
         };
     }
 
@@ -788,11 +793,21 @@
             return;
         }
 
-        const pvOnly = runFinancialModel(inputs.targetKw, 0, tariffNoStorage, inputs, globalPeakDayCounts);
+        // ללא הזרמה: ערך הצריכה העצמית מסימולציה שעתית על הצריכה בפועל (נדרשים נתוני צריכה משלב 1)
+        let scPv = null, scBat = null;
+        if (inputs.zeroExport) {
+            const prep = BS_SELFCONS.prepare(globalRawSeries, classifyHour, CALC_CONSTANTS.tou);
+            if (!prep) { alert('"ללא הזרמה" דורש נתוני צריכה שעתיים משלב 1. יש לחזור לשלב 1 ולשמור ניתוח צריכה.'); return; }
+            const yieldPerKw = CALC_CONSTANTS.yieldBase * inputs.azimuth * inputs.shading;
+            const rateKw = Math.max(0, parseFloat((document.getElementById('inverterPowerKw') || {}).value) || 0);
+            scPv = BS_SELFCONS.simulate(prep, inputs.targetKw, yieldPerKw, 0, rateKw, CALC_CONSTANTS.battery);
+            scBat = BS_SELFCONS.simulate(prep, inputs.targetKw, yieldPerKw, actualBatteryKwh, rateKw, CALC_CONSTANTS.battery);
+        }
+        const pvOnly = runFinancialModel(inputs.targetKw, 0, tariffNoStorage, inputs, globalPeakDayCounts, undefined, scPv ? scPv.annualValue : undefined);
         const simMatchesCurrentBattery = globalHourlySimResult && Math.abs(globalHourlySimResult.totals.batteryNominalKwh * CALC_CONSTANTS.battery.dod - actualBatteryKwh) < 0.5;
         const simOverride = simMatchesCurrentBattery ? globalHourlySimResult.totals.batteryArbitrageValue : undefined;
         const simIsStale = globalHourlySimResult && !simMatchesCurrentBattery;
-        const withBat = runFinancialModel(inputs.targetKw, actualBatteryKwh, tariffWithStorage, inputs, globalPeakDayCounts, simOverride);
+        const withBat = runFinancialModel(inputs.targetKw, actualBatteryKwh, tariffWithStorage, inputs, globalPeakDayCounts, simOverride, scBat ? scBat.annualValue : undefined);
 
         globalSimulationData = { pvOnly, withBat, inputs, reportYear, simPeriod: globalHourlySimResult ? globalHourlySimResult.simPeriod : null };
         displayCalcResults(pvOnly, withBat, inputs, simIsStale);
@@ -819,6 +834,7 @@
                     <div class="tip-inputs">מזין: קיבולת אגירה, מספר ימי-פסגה בשנה (מחושב מלוח שנה), הפסדי טעינה/פריקה (7%/6%)</div>
                 </span></span>
             </td><td>-</td><td>${fmtCurrency(bat.batteryArbRevenue)} ${bat.batKwh > 0 ? sourceTag : ''}</td></tr>
+            ${bat.selfConsAnnualValue !== null ? `<tr><td>חיסכון שנתי מצריכה עצמית (ללא הזרמה, כולל תרומת האגירה)</td><td>${fmtCurrency(pv.selfConsAnnualValue || 0)}</td><td class="calc-highlight">${fmtCurrency(bat.selfConsAnnualValue)}</td></tr>` : ''}
             <tr><td>השקעה כוללת (CAPEX${inputs.taxStatus === 'private' ? ' כולל מע"מ' : ' לא כולל מע"מ'})</td><td>${fmtCurrency(pv.capex)}</td><td>${fmtCurrency(bat.capex)}</td></tr>
             <tr><td>הון עצמי נדרש (לאחר מימון ${(inputs.loanPct * 100).toFixed(0)}%)</td><td>${fmtCurrency(pv.equity)}</td><td>${fmtCurrency(bat.equity)}</td></tr>
             <tr><td>רווח מצטבר נטו להון (25 שנה)</td><td>${fmtCurrency(pv.totalProfit)}</td><td class="calc-highlight">${fmtCurrency(bat.totalProfit)}</td></tr>
@@ -1072,6 +1088,14 @@
                     document.getElementById('useStorageShabbat').checked = !!c2.useStorageShabbat;
                     document.getElementById('useStorageHoliday').checked = !!c2.useStorageHoliday;
                     document.getElementById('generatorCost').value = c2.generatorCost || 0;
+                    // הנתונים הכלכליים משלב 2 (כיוון, הצללה, ללא הזרמה, עלויות, מימון...) עוברים כמות שהם
+                    if (c2.economicInputs) {
+                        Object.keys(c2.economicInputs).forEach(function (id) {
+                            const el = document.getElementById(id), v = c2.economicInputs[id];
+                            if (el && v !== undefined && v !== null && v !== '') el.value = v;
+                        });
+                        if (c2.economicInputs.zeroExport === 'true') msg += '✓ מצב "ללא הזרמה" (צריכה עצמית) הועבר משלב 2. ';
+                    }
                     stage2RoofArea = c2.recommendedPanelsKw * ROOF_M2_PER_KWP_NEW;
                     document.getElementById('summary_panels').textContent = c2.recommendedPanelsKw.toFixed(1) + ' קוו"ט';
                     document.getElementById('summary_battery').textContent = (c2.recommendedBatteryKwh || 0) > 0 ? c2.recommendedBatteryKwh.toFixed(1) + ' קוט"ש' : 'ללא אגירה';
@@ -1116,14 +1140,16 @@
             withBat: { capacity: finalResult.capacity, batKwh: finalResult.batKwh, totalProfit: finalResult.totalProfit, irr: finalResult.irrEquity.toFixed(1), capex: finalResult.capex, equity: finalResult.equity },
             inputs: { roofArea: (stage2RoofArea || inputs.targetKw * ROOF_M2_PER_KWP_NEW).toFixed(0), useStorageShabbat: inputs.useStorageShabbat, useStorageHoliday: inputs.useStorageHoliday },
             rawAssumptions: {
-                weightedTariff: calcStaircaseTariff(inputs.p0, inputs.p0 + inputs.targetKw, withBat.batKwh > 0),
+                zeroExport: !!inputs.zeroExport,
+                weightedTariff: inputs.zeroExport ? 0 : calcStaircaseTariff(inputs.p0, inputs.p0 + inputs.targetKw, withBat.batKwh > 0),
                 yieldPerKwp: CALC_CONSTANTS.yieldBase * inputs.azimuth * inputs.shading,
                 degradationPct: CALC_CONSTANTS.degradation * 100,
-                urbanEligible: inputs.isUrban, urbanPremium: CALC_CONSTANTS.urbanPremium, urbanYears: CALC_CONSTANTS.urbanPremiumYears,
+                urbanEligible: inputs.zeroExport ? false : inputs.isUrban, urbanPremium: CALC_CONSTANTS.urbanPremium, urbanYears: CALC_CONSTANTS.urbanPremiumYears,
                 opexPerKwp: finalResult.batKwh > 0 ? inputs.opexWithStorage : inputs.opexPvOnly,
-                batteryAnnualValue0: finalResult.batteryArbRevenue || 0,
+                // ללא הזרמה אין מכירה לרשת: בהצעה המודפסת ערך הצריכה העצמית מועבר כערך השנתי (תעריף בסיס 0)
+                batteryAnnualValue0: inputs.zeroExport ? (finalResult.selfConsAnnualValue || 0) : (finalResult.batteryArbRevenue || 0),
                 batteryCapex: finalResult.batKwh > 0 ? (finalResult.capex - pvOnly.capex) : 0,
-                batteryDegradationPct: BS_SETTINGS.get('storage.degradationPct'),
+                batteryDegradationPct: inputs.zeroExport ? CALC_CONSTANTS.degradation * 100 : BS_SETTINGS.get('storage.degradationPct'),
                 loanPct: inputs.loanPct * 100, loanRatePct: inputs.loanInt * 100, loanYears: inputs.loanYrs,
                 discountRatePct: CALC_CONSTANTS.discountRate * 100
             },
