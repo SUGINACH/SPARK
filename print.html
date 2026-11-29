@@ -579,7 +579,7 @@
       <input type="number" id="inp-battery-kwh" step="0.1" value="0" oninput="updateCalculations()">
     </div>
     <div class="form-group">
-      <label>ערך שנתי מהאגירה, שנה 1 (₪)</label>
+      <label id="lbl-battery-annual-value">ערך שנתי מהאגירה, שנה 1 (₪)</label>
       <input type="number" id="inp-battery-annual-value" step="1" value="0" oninput="updateCalculations()">
     </div>
     <div class="form-group">
@@ -587,7 +587,7 @@
       <input type="number" id="inp-battery-capex" step="1" value="0" oninput="updateCalculations()">
     </div>
     <div class="form-group">
-      <label>שחיקת ערך האגירה השנתית (%)</label>
+      <label id="lbl-battery-degradation">שחיקת ערך האגירה השנתית (%)</label>
       <input type="number" id="inp-battery-degradation" step="0.1" value="2.2" oninput="updateCalculations()">
     </div>
     <div class="form-group">
@@ -2828,6 +2828,14 @@
           document.getElementById('inp-interest-rate').value = ra.loanRatePct;
           document.getElementById('inp-loan-term').value = ra.loanYears;
           document.getElementById('inp-discount-rate').value = ra.discountRatePct;
+          // "ללא הזרמה": אין מכירה לרשת. החיסכון מצריכה עצמית (כולל תרומת האגירה אם יש) עובר בשדה "ערך שנתי" ובתעריף בסיס 0,
+          // והתוויות משקפות זאת. חייב להיקלט גם ללא אגירה, אחרת ההצעה הייתה מציגה הכנסה אפס.
+          if (ra.zeroExport) {
+            document.getElementById('lbl-battery-annual-value').textContent = 'חיסכון שנתי מצריכה עצמית (ללא הזרמה), שנה 1 (₪)';
+            document.getElementById('lbl-battery-degradation').textContent = 'שחיקת החיסכון השנתי (%)';
+            document.getElementById('inp-battery-annual-value').value = Math.round(ra.batteryAnnualValue0);
+            document.getElementById('inp-battery-degradation').value = ra.batteryDegradationPct.toFixed(2);
+          }
           if (wb && wb.batKwh > 0) {
             document.getElementById('inp-battery-kwh').value = wb.batKwh.toFixed(1);
             document.getElementById('inp-battery-annual-value').value = Math.round(ra.batteryAnnualValue0);

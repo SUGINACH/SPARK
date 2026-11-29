@@ -6,6 +6,7 @@
 <script src="fake-sheets.js"></script>
 <script src="gas-shim.js"></script>
 <script src="settings.js"></script>
+<script src="cities.js"></script>
 <script src="holidays.js"></script>
 <script src="solar-model.js"></script>
 <script src="selfcons-model.js"></script>
@@ -532,7 +533,7 @@
         const Y=dateObj.getFullYear(), M=dateObj.getMonth()+1, D=dateObj.getDate();
         const jd0 = hc_g2j(Y,M,D) - 0.5;
         const tz = 2 + (hc_israelDst(Y,M,D)?1:0);
-        const ss = hc_sunEvent(jd0, lat||BS_SETTINGS.get('location.lat'), lon||BS_SETTINGS.get('location.lon'), 90.78, false);
+        const ss = hc_sunEvent(jd0, lat||BS_LOCATION.lat(), lon||BS_LOCATION.lon(), 90.78, false);
         if(ss===null) return '—';
         const total = Math.round(((ss+tz)%24+24)%24*3600);
         const h=Math.floor(total/3600), mnt=Math.floor((total%3600)/60);
@@ -1773,6 +1774,7 @@ function fmtCurrency(n) { return '₪' + Number(n).toLocaleString('en-US', { max
         if (!clientIdS2) return;
         google.script.run
             .withSuccessHandler(function (customer) {
+                BS_LOCATION.initFromCustomer(customer);   // D22: מיקום הלקוח (מהניתוח השמור בשלב 1 או מהכתובת) לחישובי ייצור
                 const c1 = customer && customer['נתוני צריכה מועשרים (JSON)'];
                 if (c1 && c1.valuesB64) {
                     stage1ConsumptionSeries = unpackB64ToHourlySeries(c1.valuesB64, c1.refYear, c1.startISO, c1.scale);
@@ -1782,6 +1784,7 @@ function fmtCurrency(n) { return '₪' + Number(n).toLocaleString('en-US', { max
                     document.getElementById('loadedFromStage1Banner').style.display = 'block';
                     document.getElementById('loadedFromStage1Banner').innerHTML = `✓ נטענו ${stage1ConsumptionSeries.length.toLocaleString()} שעות ניתוח צריכה משלב 1 (רמת ביטחון: ${({high:'גבוהה',medium:'בינונית',low:'נמוכה'}[c1.confidence]||c1.confidence)}).`;
                     document.getElementById('findSizeBtn').disabled = false;
+                    document.getElementById('loadedFromStage1Banner').insertAdjacentHTML('beforeend', ' 📍 מיקום לחישובי ייצור: ' + BS_LOCATION.label() + '.');
                     document.getElementById('findSizeBlockedNote').style.display = 'none';
                     document.getElementById('runHourlySimBtn').disabled = false;
                 } else {

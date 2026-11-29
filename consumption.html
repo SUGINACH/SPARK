@@ -6,6 +6,7 @@
 <script src="fake-sheets.js"></script>
 <script src="gas-shim.js"></script>
 <script src="settings.js"></script>
+<script src="cities.js"></script>
 <script src="holidays.js"></script>
 <script src="solar-model.js"></script>
     <meta charset="UTF-8">
@@ -154,9 +155,26 @@
         </div>
         <div id="clientManualFields" class="client-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap:12px;">
             <div><label style="font-weight:normal; font-size:0.9em;">שם הלקוח</label><input type="text" id="topClientName" placeholder="ישראל ישראלי"></div>
-            <div><label style="font-weight:normal; font-size:0.9em;">כתובת</label><input type="text" id="topClientAddress" placeholder="רחוב, עיר"></div>
+            <div><label style="font-weight:normal; font-size:0.9em;">כתובת</label><input type="text" id="topClientAddress" placeholder="רחוב, עיר" oninput="onClientAddressInput()"></div>
             <div><label style="font-weight:normal; font-size:0.9em;">טלפון</label><input type="text" id="topClientPhone" placeholder="050-0000000"></div>
             <div><label style="font-weight:normal; font-size:0.9em;">תאריך</label><input type="date" id="topClientDate"></div>
+        </div>
+        <!-- D22: מיקום הלקוח לחישוב שקיעה, חלון שבת/חג וייצור סולארי -->
+        <div id="locationBlock" style="margin-top:14px; padding-top:12px; border-top:1px dashed #cbd5e1;">
+            <label style="font-weight:normal; font-size:0.9em;">📍 מיקום לחישוב שקיעה, זמני שבת/חג וייצור סולארי</label>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <input type="text" id="locCity" list="bsCityList" placeholder="בחירת עיר/יישוב ידנית (ריק = זיהוי אוטומטי מהכתובת)" style="flex:1; min-width:240px;" oninput="onLocationCityInput()">
+                <datalist id="bsCityList"></datalist>
+                <button type="button" class="calc-btn" style="margin:0; width:auto; padding:6px 14px; background:#b0bcc4;" onclick="onLocationAuto()">זיהוי מהכתובת</button>
+            </div>
+            <details style="margin-top:6px; font-size:0.9em;"><summary style="cursor:pointer;">קואורדינטות ידניות (ישוב שאינו ברשימה)</summary>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
+                    <input type="number" id="locLat" step="0.0001" placeholder="קו רוחב (למשל 32.0853)" style="flex:1; min-width:150px;">
+                    <input type="number" id="locLon" step="0.0001" placeholder="קו אורך (למשל 34.7818)" style="flex:1; min-width:150px;">
+                    <button type="button" class="calc-btn" style="margin:0; width:auto; padding:6px 14px; background:#b0bcc4;" onclick="onLocationCoordsApply()">החל</button>
+                </div>
+            </details>
+            <div id="locStatus" style="font-size:0.85em; color:#555; margin-top:6px;"></div>
         </div>
         <div id="clientImportFields" style="display:none;">
             <label>ייבוא קובץ לקוח (JSON שיוצא מטופס איסוף הנתונים או מהצעה קודמת)</label>
@@ -639,7 +657,7 @@
         const Y=dateObj.getFullYear(), M=dateObj.getMonth()+1, D=dateObj.getDate();
         const jd0 = hc_g2j(Y,M,D) - 0.5;
         const tz = 2 + (hc_israelDst(Y,M,D)?1:0);
-        const ss = hc_sunEvent(jd0, lat||BS_SETTINGS.get('location.lat'), lon||BS_SETTINGS.get('location.lon'), 90.78, false);
+        const ss = hc_sunEvent(jd0, lat||BS_LOCATION.lat(), lon||BS_LOCATION.lon(), 90.78, false);
         if(ss===null) return '—';
         const total = Math.round(((ss+tz)%24+24)%24*3600);
         const h=Math.floor(total/3600), mnt=Math.floor((total%3600)/60);
@@ -1692,6 +1710,7 @@
         if (!client) return;
         document.getElementById('topClientName').value = client.name || '';
         document.getElementById('topClientAddress').value = client.address || '';
+        try { onClientAddressInput(); } catch (e) { /* עדכון מיקום מהכתובת שנקלטה מקובץ */ }
         document.getElementById('topClientPhone').value = client.phone || '';
         const reportNameEl = document.getElementById('report_clientName');
         const reportAddrEl = document.getElementById('report_clientAddress');
@@ -2556,6 +2575,8 @@
             sources: window._unifiedResult.sourcesUsed,
             confidence: window._unifiedResult.confidence,
             ignoreMissingShabbat: document.getElementById('ignoreMissingShabbat').checked,
+            // D22: מיקום הלקוח ששימש לחישובי שקיעה וייצור (שלבים 2 ו-3 קוראים אותו)
+            location: BS_LOCATION.current(),
             // D5: שעות שבת שהושלמו בעותק השמור (ranges = [אינדקס שעה מתחילת החלון, אורך]), כדי שיהיה ניתן לסמן ולספור אותן
             shabbatFill: plan.stats ? { enabled: true, pct: plan.pct, filledHours: plan.stats.filledHours, shabbats: plan.stats.shabbats, unfilledHours: plan.stats.unfilledHours, ranges: plan.stats.ranges } : { enabled: false },
             estShabbatLoad: parseFloat(document.getElementById('estShabbatLoad').value) || null,
@@ -2604,6 +2625,53 @@
     }
 
     // ========================================================================
+    // D22: מיקום הלקוח. שקיעה (חלון שבת/חג, יום עברי) וייצור סולארי תלויים במיקום. נקבע מהכתובת, או בחירה ידנית (נשמרת בשלב 1).
+    // ========================================================================
+    function renderLocationStatus(extra) {
+        const el = document.getElementById('locStatus');
+        if (!el) return;
+        const c = BS_LOCATION.current();
+        el.textContent = '📍 ' + BS_LOCATION.label() + ' · ' + c.lat.toFixed(3) + ', ' + c.lon.toFixed(3) + (extra || '');
+    }
+    function afterLocationChange() {
+        let extra = '';
+        if (window._unifiedResult) extra = ' · המיקום השתנה: חלון השבת וחישובי הייצור יתעדכנו בהרצה הבאה של ניתוח הצריכה';
+        renderLocationStatus(extra);
+        try { updateShabbatFillPreview(); updatePastProductionNote(); } catch (e) { /* תצוגה בלבד */ }
+    }
+    function onLocationAuto() {
+        const m = BS_CITIES.match((document.getElementById('topClientAddress') || {}).value);
+        if (m) BS_LOCATION.set({ name: m.name, lat: m.lat, lon: m.lon, source: 'address' }); else BS_LOCATION.reset();
+        document.getElementById('locCity').value = '';
+        afterLocationChange();
+    }
+    function onLocationCityInput() {
+        const c = BS_CITIES.byName(document.getElementById('locCity').value);
+        if (c) { BS_LOCATION.set({ name: c.name, lat: c.lat, lon: c.lon, source: 'manual' }); afterLocationChange(); }
+    }
+    function onLocationCoordsApply() {
+        const lat = parseFloat(document.getElementById('locLat').value), lon = parseFloat(document.getElementById('locLon').value);
+        if (!BS_LOCATION.set({ name: 'מותאם אישית', lat, lon, source: 'manual' })) {
+            document.getElementById('locStatus').textContent = '⚠️ קואורדינטות לא תקינות (נדרשות בתחומי ישראל: קו רוחב 29-34, קו אורך 34-36.5).';
+            return;
+        }
+        document.getElementById('locCity').value = '';
+        afterLocationChange();
+    }
+    // הקלדת כתובת מעדכנת את המיקום אוטומטית, אלא אם נבחר מיקום ידנית
+    function onClientAddressInput() {
+        if (BS_LOCATION.current().source === 'manual') return;
+        const m = BS_CITIES.match(document.getElementById('topClientAddress').value);
+        if (m) BS_LOCATION.set({ name: m.name, lat: m.lat, lon: m.lon, source: 'address' }); else BS_LOCATION.reset();
+        afterLocationChange();
+    }
+    function initLocationUi() {
+        const dl = document.getElementById('bsCityList');
+        if (dl && !dl.children.length) dl.innerHTML = BS_CITIES.list.map(c => '<option value="' + c.name + '">').join('');
+        renderLocationStatus();
+    }
+
+    // ========================================================================
     // תוקן: אתחול העמוד - קריאת clientId דרך google.script.url.getLocation()
     // במקום window.location.search. הסיבה: ב-Web Apps של Apps Script, האופן
     // שבו הדף מוגש (הפניות-מחדש פנימיות של גוגל) עלול לגרום ל-window.location
@@ -2615,11 +2683,16 @@
         function proceedWithClientId(id) {
             clientIdS1 = id || '';
             initTooltips();
+            initLocationUi();
             if (!clientIdS1) return;
 
             document.getElementById('topClientId') && (document.getElementById('topClientId').value = clientIdS1);
             google.script.run
                 .withSuccessHandler(function (customer) {
+                    // D22: המיקום (בחירה ידנית שנשמרה, אחרת עיר מכתובת הלקוח) נקבע לפני כל חישוב שתלוי בשקיעה
+                    const loc = BS_LOCATION.initFromCustomer(customer);
+                    if (loc.source === 'manual') document.getElementById('locCity').value = loc.name;
+                    renderLocationStatus();
                     const existing = customer && customer['נתוני צריכה מועשרים (JSON)'];
                     if (existing && existing.valuesB64) {
                         const series = unpackB64ToHourlySeries(existing.valuesB64, existing.refYear, existing.startISO, existing.scale);

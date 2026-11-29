@@ -1,6 +1,6 @@
 /* בראשית סולאר: מודל ייצור סולארי משותף (שלב 1 להערכת ייצור עבר, שלב 2 לצריכה עצמית).
  * ייצור שנתי נתון מפוזר לחודשים לפי מקדמי עונתיות (הגדרות) ולשעות היום לפי עקומת sin בין זריחה לשקיעה (חישוב NOAA).
- * נטען אחרי settings.js. */
+ * נטען אחרי settings.js ו-cities.js. */
 (function () {
   'use strict';
     function hc_g2j(Y,M,D){
@@ -49,7 +49,7 @@
   function sunriseSunsetLocalHours(dateObj) {
     var Y = dateObj.getFullYear(), M = dateObj.getMonth() + 1, D = dateObj.getDate();
     var jd0 = hc_g2j(Y, M, D) - 0.5, tz = 2 + (hc_israelDst(Y, M, D) ? 1 : 0);
-    var lat = BS_SETTINGS.get('location.lat'), lon = BS_SETTINGS.get('location.lon');
+    var lat = BS_LOCATION.lat(), lon = BS_LOCATION.lon();   // מיקום הלקוח (cities.js), ברירת מחדל מההגדרות
     var sr = hc_sunEvent(jd0, lat, lon, 90.833, true), ss = hc_sunEvent(jd0, lat, lon, 90.833, false);
     if (sr === null || ss === null) return null;
     return { sr: ((sr + tz) % 24 + 24) % 24, ss: ((ss + tz) % 24 + 24) % 24 };
