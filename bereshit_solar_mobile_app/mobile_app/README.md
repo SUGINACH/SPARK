@@ -1,8 +1,17 @@
 # בראשית סולאר - אפליקציית מובייל (Flutter)
 
 גרסה ניידת ל-CRM, לאנשי מכירות בשטח. עובדת מול **אותו גיליון Google Sheets** בדיוק
-כמו מערכת ה-Apps Script הקיימת - שתי המערכות ממשיכות לפעול יחד, ותמיד דרך אותן
-פונקציות ב-code.js (אין שכפול לוגיקה).
+כמו המערכת בדפדפן - שתי המערכות ממשיכות לפעול יחד, ותמיד דרך אותן פונקציות
+ב-Code.gs (אין שכפול לוגיקה).
+
+## שתי דרכי חיבור (T20)
+
+1. **שרת פרטי (מומלץ):** במסך ההגדרות מזינים את **כתובת השרת** (למשל `https://spark.example.com`)
+   ו**שם משתמש וסיסמה** (כמו בכניסה לאתר). האפליקציה נכנסת דרך `POST /api {action:'login'}`
+   ושומרת אסימון; כל הקריאות הן `POST /api {action, args, token}` — אותו פרוטוקול בדיוק של
+   Code.gs. ה-WebView פותח את דפי השלבים ישירות מהשרת, והכניסה מתבצעת באתר עצמו.
+2. **Apps Script ישירות (כמו קודם):** כתובת ה-Web App‏ (`.../exec`) + מפתח API
+   (`setApiKey_oneTime`), דרך ה-GET הישן `?api=customers&apiKey=...`.
 
 ## איך זה בנוי
 
@@ -16,13 +25,17 @@
 
 ## הכנה בצד השרת (חד-פעמי)
 
-1. ב-code.js המעודכן (מצורף גם הוא) כבר קיימות הפונקציות `handleApiRequest`,
-   `apiCustomerList`, `apiCustomerDetail`, `setApiKey_oneTime`. יש להעלות את
-   code.js המעודכן ל-Apps Script (אם עוד לא הועלה).
+**דרך השרת הפרטי:** אין הכנה מיוחדת — ודאו שהשרת רץ ושקיים משתמש editor
+(במצב local: `node server.js add-user ...`; במצב proxy: `addUser_oneTime`).
+
+**דרך Apps Script ישירות:**
+
+1. ב-Code.gs המעודכן קיימות הפונקציות `handleApiRequest`, `apiCustomerList`,
+   `apiCustomerDetail`, `setApiKey_oneTime`. יש להעלות את הקובץ ל-Apps Script (אם עוד לא הועלה).
 2. בעורך ה-Apps Script: לפתוח את `setApiKey_oneTime`, להחליף את
    `'CHANGE-ME-to-a-random-32-char-string'` במחרוזת אקראית משלכם (32+ תווים -
    אפשר ליצור באתר כמו passwordsgenerator.net), להריץ את הפונקציה פעם אחת.
-3. לוודא שהפריסה (Deploy → Manage deployments) עדכנית לגרסת code.js הזו.
+3. לוודא שהפריסה (Deploy → Manage deployments) עדכנית לגרסת Code.gs הזו.
 4. לשמור את כתובת ה-Web App (`.../exec`) ואת המפתח שבחרתם - יידרשו בהגדרות האפליקציה.
 
 ## הרצה מקומית (לבדיקה, לפני בניית APK/IPA)
@@ -33,8 +46,9 @@ flutter pub get
 flutter run
 ```
 
-בעליית האפליקציה בפעם הראשונה היא תבקש את כתובת ה-Web App ואת מפתח ה-API -
-אלה נשמרים במכשיר (SharedPreferences) ולא צריך להזין שוב.
+בעליית האפליקציה בפעם הראשונה היא תבקש את כתובת השרת ואת פרטי הכניסה (או מפתח API
+לחיבור Apps Script) - אלה נשמרים במכשיר (SharedPreferences; האסימון בלבד בזיכרון,
+לא הסיסמה — היא נשמרת עדכנית רק ב-SharedPreferences מוצפן של המכשיר) ולא צריך להזין שוב.
 
 ## בניית APK להתקנה על אנדרואיד
 
@@ -61,8 +75,8 @@ mobile_app/
   lib/
     main.dart                          # נקודת כניסה + בדיקת הגדרות ראשונית
     models/customer.dart               # מודל לקוח קליל (תואם ל-apiCustomerList)
-    services/api_service.dart          # כל התקשורת עם code.js (JSON API)
-    screens/settings_screen.dart       # הגדרת כתובת שרת + מפתח API
+    services/api_service.dart          # כל התקשורת: שרת פרטי (POST /api + התחברות) או Apps Script
+    screens/settings_screen.dart       # הגדרות: כתובת שרת + משתמש/סיסמה (או מפתח API)
     screens/customer_list_screen.dart  # רשימה + חיפוש
     screens/customer_detail_screen.dart# פרטי לקוח + כפתורי "המשך"
     screens/webview_screen.dart        # עטיפת WebView לדפי ה-HTML הקיימים

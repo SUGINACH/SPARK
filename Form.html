@@ -427,6 +427,7 @@ footer.credit{text-align:center; padding:26px 14px 10px; color:var(--ink-faint);
         <span style="font-size:20px;">🔒</span>
         <p style="margin:0; font-size:12.8px; color:var(--ink-soft); line-height:1.65;">
           בלחיצה על "שליחה מוצפנת" הנתונים מוצפנים בדפדפן שלכם (הצפנת RSA+AES) לפני שנשמרים לקובץ, כך שרק בראשית סולאר יכולה לפענח ולקרוא אותם. לאחר ההורדה, אנא שלחו את הקובץ שהתקבל לנציג בראשית סולאר שלכם (במייל, וואטסאפ או כפי שהונחיתם).
+          במידה שהטופס הופץ עם כתובת שרת (FORM_SUBMIT_URL בראש הקובץ), הקובץ יישלח אוטומטית גם לשרת החברה בנוסף להורדה.
         </p>
       </div>
     </div>
@@ -611,6 +612,24 @@ let uidCounter = 1;
 function uid(prefix){ return prefix + '_' + (uidCounter++) + '_' + Math.random().toString(36).slice(2,7); }
 
 const STORAGE_KEY = 'bereshit_consumption_data_v1';
+
+// ============================================================
+// הגשה אוטומטית לשרת הפרטי (T19, אופציונלי): אם החברה הפיצה את הטופס עם כתובת
+// קבלת טפסים, הקובץ המוצפן יישלח לשרת בנוסף להורדה המקומית. ריק (ברירת המחדל,
+// החלטת הבעלים Q-L) = הורדה ושליחה ידנית בלבד.
+// הכתובת היא נקודת הקצה בשרת הפרטי: https://<כתובת-השרת>/api/submit-form
+// ============================================================
+const FORM_SUBMIT_URL = '';
+async function submitEncryptedToServer(encryptedText, fileName){
+  if(!FORM_SUBMIT_URL) return null;
+  const resp = await fetch(FORM_SUBMIT_URL, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload: encryptedText, fileName: fileName, clientId: (state.client.name||'').trim() })
+  });
+  let j = null; try { j = await resp.json(); } catch(e) {}
+  if(!j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + resp.status));
+  return j;
+}
 const CLIENT_TYPES = [
   {key:'private', label:'פרטי'}, {key:'synagogue', label:'בית כנסת'},
   {key:'business', label:'עסק'}, {key:'school', label:'בית ספר / ישיבה'},
@@ -1581,11 +1600,22 @@ async function doExport(){
     const a = document.createElement('a');
     const safeName = (state.client.name||'לקוח').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,'_') || 'לקוח';
     const dateStr = new Date().toISOString().slice(0,10);
-    a.href = url; a.download = `נתוני_צריכה_${safeName}_${dateStr}.json.enc`;
+    const fileName = `נתוני_צריכה_${safeName}_${dateStr}.json.enc`;
+    a.href = url; a.download = fileName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url), 1000);
     try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
-    if(warnings.length) toast('הקובץ המוצפן נשמר, לתשומת לב: '+warnings.join(' · '), 'warn');
+    if(FORM_SUBMIT_URL){
+      // ערוץ הגשה אופציונלי: הקובץ המוצפן נשלח לשרת החברה בנוסף להורדה המקומית (גיבוי)
+      btn.innerHTML = '⬆ מוסיף ומעביר לשרת החברה...';
+      try{
+        await submitEncryptedToServer(JSON.stringify(encrypted), fileName);
+        toast('הקובץ המוצפן נשלח לבראשית סולאר ✓ (עותק נשמר גם בהורדה)');
+      }catch(sendErr){
+        console.warn(sendErr);
+        toast('השליחה לשרת נכשלה (' + (sendErr.message||sendErr) + '). הקובץ הורד - יש לשלוח אותו ידנית לנציג.', 'err');
+      }
+    } else if(warnings.length) toast('הקובץ המוצפן נשמר, לתשומת לב: '+warnings.join(' · '), 'warn');
     else toast('הקובץ המוצפן נשמר בהצלחה ✓ כעת שילחו אותו לבראשית סולאר');
   }catch(err){
     console.error(err);

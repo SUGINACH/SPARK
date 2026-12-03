@@ -1,13 +1,18 @@
 /**
  * בראשית סולאר - שרת נתונים (Google Apps Script) - גרסת API בלבד
  *
- * ארכיטקטורה: האתר (HTML/JS) מתארח בנפרד (GitHub Pages) ואינו יושב על Apps Script.
- * פרויקט זה משמש *רק* לקריאה וכתיבה של נתוני Google Sheets (וייצוא Excel אופציונלי), דרך נקודת קצה אחת:
+ * ארכיטקטורה: השרת הפרטי (server.js, Node) מגיש את האתר ומעביר את פעולות ה-API
+ * אל נקודת הקצה הזו (או מריץ את הקוד הזה מקומית במצב דמו). Apps Script משמש *רק*
+ * לקריאה וכתיבה של נתוני Google Sheets (וייצוא Excel), כגשר בין השרת הפרטי לגיליון:
+ *   דפדפן ──► שרת פרטי (server.js) ──POST {action,args,token}──► Apps Script (doPost) ──► Google Sheets
+ * פרוטוקול ה-POST זהה לקודם, כך שגם אירוח סטטי (GitHub Pages + gas-shim) ממשיך לעבוד.
  *   POST  {action, args, key}   (Content-Type: text/plain כדי למנוע preflight של CORS)
  *   GET   (בדיקת חיות) או ?api=customers|customer&apiKey=... (אפליקציית מובייל)
  * רק פעולות ב-API_ACTIONS_ ניתנות לקריאה מרחוק. כניסה: שם משתמש וסיסמה (login), או חשבון Google (loginGoogle), עם אסימון זמני
  * ותפקיד editor (מלא) / viewer (צפייה בלבד). מפתח שירות ישן (BS_API_KEY) עדיין נתמך כתפקיד editor, לאפליקציית המובייל ולכלים.
  * ניהול משתמשים: רק מעורך Apps Script (addUser_oneTime, removeUser_oneTime, listUsers_oneTime), לא דרך הרשת.
+ * הגשת טפסי לקוח (Form.html): submitFormPayload - כתיבה בלבד, עם מפתח ייעודי BS_FORM_KEY (ללא התחברות),
+ * וקריאת ההגשות listFormSubmissions לעורך בלבד. setFormKey_oneTime להגדרת המפתח.
  * אין הגשת HTML ואין google.script.run, ולכן פונקציות הנתונים אינן חשופות לדפדפן מלבד דרך הנתב הזה.
  *
  * פריסה: Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
@@ -39,7 +44,8 @@ const API_ACTIONS_ = {
   saveSizingRecommendation: saveSizingRecommendation,
   generateConsumptionExcelReport: generateConsumptionExcelReport,
   getAppSettings: getAppSettings,
-  saveAppSettings: saveAppSettings
+  saveAppSettings: saveAppSettings,
+  listFormSubmissions: listFormSubmissions
 };
 // פעולות כתיבה לגיליון הלקוחות: מבוצעות תחת נעילה כדי למנוע כתיבות מקבילות (מכשירים/משתמשים) על אותה שורה.
 const WRITE_ACTIONS_ = ['saveCustomerData', 'updateCalculatorResults', 'saveConsumptionAnalysis', 'saveSizingRecommendation', 'saveAppSettings'];
@@ -65,6 +71,9 @@ function doPost(e) {
     if (req.action === 'ping') return jsonResponse({ ok: true, result: API_ACTIONS_.ping() });
     if (req.action === 'login') return jsonResponse(authLogin_(args[0], args[1]));
     if (req.action === 'loginGoogle') return jsonResponse(authLoginGoogle_(args[0]));
+    // הגשת טופס לקוח: כתיבה בלבד, אימות במפתח ייעודי (BS_FORM_KEY) - לא דורש התחברות.
+    // הפעולה נקראת על ידי השרת הפרטי (server.js מזריק את המפתח מהקונפיגורציה שלו) או ישירות עם המפתח.
+    if (req.action === 'submitFormPayload') return jsonResponse(formSubmit_(req));
 
     const auth = authenticate_(req);
     if (!auth.ok) return jsonResponse(auth);
@@ -95,7 +104,7 @@ function doPost(e) {
 // ===================== כניסה והרשאות =====================
 const AUTH_ = { SHEET: 'משתמשים', ROUNDS: 100, SESSION_TTL_S: 21600, MAX_FAILS: 5, LOCK_S: 900, MIN_PASSWORD: 10, USERS_CACHE_S: 60 };
 const USER_HEADERS_ = ['שם משתמש', 'אימייל Google', 'תפקיד', 'salt', 'hash', 'פעיל', 'נוצר'];
-const READ_ACTIONS_ = ['ping', 'getInitialData', 'getCustomerData', 'generateConsumptionExcelReport', 'getAppSettings'];   // viewer מורשה רק לאלה (כולל ייצוא: קובץ זמני שנמחק)
+const READ_ACTIONS_ = ['ping', 'getInitialData', 'getCustomerData', 'generateConsumptionExcelReport', 'getAppSettings', 'listFormSubmissions'];   // viewer מורשה רק לאלה (כולל ייצוא: קובץ זמני שנמחק)
 
 function cache_() { return CacheService.getScriptCache(); }
 function authFail_(code, error) { return { ok: false, code: code, error: error }; }
@@ -1048,6 +1057,61 @@ function setGoogleClientId_oneTime() {
   if (id === 'CHANGE-ME') throw new Error('הדביקו את ה-Client ID בפונקציה setGoogleClientId_oneTime לפני ההרצה.');
   PropertiesService.getScriptProperties().setProperty('BS_GOOGLE_CLIENT_ID', id);
   Logger.log('BS_GOOGLE_CLIENT_ID הוגדר');
+}
+
+// ===================== הגשת טופס לקוח (Form.html) =====================
+// הטופס מצפין בצד הלקוח (RSA-OAEP + AES-GCM) והקובץ המוצפן מגיע לחברה. עד עכשיו: הורדה ידנית
+// ושליחה. כעת יש גם ערוץ הגשה: הפעולה הזו היא כתיבה בלבד (אין קריאת נתונים לציבור), ומאומתת
+// במפתח ייעודי BS_FORM_KEY (לא המפתח של המשתמשים). השרת הפרטי מזריק את המפתח מהקונפיגורציה שלו.
+const FORM_SHEET_ = 'הגשות טופס';
+const FORM_HEADERS_ = ['התקבל', 'מזהה לקוח', 'שם קובץ', 'תוכן מוצפן'];
+const FORM_MAX_CHARS_ = 200000;
+
+/** פעולת submitFormPayload: args=[payload, fileName, clientId] + req.key=BS_FORM_KEY. */
+function formSubmit_(req) {
+  const expected = PropertiesService.getScriptProperties().getProperty('BS_FORM_KEY');
+  if (!expected) return { ok: false, code: 'not_configured', error: 'קבלת טפסים לא הוגדרה בשרת (setFormKey_oneTime / BS_FORM_KEY). אפשר להוריד את הקובץ המוצפן ולשלוח ידנית.' };
+  if (!req.key || !safeEqual_(String(req.key), expected)) return { ok: false, code: 'unauthorized', error: 'מפתח הגשת טפסים שגוי.' };
+  const payload = String((req.args && req.args[0]) || '');
+  const fileName = String((req.args && req.args[1]) || 'form.json.enc');
+  const clientId = String((req.args && req.args[2]) || '');
+  if (!payload) return { ok: false, code: 'bad_request', error: 'חסר תוכן הטופס.' };
+  if (payload.length > FORM_MAX_CHARS_) return { ok: false, code: 'too_large', error: 'הטופס גדול מדי (' + payload.length + ' תווים).' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(FORM_SHEET_);
+  if (!sh) { sh = ss.insertSheet(FORM_SHEET_); sh.getRange(1, 1, 1, FORM_HEADERS_.length).setValues([FORM_HEADERS_]); sh.getRange(1, 1, 1, FORM_HEADERS_.length).setFontWeight('bold'); }
+  sh.appendRow([new Date().toISOString(), clientId, fileName, payload]);
+  return { ok: true, result: { received: true, savedAt: new Date().toISOString() } };
+}
+
+/** קריאת ההגשות (editor/viewer בלבד, דרך API_ACTIONS_): מחזיר את רשימת ההגשות בלי התוכן המוצפן המלא. */
+function listFormSubmissions() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FORM_SHEET_);
+  if (!sh || sh.getLastRow() < 2) return { submissions: [] };
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, FORM_HEADERS_.length).getValues();
+  return {
+    submissions: rows.filter(function (r) { return r[0] !== ''; }).map(function (r) {
+      return { receivedAt: String(r[0]), clientId: String(r[1] || ''), fileName: String(r[2] || ''), sizeChars: String(r[3] || '').length };
+    })
+  };
+}
+
+/** שליפת תוכן הגשה אחת לפענוח (עורך בלבד): מחזיר את הטקסט המוצפן של שורה לפי מספרה (1 = הראשונה). */
+function getFormSubmissionRow(rowNumber) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FORM_SHEET_);
+  if (!sh) throw new Error('אין גיליון הגשות טופס');
+  const last = sh.getLastRow();
+  if (rowNumber < 1 || rowNumber > last - 1) throw new Error('מספר שורה לא תקין (1 עד ' + Math.max(0, last - 1) + ')');
+  const r = sh.getRange(rowNumber + 1, 1, 1, FORM_HEADERS_.length).getValues()[0];
+  return { receivedAt: String(r[0]), clientId: String(r[1] || ''), fileName: String(r[2] || ''), payload: String(r[3] || '') };
+}
+
+/** הרצה חד-פעמית: קביעת מפתח הגשת טפסים (BS_FORM_KEY). השרת הפרטי יכול להחזיק את אותו מפתח בקונפיגורציה. */
+function setFormKey_oneTime() {
+  const key = 'CHANGE-ME-to-a-random-32-char-string';
+  if (key.indexOf('CHANGE-ME') === 0) throw new Error('החליפו את המפתח בפונקציה setFormKey_oneTime למחרוזת אקראית לפני ההרצה. הזינו אותו גם בקונפיגורציית השרת הפרטי (formKey).');
+  PropertiesService.getScriptProperties().setProperty('BS_FORM_KEY', key);
+  Logger.log('BS_FORM_KEY הוגדר');
 }
 
 // ===================== הגדרות מערכת (לוח ההגדרות באתר) =====================

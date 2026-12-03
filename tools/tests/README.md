@@ -1,7 +1,14 @@
 # בדיקות דפדפן ושרת (לא חובה לפריסה)
 
-מריצות את כל הזרימה בדפדפן (Playwright) מול **שרת בדיקה מקומי** (`fake_gas_server.js`) שמחקה את נקודת הקצה של Apps Script: POST ל-`/exec`, הפניה 302, בלי preflight, עם `CacheService`, `PropertiesService`, HMAC ו-tokeninfo של Google מדומים, ו-`Code.gs` האמיתי על גיליון מדומה.
-הבדיקות לא מוכיחות התנהגות של Google עצמו (CORS, מכסות, זמני ריצה, Google Sign-In אמיתי): את זה בודקים בפריסה אמיתית, ובדף `selftest.html` שבאתר.
+מריצות את כל הזרימה בדפדפן (Playwright/jsdom) מול **שרת בדיקה מקומי** — וכעת גם את **השרת הפרטי עצמו** (`server.js`):
+
+| קבוצה | נגד מה | קבצים |
+|---|---|---|
+| שרת פרטי (local) | `server.js` כתהליך בן | `server_test.js` (29 בדיקות), `server_site_test.js` (9, קצה-לקצה עם jsdom) |
+| שרת בדיקה שמחקה Apps Script | `fake_gas_server.js`‏ (POST ל-‎/exec, הפניה 302, בלי preflight, HMAC ו-tokeninfo של Google מדומים, Code.gs האמיתי על גיליון מדומה) | `auth_server_test.js`, `api_p*.py`, `api_auth.py`, `api_google.py`, `api_conn.py`, `api_selftest.py`, `api_demo.py`, `api_sim.py` |
+| דפים ב-jsdom | ‎`python -m http.server <port>` | שאר קבצי ה-‎*_test.js (כל קובץ מצפה לפורט משלו, ר' בראש הקובץ) |
+
+הבדיקות לא מוכיחות התנהגות של Google עצמו (CORS, מכסות, זמני ריצה, Google Sign-In אמיתי) או את מצב ה-proxy מול Apps Script אמיתי: את זה בודקים בפריסה אמיתית, ובדף `selftest.html` שבאתר.
 
 דרישות: `pip install playwright && playwright install chromium`, ו-Node. בתיקייה שמכילה את תיקיית האתר: `npm i papaparse@5.4.1 xlsx@0.18.5 chart.js@4.4.1 eslint@8` (תיקיית `node_deps`). הספריות מ-CDN מוחלפות בקבצים מקומיים בזמן הבדיקה.
 משתני סביבה: `BS_WORK` (התיקייה שמכילה את האתר ואת `node_deps`, ברירת מחדל `/home/claude/work`), `BS_SITE` (שם תיקיית האתר, ברירת מחדל `site`).

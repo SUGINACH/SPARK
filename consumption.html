@@ -93,7 +93,7 @@
         .metadata-item { display: flex; flex-direction: column; min-width: 120px; margin: 5px 0; }
         .metadata-label { text-align: center; font-size: 0.8em; color: var(--ink-faint); font-weight: 600; margin-bottom: 4px; }
         .metadata-value-customer { text-align: center; font-size: 1.05em; color: var(--navy); font-weight: 700; }
-		.metadata-value { text-align: center; font-family: var(--font-mono); font-size: 1.9em; color: var(--navy); font-weight: 700; }
+                .metadata-value { text-align: center; font-family: var(--font-mono); font-size: 1.9em; color: var(--navy); font-weight: 700; }
 
         .reports-container { display: none; gap: 20px; margin-top: 20px; align-items: start; flex-wrap: wrap; }
         .report-window { background: white; border: 1px solid var(--line); border-radius: var(--radius-sm); flex: 1; min-width: 320px; padding: 15px; box-shadow: var(--shadow-sm); }
@@ -2248,6 +2248,9 @@
             const finalAnnualKwh = sourceResults.matrix.annualKwh; // למטריצה עדיפות על הסכום, כי היא הזנה ישירה
             finalSeries = blended.map(p => ({ date: p.date, kwh: p.frac * finalAnnualKwh }));
             confidence = 'medium';
+            // הצגת סתירה בין השניים (2.6): הסכום שנלקח הוא של המטריצה; פער גדול מהשנתי ראוי לאזהרה
+            const diffPct = Math.abs(sourceResults.annual.annualKwh - sourceResults.matrix.annualKwh) / (sourceResults.matrix.annualKwh || 1) * 100;
+            if (diffPct > 15) warnings.push('הערכת השנתי שונה ב-' + diffPct.toFixed(0) + '% מהמטריצה הידנית - האיחוד לוקח את סכום המטריצה; כדאי לבדוק את אחד מהמקורות.');
         } else {
             const only = active[0][1];
             finalSeries = only.rawSeries;
@@ -2266,7 +2269,25 @@
         const statusEl = document.getElementById('unifyExplain');
         let msg = '✓ אוחדו ' + active.length + ' מקור/ות (' + active.map(([k]) => SOURCE_LABELS[k]).join(', ') + '). רמת ביטחון: ' + ({high:'גבוהה',medium:'בינונית',low:'נמוכה'}[confidence]) + '.';
         if (warnings.length) msg += ' ⚠️ ' + warnings.join(' | ');
-        statusEl.innerHTML = msg;
+        // טבלת השוואת מקורות (2.6): כל המקורות זה מול זה, מול המקור שנבחר כבסיס האיחוד
+        const chosenKey = sourceResults.iec ? 'iec' : (sourceResults.json ? 'json' : (sourceResults.matrix && sourceResults.annual ? 'matrix' : (active[0] && active[0][0])));
+        const chosenAnnual = chosenKey && sourceResults[chosenKey] ? sourceResults[chosenKey].annualKwh : 0;
+        let cmp = '';
+        if (active.length > 0) {
+            cmp = '<div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:0.88em;margin:6px 0;">' +
+                '<tr style="background:#f1f3f5;"><th style="padding:3px 10px;">מקור</th><th style="padding:3px 10px;">צריכה שנתית (קוט"ש)</th><th style="padding:3px 10px;">הפרש מהמקור שנבחר</th><th style="padding:3px 10px;">מעמד באיחוד</th></tr>';
+            const rank = { iec: 'אמת מדודה', json: 'פירוט מכשירים', matrix: 'צורה+סכום (משקל 0.6 בערבוב עם שנתי)', annual: 'צורה (משקל 0.4 בערבוב עם מטריצה)' };
+            active.forEach(([k, v]) => {
+                const diff = chosenAnnual > 0 ? ((v.annualKwh - chosenAnnual) / chosenAnnual * 100) : null;
+                const isChosen = k === chosenKey;
+                cmp += '<tr' + (isChosen ? ' style="background:#e9f7ef;font-weight:bold;"' : '') + '><td style="padding:3px 10px;">' + SOURCE_LABELS[k] +
+                    '</td><td style="padding:3px 10px;">' + Math.round(v.annualKwh).toLocaleString() +
+                    '</td><td style="padding:3px 10px;">' + (diff === null ? '-' : (diff >= 0 ? '+' : '') + diff.toFixed(0) + '%') +
+                    '</td><td style="padding:3px 10px;">' + (isChosen ? 'בסיס האיחוד — ' : '') + (rank[k] || 'השוואה בלבד') + '</td></tr>';
+            });
+            cmp += '</table></div>';
+        }
+        statusEl.innerHTML = msg + cmp;
         statusEl.style.color = warnings.length ? '#c0392b' : '#1e8449';
 
         document.getElementById('unifyExplain').scrollIntoView({ behavior: 'smooth', block: 'center' });

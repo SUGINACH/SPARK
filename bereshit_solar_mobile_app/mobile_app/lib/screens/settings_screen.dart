@@ -14,6 +14,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _urlController = TextEditingController();
   final _keyController = TextEditingController();
+  final _userController = TextEditingController();
+  final _passController = TextEditingController();
   bool _saving = false;
   String? _error;
 
@@ -29,17 +31,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _save() async {
-    if (_urlController.text.trim().isEmpty || _keyController.text.trim().isEmpty) {
-      setState(() => _error = 'יש למלא גם כתובת וגם מפתח.');
+    final url = _urlController.text.trim();
+    final hasLogin = _userController.text.trim().isNotEmpty && _passController.text.isNotEmpty;
+    final hasKey = _keyController.text.trim().isNotEmpty;
+    if (url.isEmpty || (!hasLogin && !hasKey)) {
+      setState(() => _error = 'יש למלא כתובת, וגם שם משתמש וסיסמה (שרת פרטי) או מפתח API (Apps Script).');
       return;
     }
     setState(() { _saving = true; _error = null; });
     try {
       await widget.apiService.saveSettings(
-        webAppUrl: _urlController.text,
-        apiKey: _keyController.text,
+        webAppUrl: url,
+        apiKey: hasKey ? _keyController.text : null,
+        username: hasLogin ? _userController.text : null,
+        password: hasLogin ? _passController.text : null,
       );
-      // בדיקת חיבור מיידית - מוודאים שההגדרות תקינות לפני שממשיכים
+      // בדיקת חיבור מיידית - מוודאים שההגדרות תקינות לפני שממשיכים (כולל כניסה בשרת הפרטי)
       await widget.apiService.fetchCustomers();
       if (mounted) widget.onSaved();
     } on ApiException catch (e) {
@@ -60,16 +67,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListView(
             children: [
               const Text(
-                'הזינו את כתובת ה-Web App של בראשית סולאר (מ-Apps Script: Deploy → Manage deployments), '
-                'ואת מפתח ה-API שהוגדר שם ע"י setApiKey_oneTime().',
+                'אפליקציית השטח מתחברת למערכת בראשית סולאר באחת משתי דרכים:\n\n'
+                '1. שרת פרטי (מומלץ): כתובת השרת + שם משתמש וסיסמה (כמו בכניסה לאתר). '
+                'כל הפעולות עוברות דרך השרת, שמחובר לגיליון.\n'
+                '2. Apps Script ישירות: כתובת ה-Web App‏ (/exec) + מפתח API שהוגדר ב-setApiKey_oneTime.',
                 style: TextStyle(color: Colors.black54),
               ),
               const SizedBox(height: 20),
               TextField(
                 controller: _urlController,
                 decoration: const InputDecoration(
-                  labelText: 'כתובת ה-Web App',
-                  hintText: 'https://script.google.com/macros/s/.../exec',
+                  labelText: 'כתובת השרת',
+                  hintText: 'https://spark.example.com (או https://script.google.com/.../exec)',
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.url,
@@ -77,9 +86,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 16),
               TextField(
+                controller: _userController,
+                decoration: const InputDecoration(
+                  labelText: 'שם משתמש (שרת פרטי)',
+                  border: OutlineInputBorder(),
+                ),
+                textDirection: TextDirection.ltr,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _passController,
+                decoration: const InputDecoration(
+                  labelText: 'סיסמה (שרת פרטי)',
+                  border: OutlineInputBorder(),
+                ),
+                obscureText: true,
+                textDirection: TextDirection.ltr,
+              ),
+              const SizedBox(height: 16),
+              TextField(
                 controller: _keyController,
                 decoration: const InputDecoration(
-                  labelText: 'מפתח API',
+                  labelText: 'מפתח API (רק לחיבור Apps Script ישירות)',
                   border: OutlineInputBorder(),
                 ),
                 obscureText: true,

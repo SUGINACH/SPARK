@@ -12,9 +12,12 @@ class CustomerDetailScreen extends StatelessWidget {
   Future<void> _openStage(BuildContext context, String page, String title) async {
     final baseUrl = await apiService.webAppUrl;
     if (baseUrl == null) return;
-    // מסירים את "exec" ולא נוגעים בפרמטר api - אלה דפי ה-HTML הרגילים (page=...),
-    // בדיוק אותה כתובת שהכפתורים ב-Index.html כבר בונים.
-    final url = '$baseUrl?page=$page&clientId=${Uri.encodeComponent(customer.clientId)}';
+    // T20: שרת פרטי — הכתובת היא שורש האתר (‎/api מזוהה אוטומטית ב-WebView, והכניסה
+    // מתבצעת בטופס האתר עצמו). Apps Script — מסירים את "exec" כמו קודם, ולא נוגעים בפרמטר api:
+    // אלה דפי ה-HTML הרגילים (page=...), בדיוק אותה כתובת שהכפתורים ב-crm.html כבר בונים.
+    var root = baseUrl.contains('/exec') ? baseUrl.substring(0, baseUrl.indexOf('/exec') + 5) : baseUrl;
+    if (root.endsWith('/exec')) root = root.substring(0, root.length - 5);
+    final url = '$root?page=$page&clientId=${Uri.encodeComponent(customer.clientId)}';
     if (!context.mounted) return;
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => WebViewScreen(url: url, title: title),

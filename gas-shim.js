@@ -1,12 +1,14 @@
 /*
  * gas-shim.js - מתאם בין דפי האתר (ללא שינוי) לשרת הנתונים.
  *
- * הדפים קוראים ל-google.script.run.<פונקציה>(...) כמו בעבר. המתאם מממש את הממשק הזה באחד משני מצבים:
- *  - מצב api  : קריאות נשלחות ב-fetch (POST, text/plain) לנקודת הקצה של Apps Script (Code.gs). Apps Script משמש רק לקריאה וכתיבה
- *               של Google Sheets. האתר עצמו מתארח בנפרד (GitHub Pages). כניסה: שם משתמש וסיסמה או חשבון Google; אסימון זמני
- *               נשמר ב-sessionStorage (נמחק בסגירת הלשונית) ומשותף ללשוניות פתוחות דרך BroadcastChannel. תפקיד "צפייה בלבד" חוסם כתיבה.
+ * הדפים קוראים ל-google.script.run.<פונקציה>(...) כמו בעבר. המתאם מממש את הממשק הזה באחד משלושה מצבים:
+ *  - מצב api (שרת פרטי) : האתר מוגש מ-server.js, והקריאות הולכות ל-‎/api באותו מקור (מזוהה אוטומטית,
+ *               בלי הגדרת חיבור). השרת מעביר את הפעולות אל Apps Script (Code.gs) או מריץ אותן מקומית.
+ *  - מצב api (Apps Script ישירות) : כתובת מהכפתור "חיבור" או BS_CONFIG.API_URL ב-config.js (אירוח סטטי).
+ *               כניסה: שם משתמש וסיסמה או חשבון Google; אסימון זמני נשמר ב-sessionStorage (נמחק בסגירת הלשונית)
+ *               ומשותף ללשוניות פתוחות דרך BroadcastChannel. תפקיד "צפייה בלבד" חוסם כתיבה.
  *  - מצב demo : כל הלוגיקה של Code.gs רצה בדפדפן מול גיליון מדומה ב-localStorage (בלי שרת ובלי נתונים אמיתיים).
- * המצב נקבע לפי כתובת ה-API: localStorage['bs:api'].url (כפתור "חיבור") או BS_CONFIG.API_URL (config.js).
+ * המצב נקבע לפי: זיהוי אוטומטי של ‎/api באותו מקור ← localStorage['bs:api'].url (כפתור "חיבור") ← BS_CONFIG.API_URL.
  * ייצוא Excel: exportMode=server (Apps Script, עם צבעים) או client (בדפדפן, SheetJS: ערכים ומיזוגים בלי צבעים).
  */
 (function () {
@@ -22,13 +24,14 @@
   var ROLE_LABEL = { editor: 'עריכה', viewer: 'צפייה בלבד' };
 
   // ---------------------------------------------------------------------------------------------
-  // 1. הגדרות חיבור
+  // 1. הגדרות חיבור (כולל זיהוי אוטומטי של השרת הפרטי: server.js חושף ‎/api באותו מקור)
   // ---------------------------------------------------------------------------------------------
+  var autoApiUrl = null;   // נקבע בזיהוי האוטומטי בסעיף 1.5; לא נשמר ב-localStorage
   function readCfg() {
     var stored = {};
     try { stored = JSON.parse(localStorage.getItem(CFG_KEY) || '{}') || {}; } catch (e) { stored = {}; }
     var file = window.BS_CONFIG || {};
-    var url = String(stored.url || file.API_URL || '').trim();
+    var url = String(stored.url || file.API_URL || autoApiUrl || '').trim();
     var mode = url ? 'api' : 'demo';
     return { mode: mode, url: url, key: String(stored.key || ''), googleClientId: String(file.GOOGLE_CLIENT_ID || ''),
              exportMode: stored.exportMode || file.EXPORT_MODE || (mode === 'api' ? 'server' : 'client') };
@@ -40,6 +43,28 @@
     Object.keys(patch).forEach(function (k) { if (patch[k] === null) delete s[k]; else s[k] = patch[k]; });
     localStorage.setItem(CFG_KEY, JSON.stringify(s));
     CFG = readCfg();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // 1.5 זיהוי אוטומטי של השרת הפרטי באותו מקור: כשהאתר מוגש מ-server.js, GET /api מחזיר את
+  // תשובת ה-ping ואין צורך כלל בהגדרת חיבור ידנית. עד לסיום הבדיקה כל קריאת שרת ממתינה
+  // (cfgReady), כדי שגם הקריאה הראשונה של הדף שנטען תראה את המצב המחובר.
+  // ---------------------------------------------------------------------------------------------
+  var cfgReady;
+  if (CFG.url || location.protocol.indexOf('http') !== 0 || typeof fetch !== 'function') {
+    cfgReady = Promise.resolve();
+  } else {
+    cfgReady = fetch(new URL('api', BASE).href, { method: 'GET' }).then(function (r) {
+      return r.ok ? r.json().catch(function () { return null; }) : null;
+    }).then(function (j) {
+      if (j && j.ok && (j.service || (j.result && j.result.service))) {
+        autoApiUrl = new URL('api', BASE).href;
+        CFG = readCfg();          // מצב api עם הכתובת שזוהתה
+        addBar();
+        refreshBar();
+      }
+      return null;
+    }).catch(function () { return null; });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -110,7 +135,7 @@
     return authP;
   }
   function callApi(action, args, retried) {
-    return ensureAuth().then(function (auth) { return postJson(CFG.url, auth, action, args); }).then(function (j) {
+    return cfgReady.then(function () { return ensureAuth(); }).then(function (auth) { return postJson(CFG.url, auth, action, args); }).then(function (j) {
       if (j && j.ok) return j.result;
       if (j && (j.code === 'unauthorized' || j.code === 'session_expired') && !retried) {   // אסימון פג/מפתח שגוי: נכנסים מחדש ומנסים שוב פעם אחת
         clearAuth(true); if (CFG.key) saveCfg({ key: null });
@@ -261,6 +286,10 @@
   // ---------------------------------------------------------------------------------------------
   function dispatch(name, args) {
     if (name === 'getWebAppUrl') return Promise.resolve(ROUTER_URL);          // כתובת האתר עצמו (הנתב)
+    if (autoApiUrl === null && !CFG.url) return cfgReady.then(function () { return dispatchNow(name, args); });
+    return dispatchNow(name, args);
+  }
+  function dispatchNow(name, args) {
     var local = CFG.mode === 'demo' || (name === 'generateConsumptionExcelReport' && CFG.exportMode === 'client');
     if (!local) {
       var a = getAuth();
@@ -366,6 +395,7 @@
     var cid = new URLSearchParams(location.search).get('clientId') || 'BS-1001';
     var q = function (p) { return ROUTER_URL + '?page=' + p + '&clientId=' + encodeURIComponent(cid); };
     var live = CFG.mode === 'api', a = getAuth();
+    var viaPrivate = live && CFG.url && CFG.url.indexOf('script.google.com') === -1;
     var link = function (href, text, color, id) { return '<a href="' + href + '"' + (id ? ' id="' + id + '"' : '') + ' style="color:' + (color || '#9fd3ff') + '">' + text + '</a>'; };
     var who = '';
     if (live) {
@@ -373,7 +403,9 @@
       else if (CFG.key) who = ' · <span id="bsdemo-user">מפתח שירות</span>';
       else who = ' · <span id="bsdemo-user">לא מחובר</span>';
     }
-    return (live ? '<b id="bsdemo-mode" style="color:#6fdc8c">מחובר ל-Google Sheets</b>' : '<b id="bsdemo-mode" style="color:#F39C12">מצב דמו</b> · הנתונים נשמרים בדפדפן שלך') + who + ' · ' +
+    return (live
+      ? (viaPrivate ? '<b id="bsdemo-mode" style="color:#6fdc8c">מחובר לשרת הפרטי</b>' : '<b id="bsdemo-mode" style="color:#6fdc8c">מחובר ל-Google Sheets</b>')
+      : '<b id="bsdemo-mode" style="color:#F39C12">מצב דמו</b> · הנתונים נשמרים בדפדפן שלך') + who + ' · ' +
       link(ROUTER_URL, 'CRM') + ' · ' + link(q('consumption'), 'שלב 1') + ' · ' + link(q('sizing'), 'שלב 2') + ' · ' + link(q('finance'), 'שלב 3') + ' · ' + link(q('print'), 'הצעה') + ' · ' +
       link('#', 'חיבור', '#ffd38a', 'bsdemo-connect') + (live ? '' : ' · ' + link('#', 'איפוס נתוני דמו', '#ffb3a7', 'bsdemo-reset')) + ' · ' + link('#', '✕', '#ccc', 'bsdemo-x');
   }

@@ -1,0 +1,15 @@
+{
+  "port": 8080,
+  "host": "0.0.0.0",
+  "gasUrl": "",
+  "serviceKey": "",
+  "formKey": "",
+  "stateFile": "data/state.json",
+  "bodyLimitMB": 8,
+  "requestTimeoutSec": 30,
+  "exportTimeoutSec": 420,
+  "rateLimit": { "requests": 400, "windowSec": 300 },
+  "slimInitialData": true,
+  "logFile": "",
+  "googleClientId": ""
+}

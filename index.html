@@ -3,21 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>בראשית סולאר - דמו</title>
+<title>בראשית סולאר</title>
 </head>
 <body style="font-family:Heebo,Arial,sans-serif;padding:24px;background:#F0F3F8;color:#12283F">
-<p id="msg">טוען את מערכת הדמו...</p>
+<p id="msg">טוען את המערכת...</p>
 <noscript>נדרש JavaScript. <a href="crm.html">למערכת (CRM)</a></noscript>
 <script>
-/* נתב: מחקה את doGet של Apps Script. ?page=consumption|sizing|finance|print, ברירת מחדל: CRM */
+/* נתב: מחקה את doGet של Apps Script. ?page=consumption|sizing|finance|print|form, ברירת מחדל: CRM.
+ * טופס הלקוח (Form.html) מותאם לארכיטקטורה (T19): הוא עצמאי, ומופץ ללקוחות כקובץ בפני עצמו;
+ * כאן הוא זמין לצוות (למשל ליצירת טופס מילוי מלא בשם החברה). */
 (function () {
   var p = new URLSearchParams(location.search);
   var page = p.get('page') || 'crm';
-  var map = { crm: 'crm.html', consumption: 'consumption.html', sizing: 'sizing.html', finance: 'finance.html', print: 'print.html', calculator: 'crm.html' };
-  if (page === 'form') {
-    document.getElementById('msg').innerHTML = 'טופס הלקוח (<code>form</code>) אינו כלול בדמו: הוא מצפין עם המפתח הציבורי של הפריסה האמיתית, ופענוח דורש את המפתח הפרטי. <a href="crm.html">חזרה ל-CRM</a>';
-    return;
-  }
+  var map = { crm: 'crm.html', consumption: 'consumption.html', sizing: 'sizing.html', finance: 'finance.html', print: 'print.html', form: 'Form.html', calculator: 'crm.html' };
   location.replace((map[page] || 'crm.html') + location.search + location.hash);
 })();
 </script>

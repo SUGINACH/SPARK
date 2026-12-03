@@ -1,0 +1,17 @@
+# קונפיגורציה מקומית של השרת הפרטי (עלולה להכיל מפתחות) - לא לריפו
+server.config.json
+server.config.local.json
+
+# מצב השרת המקומי (גיליון מדומה + נתוני משתמשים) - לא לריפו
+data/
+
+# לוגים
+*.log
+
+# Node
+node_modules/
+package-lock.json
+
+# קבצי מערכת
+.DS_Store
+Thumbs.db
