@@ -252,9 +252,14 @@ export function taxParams(
   return result;
 }
 
+/**
+ * @param energy The yearly energy of this same system on this same site, when only finance inputs differ
+ *   from a design already evaluated (a sensitivity run): the hourly simulation is then skipped.
+ */
 export function evaluateDesign(
   input: DesignInput,
   prepared: PreparedSite = prepareSite(input),
+  energy?: Pick<DesignResult, "energyByYear" | "year1">,
 ): DesignResult {
   const { ctx, prices, metering } = prepared;
   const horizon = input.finance.horizonYears;
@@ -281,11 +286,13 @@ export function evaluateDesign(
       ? { windowIndex: prepared.windowIndex, windowCoverage: prepared.windowCoverage! }
       : {}),
   };
-  const energyByYear: YearEnergy[] = [];
-  let year1: DesignResult["year1"] | undefined;
-  const pv = new Float64Array(n);
-  const existingY = new Float64Array(n);
-  for (let y = 1; y <= horizon; y++) {
+  const energyByYear: YearEnergy[] = energy ? energy.energyByYear.slice(0, horizon) : [];
+  let year1: DesignResult["year1"] | undefined = energy?.year1;
+  if (energy && energyByYear.length !== horizon)
+    throw new EngineError("INVALID_INPUT", "The reused energy does not cover the horizon.");
+  const pv = new Float64Array(energy ? 0 : n);
+  const existingY = new Float64Array(energy ? 0 : n);
+  for (let y = 1; !energy && y <= horizon; y++) {
     const f = pvFactor(y, input.degradation);
     // existing systems keep degrading too; their age is not modelled separately (same rate)
     for (let i = 0; i < n; i++) {

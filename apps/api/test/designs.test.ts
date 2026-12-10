@@ -130,6 +130,53 @@ describe("designs", () => {
     expect(full.result.finance.rows[14].replacement).toBeGreaterThan(0);
   });
 
+  it("analyses the sensitivity of a design from its own assumptions (SIZ-10)", async () => {
+    const created = await owner(
+      "POST",
+      `/v1/projects/${projectId}/designs`,
+      design({
+        name: "רגישות",
+        system: { kwp: 100, batteryKwh: 100 },
+        capexExVat: { pv: 260_000, storage: 150_000 },
+        loan: { fraction: 0.5, rate: 0.06, years: 10 },
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const d = created.json();
+    const started = performance.now();
+    const r = await owner("GET", `/v1/designs/${d.id}/sensitivity`);
+    const ms = performance.now() - started;
+    expect(r.statusCode).toBe(200);
+    const s = r.json();
+    // the base case is the saved design, evaluated again with the same settings and date
+    expect(s.current).toBe(true);
+    expect(s.base.npvIls).toBeCloseTo(d.summary.npvIls, 6);
+    expect(s.saved.npvIls).toBeCloseTo(d.summary.npvIls, 6);
+    expect(s.rows.map((x: { variable: string }) => x.variable)).toEqual([
+      "capex",
+      "yield",
+      "tariff",
+      "retailEscalation",
+      "cpi",
+      "discountRate",
+      "loanRate",
+      "batteryDegradation",
+    ]);
+    const capex = s.rows.find((x: { variable: string }) => x.variable === "capex");
+    expect(capex).toMatchObject({ kind: "relative", step: 0.1, base: 1, low: 0.9, high: 1.1 });
+    expect(capex.atHigh.npvIls).toBeLessThan(s.base.npvIls);
+    const loan = s.rows.find((x: { variable: string }) => x.variable === "loanRate");
+    expect(loan.base).toBeCloseTo(0.06, 12);
+    expect(loan.atHigh.npvIls).toBeLessThan(loan.atLow.npvIls);
+    // 15 evaluations that share the site preparation; generous bound for a slow CI machine
+    expect(ms).toBeLessThan(20_000);
+
+    const viewer = await env.as("viewer-a", env.tenantA);
+    expect((await viewer("GET", `/v1/designs/${d.id}/sensitivity`)).statusCode).toBe(200);
+    const b = await env.as("owner-b", env.tenantB);
+    expect((await b("GET", `/v1/designs/${d.id}/sensitivity`)).statusCode).toBe(404);
+  });
+
   it("keeps designs inside the company and checks permissions", async () => {
     const d = (await owner("POST", `/v1/projects/${projectId}/designs`, design({ name: "לבדיקה" }))).json();
     const b = await env.as("owner-b", env.tenantB);
@@ -147,6 +194,14 @@ describe("designs", () => {
     const r = await owner("POST", `/v1/projects/${projectId}/designs`, design({ metering: "barter" }));
     expect(r.statusCode).toBe(400);
     expect(r.json().error.code).toBe("VALIDATION_ERROR");
+    // a storage price on a design without storage would distort every figure
+    const orphan = await owner(
+      "POST",
+      `/v1/projects/${projectId}/designs`,
+      design({ system: { kwp: 100, batteryKwh: 0 }, capexExVat: { pv: 260_000, storage: 300_000 } }),
+    );
+    expect(orphan.statusCode).toBe(400);
+    expect(orphan.json().error.code).toBe("STORAGE_COST_WITHOUT_BATTERY");
   });
 });
 

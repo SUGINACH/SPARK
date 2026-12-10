@@ -80,11 +80,38 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await expect(page.getByText("החישוב מבוסס על השנה האחרונה בקובץ המונה.")).toBeVisible();
   await expect(page.getByText(/צריכה שעתית מקובץ המונה "main-meter"/)).toBeVisible();
   await expectAccessible(page);
+
+  // the sensitivity of the design, computed on request
+  await page.getByRole("button", { name: "חישוב רגישות" }).click();
+  await expect(page.getByRole("img", { name: "רגישות הערך הנוכחי הנקי" })).toBeVisible({ timeout: 30_000 });
+  await expectAccessible(page);
+
+  // a second design from this one, without storage
+  const firstDesign = page.url();
+  await page.getByRole("button", { name: "חלופה חדשה על בסיס זו" }).click();
+  await page.getByLabel(/קיבולת אגירה/).fill("0");
+  await page.getByRole("button", { name: "חישוב ושמירה" }).click();
+  await page.waitForURL((u) => /\/designs\/[0-9a-f-]{36}$/.test(u.pathname) && u.href !== firstDesign);
+  await expect(page.getByRole("heading", { name: "חלופה 1 (2)", level: 1 })).toBeVisible();
+
   await page.getByRole("link", { name: 'מערכת 100 קוו"ט ואגירה לשבת' }).click();
-  await expect(
-    page.getByRole("region", { name: "טבלה: תכנונים" }).getByRole("link", { name: "חלופה 1" }),
-  ).toBeVisible();
+  const designsTable = page.getByRole("region", { name: "טבלה: תכנונים" });
+  await expect(designsTable.getByRole("link", { name: "חלופה 1", exact: true })).toBeVisible();
   await expect(page.getByText("ליד ← ניתוח")).toBeVisible();
+
+  // the two designs side by side
+  await designsTable.getByLabel("בחירה להשוואה: חלופה 1", { exact: true }).check();
+  await designsTable.getByLabel("בחירה להשוואה: חלופה 1 (2)", { exact: true }).check();
+  await page.getByRole("button", { name: "השוואת החלופות שנבחרו" }).click();
+  await page.waitForURL(/\/compare\?ids=/);
+  await expect(page.getByRole("heading", { name: "השוואת חלופות", level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "טבלה: השוואת המדדים" }).getByText("הטוב ביותר").first(),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: "תזרים מצטבר" })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: "חזרה לפרויקט" }).click();
+  await expect(designsTable).toBeVisible();
 
   // the project moves on to the proposal stage
   await page.getByRole("button", { name: "העברה לתכנון" }).click();

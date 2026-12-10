@@ -16,6 +16,7 @@ import {
   sumFinite,
   TimeZone,
   unifySources,
+  type DesignInput as EngineDesignInput,
   type DesignResult,
   type EngineWarning,
   type HourGrid,
@@ -82,6 +83,18 @@ export interface EvaluatedDesign {
   result: StoredDesignResult;
 }
 
+/** Everything the engine needs for a design, and what the server decided on the way. */
+export interface PreparedProjectDesign {
+  engine: EngineDesignInput;
+  assumptions: Assumption[];
+  baseYear: number;
+  firstYear: number;
+  location: { lat: number; lon: number };
+  profile: { converged: boolean; iterations: number; maxRelativeError: number };
+  estimate: boolean;
+  loadWarnings: EngineWarning[];
+}
+
 export function resolveLocation(c: DesignContext): {
   location: { lat: number; lon: number };
   assumption: Assumption;
@@ -106,11 +119,12 @@ export function resolveLocation(c: DesignContext): {
 }
 
 /**
- * Evaluates a project design with the full engine (server only, ADR-0003): a typical hourly profile for the
- * property type scaled to the annual consumption, PV from the company's yield, the site's tariff plan, and the
- * company's finance assumptions. Everything the server assumed is listed in `assumptions`.
+ * Builds the engine input of a project design (server only, ADR-0003): the load (the latest year of a saved
+ * meter file, or a typical hourly profile for the property type scaled to the annual consumption), PV from the
+ * company's yield, the site's tariff plan, and the company's finance assumptions. Everything the server
+ * assumed is listed in `assumptions`.
  */
-export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext): EvaluatedDesign {
+export function prepareProjectDesign(input: DesignInputParsed, c: DesignContext): PreparedProjectDesign {
   const reg = israelRegulation();
   const tz = TimeZone.of(reg.timezone);
   const s = c.settings;
@@ -235,7 +249,7 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
     }
   }
 
-  const result = evaluateDesign({
+  const engine: EngineDesignInput = {
     regulation: reg,
     site: { location, load, pvPerKwp, existingKwp, ...(existingPv ? { existingPv } : {}) },
     system: { kwp: input.system.kwp, battery },
@@ -275,7 +289,18 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
       discountRate: f.discountRate,
       batteryReplacementYears,
     },
-  });
+  };
+  return { engine, assumptions, baseYear, firstYear, location, profile, estimate, loadWarnings };
+}
+
+/** Evaluates a project design with the full engine; see `prepareProjectDesign` for what is assumed. */
+export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext): EvaluatedDesign {
+  const { engine, assumptions, baseYear, firstYear, location, profile, estimate, loadWarnings } =
+    prepareProjectDesign(input, c);
+  const s = c.settings;
+  const f = s.finance;
+  const kwh = input.system.batteryKwh;
+  const result = evaluateDesign(engine);
 
   const warnings: EngineWarning[] = [...loadWarnings, ...result.warnings];
   const y1 = result.energyByYear[0]!;

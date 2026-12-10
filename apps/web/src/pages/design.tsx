@@ -18,6 +18,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
 import { DesignForm } from "./design-form";
+import { SensitivitySection } from "./sensitivity";
 
 const TONE = {
   high: "ok",
@@ -215,6 +216,8 @@ function Results({ d }: { d: DesignDetail }) {
           </TableScroll>
         </details>
       </Section>
+
+      <SensitivitySection designId={d.id} />
 
       <div className="split">
         <Section title={t.t("designs.energy")}>

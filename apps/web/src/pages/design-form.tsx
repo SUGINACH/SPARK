@@ -86,18 +86,24 @@ export function DesignForm({
       const n = num(v);
       return n === undefined ? undefined : n / 100;
     };
+    // without a battery the storage fields are hidden, and what they still hold must not be sent
+    const battery = num(d.batteryKwh) ?? 0;
     const candidate = {
       name: d.name,
       load:
         d.source === "annual"
           ? { kind: "annual", annualKwh: num(d.annualKwh), propertyType: d.propertyType || undefined }
           : { kind: "meter", profileId: d.source, propertyType: d.propertyType || undefined },
-      system: { kwp: num(d.kwp), batteryKwh: num(d.batteryKwh) ?? 0 },
+      system: { kwp: num(d.kwp), batteryKwh: battery },
       metering: d.metering,
       fitTrack: d.fitTrack,
       urbanPremium: d.urbanPremium,
-      holyBackup: d.holyBackup && (num(d.batteryKwh) ?? 0) > 0,
-      capexExVat: { pv: num(d.capexPv), storage: num(d.capexStorage) ?? 0, other: num(d.capexOther) ?? 0 },
+      holyBackup: d.holyBackup && battery > 0,
+      capexExVat: {
+        pv: num(d.capexPv),
+        storage: battery > 0 ? (num(d.capexStorage) ?? 0) : 0,
+        other: num(d.capexOther) ?? 0,
+      },
       loan: d.loan ? { fraction: pct(d.loanFraction), rate: pct(d.loanRate), years: num(d.loanYears) } : null,
     };
     const parsed = DesignInput.safeParse(candidate);

@@ -176,7 +176,46 @@ export interface DesignDetail extends DesignDto {
     baseYear: number;
     firstYear: number;
     location: { lat: number; lon: number };
+    /** The company assumptions the design was evaluated with (absent on designs saved before they were kept). */
+    settings?: CompanySettings;
   };
+}
+
+export type SensitivityVariable =
+  | "capex"
+  | "yield"
+  | "tariff"
+  | "retailEscalation"
+  | "cpi"
+  | "discountRate"
+  | "loanRate"
+  | "batteryDegradation";
+
+export interface SensitivityMetrics {
+  npvIls: number;
+  irr: number | null;
+  paybackYears: number | null;
+}
+
+/** One-at-a-time sensitivity of a design (SIZ-10). */
+export interface DesignSensitivity {
+  designId: string;
+  base: SensitivityMetrics;
+  /** False when the engine or the regulation values changed since the design was saved. */
+  current: boolean;
+  saved: SensitivityMetrics;
+  horizonYears: number;
+  rows: {
+    variable: SensitivityVariable;
+    /** "relative": base, low and high are factors (1 = as designed); "absolute": they are rates. */
+    kind: "relative" | "absolute";
+    step: number;
+    base: number;
+    low: number;
+    high: number;
+    atLow: SensitivityMetrics;
+    atHigh: SensitivityMetrics;
+  }[];
 }
 
 export interface LoadProfileDto {
@@ -428,6 +467,7 @@ export function createApiClient(options: ClientOptions) {
       create: (projectId: string, input: DesignInput) =>
         request<DesignDto>("POST", `/v1/projects/${projectId}/designs`, input),
       get: (id: string) => request<DesignDetail>("GET", `/v1/designs/${id}`),
+      sensitivity: (id: string) => request<DesignSensitivity>("GET", `/v1/designs/${id}/sensitivity`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
     },
     loadProfiles: {

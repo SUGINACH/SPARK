@@ -1,5 +1,5 @@
 import { ApiError, createApiClient, type ApiClient, type Session } from "@spark/api-client";
-import { createTranslator, type Translator } from "@spark/i18n";
+import { createTranslator, type MessageKey, type Translator } from "@spark/i18n";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
 /**
@@ -79,7 +79,10 @@ export function errorMessage(t: Translator, error: unknown): string {
     if (error.status === 404) return t.t("errors.notFound");
     if (error.code === "VALIDATION_ERROR") return t.t("errors.validation");
     if (error.status >= 500) return t.t("errors.unknown", { ref: error.requestId ?? "—" });
-    return error.message;
+    // the server's messages are for developers; known codes have a Hebrew one
+    const key = `errors.code.${error.code}` as MessageKey;
+    const known = t.t(key);
+    return known === key ? error.message : known;
   }
   return t.t("errors.unknown", { ref: "—" });
 }

@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
+import { MAX_COMPARED } from "../lib/limits";
 import { readTextFile } from "../lib/time";
 import { DesignForm } from "./design-form";
 import { STATUS_TONE } from "./proposal";
@@ -221,12 +222,17 @@ function Designs({ projectId }: { projectId: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const list = useQuery({ queryKey: ["designs", projectId], queryFn: () => api.designs.list(projectId) });
   const profiles = useQuery({
     queryKey: ["load-profiles", projectId],
     queryFn: () => api.loadProfiles.list(projectId),
   });
   const items = list.data?.items ?? [];
+  // only designs still listed count (one may have been deleted since it was ticked)
+  const chosen = picked.filter((id) => items.some((d) => d.id === id));
+  const toggle = (id: string) =>
+    setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   return (
     <Section
       title={t.t("designs.title")}
@@ -244,6 +250,7 @@ function Designs({ projectId }: { projectId: string }) {
           <table className="sp-table">
             <thead>
               <tr>
+                {items.length > 1 ? <th scope="col">{t.t("compare.selectColumn")}</th> : null}
                 <th scope="col">{t.t("designs.name")}</th>
                 <th scope="col" className="sp-num">
                   {t.t("designs.kwp")}
@@ -268,6 +275,18 @@ function Designs({ projectId }: { projectId: string }) {
             <tbody>
               {items.map((d) => (
                 <tr key={d.id}>
+                  {items.length > 1 ? (
+                    <td>
+                      <label className="sp-check sp-check--cell">
+                        <input
+                          type="checkbox"
+                          checked={chosen.includes(d.id)}
+                          onChange={() => toggle(d.id)}
+                        />
+                        <span className="sp-visually-hidden">{t.t("compare.select", { name: d.name })}</span>
+                      </label>
+                    </td>
+                  ) : null}
                   <th scope="row">
                     <Link to={`/designs/${d.id}`}>{d.name}</Link>{" "}
                     {d.summary.estimate ? <Badge tone="estimate">{t.t("common.estimate")}</Badge> : null}
@@ -289,6 +308,20 @@ function Designs({ projectId }: { projectId: string }) {
             </tbody>
           </table>
         </TableScroll>
+      ) : null}
+      {items.length > 1 ? (
+        <div className="sp-cluster" style={{ marginBlockStart: "var(--sp-space-3)" }}>
+          <Button
+            variant="secondary"
+            disabled={chosen.length < 2 || chosen.length > MAX_COMPARED}
+            onClick={() => navigate(`/projects/${projectId}/compare?ids=${chosen.join(",")}`)}
+          >
+            {t.t("compare.open")}
+          </Button>
+          <span className="sp-muted" aria-live="polite">
+            {chosen.length > MAX_COMPARED ? t.t("compare.tooMany") : t.t("compare.hint")}
+          </span>
+        </div>
       ) : null}
       <Dialog open={creating} title={t.t("designs.new")} onClose={() => setCreating(false)}>
         <DesignForm

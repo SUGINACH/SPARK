@@ -1,4 +1,6 @@
 import { DesignInput, type CompanySettings, type DesignInputParsed, type DesignSummary } from "@spark/domain";
+import { designSensitivity, ENGINE_VERSION, type SensitivityMetrics } from "@spark/engine";
+import { israelRegulation } from "@spark/regulation";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
@@ -8,7 +10,18 @@ import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { todayInIsrael } from "../../util/today";
 import { loadCompanySettings } from "../settings/routes";
-import { evaluateProjectDesign, type DesignContext } from "./evaluate";
+import {
+  evaluateProjectDesign,
+  prepareProjectDesign,
+  type DesignContext,
+  type StoredDesignResult,
+} from "./evaluate";
+
+const metricsDto = (m: SensitivityMetrics) => ({
+  npvIls: m.npvEquity,
+  irr: m.irrEquity,
+  paybackYears: m.paybackYears,
+});
 
 type DesignRow = typeof designs.$inferSelect;
 
@@ -102,6 +115,13 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
     },
     async ({ params, body, principal, req, tx }) =>
       tx(async (t) => {
+        if (body.system.batteryKwh === 0 && body.capexExVat.storage > 0) {
+          throw new HttpError(
+            400,
+            "STORAGE_COST_WITHOUT_BATTERY",
+            "A design without storage cannot carry a storage cost.",
+          );
+        }
         const { project, customer, site } = await loadProjectContext(t, params.id);
         const settings: CompanySettings = await loadCompanySettings(t, principal.tenantId);
         const meter = await meterFor(t, body, project.id);
@@ -175,6 +195,53 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
           customerName: customer.name,
           customerKind: customer.kind,
           vatReclaim: customer.vatReclaim,
+        };
+      }),
+  );
+
+  route(
+    {
+      method: "GET",
+      url: "/v1/designs/:id/sensitivity",
+      summary: "Sensitivity of a design: each assumption moved down and up while the others stay (SIZ-10)",
+      tag: "Designs",
+      permission: "projects:read",
+      params: IdParams,
+    },
+    async ({ params, principal, tx }) =>
+      tx(async (t) => {
+        const d = await loadDesign(t, params.id);
+        const { customer, site } = await loadProjectContext(t, d.projectId);
+        const input = DesignInput.parse(d.input);
+        const stored = d.result as StoredDesignResult;
+        // the design's own assumptions and date, so the base case is the design as it was evaluated
+        const settings = stored.settings ?? (await loadCompanySettings(t, principal.tenantId));
+        const meter = await meterFor(t, input, d.projectId);
+        const prepared = prepareProjectDesign(input, {
+          ...designContext(customer, site, settings, todayInIsrael(d.createdAt)),
+          ...(meter ? { meter } : {}),
+        });
+        const r = designSensitivity(prepared.engine);
+        const summary = d.summary as DesignSummary;
+        return {
+          designId: d.id,
+          base: metricsDto(r.base),
+          // when the engine or the regulation values changed since the design was saved, the base case is
+          // evaluated with the current ones and may differ from the saved result
+          current:
+            d.engineVersion === ENGINE_VERSION && d.regulationVersion === israelRegulation().pack.version,
+          saved: { npvIls: summary.npvIls, irr: summary.irr, paybackYears: summary.paybackYears },
+          horizonYears: settings.finance.horizonYears,
+          rows: r.rows.map((row) => ({
+            variable: row.variable,
+            kind: row.kind,
+            step: row.step,
+            base: row.base,
+            low: row.low,
+            high: row.high,
+            atLow: metricsDto(row.atLow),
+            atHigh: metricsDto(row.atHigh),
+          })),
         };
       }),
   );

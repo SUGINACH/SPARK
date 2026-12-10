@@ -1,6 +1,16 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Badge, HourBars, StackedBars, TariffRibbon, TextField } from "../src/index";
+import {
+  Badge,
+  HourBars,
+  LineSeries,
+  niceScale,
+  niceTicks,
+  StackedBars,
+  TariffRibbon,
+  TextField,
+  Tornado,
+} from "../src/index";
 
 afterEach(cleanup);
 
@@ -122,5 +132,101 @@ describe("chart scale", () => {
     expect(niceMax(950)).toBe(1_000);
     expect(niceMax(100)).toBe(100);
     expect(niceMax(0)).toBe(1);
+  });
+});
+
+describe("sensitivity and comparison charts", () => {
+  const fmt = (v: number) => `${Math.round(v)}`;
+
+  it("picks round ticks that cover the range", () => {
+    expect(niceTicks(0, 100, 5)).toEqual([0, 25, 50, 75, 100]);
+    expect(niceTicks(-37, 412, 5)).toEqual([0, 100, 200, 300, 400]);
+    // 20,000 would give six ticks and 25,000 four: the fewer wins the tie
+    expect(niceTicks(380_000, 495_000, 5)).toEqual([400_000, 425_000, 450_000, 475_000]);
+    expect(niceTicks(-1.5, 2.5, 5)).toEqual([-1, 0, 1, 2]);
+    expect(niceTicks(5, 5)).toEqual([5]);
+    // an axis rounds outward, so the extremes sit under a gridline
+    expect(niceScale(-330_400, 1_496_594, 5)).toEqual({
+      lo: -500_000,
+      hi: 1_500_000,
+      ticks: [-500_000, 0, 500_000, 1_000_000, 1_500_000],
+    });
+    expect(niceScale(0, 1, 5).ticks).toEqual([0, 0.25, 0.5, 0.75, 1]);
+  });
+
+  it("draws one row per variable, colours by direction and lists every value in the table", () => {
+    const { container } = render(
+      <Tornado
+        rows={[
+          { label: "עלות", atLow: 480, atHigh: 380, lowLabel: "−10%", highLabel: "+10%" },
+          { label: "שיעור היוון", atLow: 450, atHigh: 430, lowLabel: "4%", highLabel: "6%" },
+          { label: "ללא שינוי", atLow: 440, atHigh: 440, lowLabel: "0%", highLabel: "0%" },
+        ]}
+        base={440}
+        title="רגישות"
+        format={fmt}
+        scaleFormat={fmt}
+        legend={{ lower: "נמוך מהבסיס", higher: "גבוה מהבסיס", base: "בסיס" }}
+        tableSummary="טבלה"
+        headers={["הנחה", "ערך נמוך", "תוצאה", "ערך גבוה", "תוצאה"]}
+      />,
+    );
+    const svg = screen.getByRole("img", { name: "רגישות" });
+    const bars = svg.querySelectorAll("path");
+    // two bars for each moving row; none for the row that does not move
+    expect(bars).toHaveLength(4);
+    expect(bars[0]!.getAttribute("fill")).toBe("#2b6cb0"); // cost −10%: above the base
+    expect(bars[1]!.getAttribute("fill")).toBe("var(--sp-peak)"); // cost +10%: below the base
+    expect(within(svg).getByText("+10%")).toBeTruthy();
+    expect(bars[1]!.querySelector("title")?.textContent).toBe("עלות, +10%: 380");
+    const table = container.querySelector("table")!;
+    expect(within(table).getAllByRole("row")).toHaveLength(4);
+    expect(within(table).getByText("ללא שינוי")).toBeTruthy();
+  });
+
+  it("follows the arrow keys along the reading direction and reads out every series", () => {
+    const { container } = render(
+      <LineSeries
+        series={[
+          { name: "חלופה 1", values: [-100, -40, 20, 80] },
+          { name: "חלופה 2", values: [-150, -60, 30, 120] },
+        ]}
+        xLabels={["0", "1", "2", "3"]}
+        title="תזרים מצטבר"
+        format={fmt}
+        scaleFormat={fmt}
+        tableSummary="טבלה"
+        xHeader="שנה"
+        readoutLabel={(i) => `שנה ${i}`}
+        keyboardHint="חצים"
+      />,
+    );
+    const plot = screen.getByRole("group", { name: "תזרים מצטבר. חצים" });
+    fireEvent.focus(plot);
+    expect(screen.getByText("שנה 3")).toBeTruthy();
+    fireEvent.keyDown(plot, { key: "ArrowRight" }); // right-to-left: the right arrow goes back in time
+    const readout = container.querySelector<HTMLElement>(".sp-chart__readout")!;
+    expect(within(readout).getByText("שנה 2")).toBeTruthy();
+    expect(within(readout).getByText("20")).toBeTruthy();
+    expect(within(readout).getByText("30")).toBeTruthy();
+    fireEvent.keyDown(plot, { key: "Home" });
+    expect(screen.getByText("שנה 0")).toBeTruthy();
+    fireEvent.blur(plot);
+    expect(screen.queryByText("שנה 0")).toBeNull();
+    expect(() =>
+      render(
+        <LineSeries
+          series={[1, 2, 3, 4].map((k) => ({ name: `ח${k}`, values: [0, 1] }))}
+          xLabels={["0", "1"]}
+          title="יותר מדי"
+          format={fmt}
+          scaleFormat={fmt}
+          tableSummary="טבלה"
+          xHeader="שנה"
+          readoutLabel={(i) => String(i)}
+          keyboardHint="חצים"
+        />,
+      ),
+    ).toThrow(/At most 3 series/);
   });
 });

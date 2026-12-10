@@ -231,6 +231,12 @@ a {
   block-size: 1.25rem;
   accent-color: var(--sp-ink);
 }
+.sp-check--cell {
+  /* the whole 44px cell area toggles the box */
+  min-inline-size: var(--sp-target);
+  justify-content: center;
+  margin-block: calc(var(--sp-space-2) * -1);
+}
 .sp-form {
   display: grid;
   gap: var(--sp-space-4);
@@ -546,6 +552,42 @@ a {
 .sp-chart__key--line {
   block-size: 3px;
   vertical-align: 3px;
+}
+.sp-chart__key--rule {
+  inline-size: 2px;
+  block-size: 0.9rem;
+  background: var(--sp-ink);
+  vertical-align: -2px;
+}
+.sp-chart__plot {
+  position: relative;
+  border-radius: var(--sp-radius-control);
+}
+.sp-chart__plot:focus-visible {
+  outline: 3px solid var(--sp-sun);
+  outline-offset: 2px;
+}
+.sp-chart__readout {
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: 240px;
+  padding: var(--sp-space-2) var(--sp-space-3);
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius-control);
+  box-shadow: 0 2px 8px rgb(20 36 58 / 0.12);
+  font-size: var(--sp-step--1);
+  pointer-events: none;
+  display: grid;
+  gap: var(--sp-space-1);
+}
+.sp-chart__readout-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-space-2);
+}
+.sp-chart__readout-row strong {
+  font-variant-numeric: tabular-nums;
 }
 .sp-chart details summary {
   /* list-item keeps the disclosure triangle; padding keeps the 44px target */

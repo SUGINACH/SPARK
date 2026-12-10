@@ -39,5 +39,6 @@ export * from "./finance/cashflow";
 
 export * from "./design/evaluate";
 export * from "./design/search";
+export * from "./design/sensitivity";
 
 export * from "./explain/tree";

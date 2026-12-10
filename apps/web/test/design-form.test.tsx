@@ -47,4 +47,37 @@ describe("design form", () => {
       }),
     );
   });
+
+  it("sends no storage cost or Shabbat reserve once the battery is removed from a copied design", async () => {
+    const onSubmit = vi.fn(async () => undefined);
+    renderWithApp(
+      <DesignForm
+        defaultName="חלופה 1 (2)"
+        initial={{
+          name: "חלופה 1",
+          load: { kind: "annual", annualKwh: 150_000, propertyType: "yeshiva_dormitory" },
+          system: { kwp: 100, batteryKwh: 200 },
+          metering: "selfConsumptionSurplus",
+          holyBackup: true,
+          urbanPremium: false,
+          capexExVat: { pv: 260_000, storage: 300_000, other: 0 },
+          loan: null,
+        }}
+        onSubmit={onSubmit}
+        onCancel={() => undefined}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.clear(screen.getByLabelText(/קיבולת אגירה/));
+    await user.type(screen.getByLabelText(/קיבולת אגירה/), "0");
+    expect(screen.queryByLabelText(/עלות האגירה/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "חישוב ושמירה" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        system: { kwp: 100, batteryKwh: 0 },
+        holyBackup: false,
+        capexExVat: { pv: 260_000, storage: 0, other: 0 },
+      }),
+    );
+  });
 });
