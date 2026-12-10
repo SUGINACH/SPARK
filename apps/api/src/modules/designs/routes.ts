@@ -1,9 +1,9 @@
-import { DesignInput, type CompanySettings, type DesignSummary } from "@spark/domain";
+import { DesignInput, type CompanySettings, type DesignInputParsed, type DesignSummary } from "@spark/domain";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
 import type { Tx } from "../../db/database";
-import { customers, designs, projects, proposalVersions, sites } from "../../db/schema";
+import { customers, designs, loadProfiles, projects, proposalVersions, sites } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { todayInIsrael } from "../../util/today";
@@ -71,6 +71,20 @@ export function designContext(
   };
 }
 
+/** The saved meter file a design's load refers to (it must belong to the same project). */
+export async function meterFor(
+  tx: Tx,
+  input: DesignInputParsed,
+  projectId: string,
+): Promise<DesignContext["meter"] | undefined> {
+  if (input.load.kind !== "meter") return undefined;
+  const [p] = await tx.select().from(loadProfiles).where(eq(loadProfiles.id, input.load.profileId));
+  if (!p || p.projectId !== projectId) {
+    throw new HttpError(400, "INVALID_LOAD_PROFILE", "The meter file does not belong to this project.");
+  }
+  return { name: p.name, startHour: p.startHour, hourly: p.hourly as (number | null)[] };
+}
+
 /** Designs of a project (F-08, F-10): each is evaluated by the server engine when it is created. */
 export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, registry: RouteRegistry): void {
   const route = routeFactory(app, deps, registry);
@@ -90,10 +104,11 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
       tx(async (t) => {
         const { project, customer, site } = await loadProjectContext(t, params.id);
         const settings: CompanySettings = await loadCompanySettings(t, principal.tenantId);
-        const evaluated = evaluateProjectDesign(
-          body,
-          designContext(customer, site, settings, todayInIsrael()),
-        );
+        const meter = await meterFor(t, body, project.id);
+        const evaluated = evaluateProjectDesign(body, {
+          ...designContext(customer, site, settings, todayInIsrael()),
+          ...(meter ? { meter } : {}),
+        });
         const [row] = await t
           .insert(designs)
           .values({

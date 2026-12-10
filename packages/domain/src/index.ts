@@ -262,7 +262,23 @@ export const DesignLoad = z.discriminatedUnion("kind", [
     annualKwh: z.number().positive().max(1_000_000_000),
     propertyType: PropertyType,
   }),
+  z.object({
+    /** The latest year of a meter file saved on the project; the property type fills missing hours. */
+    kind: z.literal("meter"),
+    profileId: Id,
+    propertyType: PropertyType,
+  }),
 ]);
+export type DesignLoad = z.infer<typeof DesignLoad>;
+
+/** A meter file saved on a project (F-05): its hourly consumption feeds the project's designs. */
+export const LoadProfileInput = z.object({
+  name: z.string().trim().min(1).max(200),
+  csv: z.string().min(1).max(20_000_000),
+  decimalFormat: z.enum(["dot", "comma"]).optional(),
+  productionWithoutExport: z.enum(["assumeAllExported", "assumeAllSelfConsumed"]).optional(),
+});
+export type LoadProfileInput = z.infer<typeof LoadProfileInput>;
 
 /** One design of a project, evaluated by the server engine. Designs are immutable: a change is a new design. */
 export const DesignInput = z.object({

@@ -1,0 +1,128 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestEnv, customer, type Client, type TestEnv } from "./helpers";
+
+let env: TestEnv;
+let owner: Client;
+let projectId: string;
+let otherProjectId: string;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** A fictional business's meter file: 15-minute readings, weekday office hours, lighter weekends. */
+function meterCsv(fromIso: string, days: number, skip?: { from: number; to: number }): string {
+  const rows = [
+    "שם לקוח,כתובת,מספר חוזה",
+    "",
+    "לקוח בדוי,כתובת בדויה,0",
+    "",
+    'קוד ומספר מונה,סוג מונה,תאריך,שעת התחלה,צריכה (קוט"ש),הזרמה',
+  ];
+  const start = new Date(`${fromIso}T12:00:00Z`);
+  for (let d = 0; d < days; d++) {
+    if (skip && d >= skip.from && d < skip.to) continue;
+    const date = new Date(start.getTime() + d * 86_400_000);
+    const dow = date.getUTCDay();
+    const label = `${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
+    for (let h = 0; h < 24; h++) {
+      const kw = dow === 6 ? 2 : h >= 8 && h < 18 ? 12 : 4;
+      for (let q = 0; q < 4; q++)
+        rows.push(`01-1,צריכה,${label},${pad(h)}:${pad(q * 15)},${(kw / 4).toFixed(3)},`);
+    }
+  }
+  return rows.join("\n");
+}
+
+const design = (profileId: string) => ({
+  name: "לפי מונה",
+  load: { kind: "meter", profileId, propertyType: "office" },
+  system: { kwp: 50 },
+  metering: "selfConsumptionSurplus",
+  capexExVat: { pv: 130_000 },
+  connectionRequestDate: "2026-06-01",
+  firstYear: 2027,
+});
+
+beforeAll(async () => {
+  env = await createTestEnv();
+  owner = await env.as("owner-a", env.tenantA);
+  const c = (await owner("POST", "/v1/customers", customer("משרד בדוי"))).json();
+  projectId = (await owner("POST", "/v1/projects", { customerId: c.id, title: "גג משרדים" })).json().id;
+  otherProjectId = (await owner("POST", "/v1/projects", { customerId: c.id, title: "פרויקט אחר" })).json().id;
+});
+afterAll(async () => env.close());
+
+describe("meter files on a project", () => {
+  let profileId: string;
+
+  it("reads a year of readings and keeps the hourly series", async () => {
+    const r = await owner("POST", `/v1/projects/${projectId}/load-profiles`, {
+      name: "מונה ראשי",
+      csv: meterCsv("2025-10-01", 365),
+    });
+    expect(r.statusCode).toBe(201);
+    const p = r.json();
+    profileId = p.id;
+    expect(p).toMatchObject({ name: "מונה ראשי", from: "2025-10-01", to: "2026-09-30" });
+    expect(p.coverage).toBeGreaterThan(0.99);
+    expect(p.quality.resolutionMinutes).toBe(15);
+    const list = (await owner("GET", `/v1/projects/${projectId}/load-profiles`)).json();
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0].hourly).toBeUndefined();
+  });
+
+  it("evaluates a design on the measured year, not an estimate", async () => {
+    const r = await owner("POST", `/v1/projects/${projectId}/designs`, design(profileId));
+    expect(r.statusCode).toBe(201);
+    expect(r.json().summary.estimate).toBe(false);
+    const full = (await owner("GET", `/v1/designs/${r.json().id}`)).json();
+    expect(full.result.assumptions).toContainEqual({
+      code: "LOAD_METER",
+      params: { name: "מונה ראשי", from: "2025-10-01", to: "2026-09-30" },
+    });
+    const listed = (await owner("GET", `/v1/projects/${projectId}/load-profiles`)).json().items[0];
+    // the measured year, plus the one hour the file lacks (summer time ends), filled
+    expect(Math.abs(full.result.year1.project.load / listed.totalKwh - 1)).toBeLessThan(0.001);
+  });
+
+  it("fills a missing week from a typical profile scaled to the meter, and says so", async () => {
+    const gap = (
+      await owner("POST", `/v1/projects/${projectId}/load-profiles`, {
+        name: "עם חוסר",
+        csv: meterCsv("2025-10-01", 365, { from: 100, to: 107 }),
+      })
+    ).json();
+    const d = (await owner("POST", `/v1/projects/${projectId}/designs`, design(gap.id))).json();
+    const full = (await owner("GET", `/v1/designs/${d.id}`)).json();
+    const filled = full.result.assumptions.find((a: { code: string }) => a.code === "GAPS_FILLED_TYPICAL");
+    // the week, plus the repeated hour of the night summer time ends (the synthetic file has it once)
+    expect(filled.params.hours).toBe(String(7 * 24 + 1));
+    expect(d.summary.estimate).toBe(false);
+  });
+
+  it("refuses a meter file of another project, and keeps one that a design uses", async () => {
+    const r = await owner("POST", `/v1/projects/${otherProjectId}/designs`, design(profileId));
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error.code).toBe("INVALID_LOAD_PROFILE");
+    const del = await owner("DELETE", `/v1/load-profiles/${profileId}`);
+    expect(del.statusCode).toBe(409);
+    expect(del.json().error.code).toBe("PROFILE_IN_USE");
+  });
+
+  it("asks how to read ambiguous numbers instead of guessing", async () => {
+    // every value is "1,250": a decimal comma or a thousands separator, the file cannot tell
+    const csv = meterCsv("2026-07-01", 1).replace(/,\d+\.\d{3},$/gm, ',"1,250",');
+    const r = await owner("POST", `/v1/projects/${projectId}/load-profiles`, { name: "x", csv });
+    expect(r.statusCode).toBe(422);
+    expect(r.json().error.code).toBe("AMBIGUOUS_NUMBER_FORMAT");
+  });
+
+  it("keeps meter files inside the company", async () => {
+    const b = await env.as("owner-b", env.tenantB);
+    expect((await b("GET", `/v1/projects/${projectId}/load-profiles`)).statusCode).toBe(404);
+    expect((await b("DELETE", `/v1/load-profiles/${profileId}`)).statusCode).toBe(404);
+    const viewer = await env.as("viewer-a", env.tenantA);
+    expect(
+      (await viewer("POST", `/v1/projects/${projectId}/load-profiles`, { name: "x", csv: "x" })).statusCode,
+    ).toBe(403);
+  });
+});

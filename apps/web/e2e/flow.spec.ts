@@ -42,10 +42,19 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await expect(page.getByText("התקבל קובץ מונה")).toBeVisible();
   await expectAccessible(page);
 
-  // a design, evaluated by the server
+  // a year of meter readings saved on the project
+  const dir = mkdtempSync(join(tmpdir(), "spark-e2e-"));
+  // an ASCII file name: Playwright's setInputFiles does not deliver files with non-ASCII paths in Chrome
+  const meterFile = join(dir, "main-meter.csv");
+  writeFileSync(meterFile, syntheticMeterCsv("2025-10-01", 365, "2026-03-15"));
+  await page.getByLabel("העלאת קובץ מונה").setInputFiles(meterFile);
+  const profiles = page.getByRole("region", { name: "טבלה: נתוני צריכה" });
+  await expect(profiles.getByText("main-meter")).toBeVisible({ timeout: 60_000 });
+
+  // a design on the measured year, evaluated by the server
   await page.getByRole("button", { name: "תכנון חדש" }).click();
-  await page.getByLabel(/צריכה שנתית/).fill("150000");
-  await page.getByLabel("סוג הנכס").selectOption("yeshiva_dormitory");
+  await expect(page.getByLabel("מקור הצריכה")).toHaveValue(/[0-9a-f-]{36}/);
+  await page.getByLabel("סוג הנכס (להשלמת שעות חסרות)").selectOption("yeshiva_dormitory");
   await page.getByLabel(/הספק פאנלים/).fill("100");
   await page.getByLabel(/קיבולת אגירה/).fill("200");
   await page.getByLabel(/עלות המערכת הסולארית/).fill("260000");
@@ -57,6 +66,8 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await expect(page.getByText("ערך נוכחי נקי")).toBeVisible();
   await expect(page.getByRole("img", { name: "תזרים מזומנים" })).toBeVisible();
   await expect(page.getByText("מיקום לפי היישוב ירושלים")).toBeVisible();
+  await expect(page.getByText("החישוב מבוסס על השנה האחרונה בקובץ המונה.")).toBeVisible();
+  await expect(page.getByText(/צריכה שעתית מקובץ המונה "main-meter"/)).toBeVisible();
   await expectAccessible(page);
   await page.getByRole("link", { name: 'מערכת 100 קוו"ט ואגירה לשבת' }).click();
   await expect(

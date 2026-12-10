@@ -15,6 +15,7 @@ import { registerAuditRoutes } from "./modules/audit/routes";
 import { registerCustomerRoutes } from "./modules/customers/routes";
 import { registerDesignRoutes } from "./modules/designs/routes";
 import { registerEngineRoutes } from "./modules/engine/routes";
+import { registerLoadProfileRoutes } from "./modules/load-profiles/routes";
 import { registerPortalRoutes } from "./modules/proposals/portal";
 import type { PdfRenderer } from "./modules/proposals/pdf";
 import { registerProposalRoutes } from "./modules/proposals/routes";
@@ -137,6 +138,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerEngineRoutes(app, deps, registry);
   registerSettingsRoutes(app, deps, registry);
   registerDesignRoutes(app, deps, registry);
+  registerLoadProfileRoutes(app, deps, registry);
   registerProposalRoutes(app, deps, registry);
   registerPortalRoutes(app, deps, registry);
 

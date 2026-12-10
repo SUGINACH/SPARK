@@ -4,6 +4,7 @@ import type {
   CustomerInput,
   DesignInput,
   DesignSummary,
+  LoadProfileInput,
   Permission,
   PortalSignInput,
   ProjectInput,
@@ -176,6 +177,22 @@ export interface DesignDetail extends DesignDto {
     firstYear: number;
     location: { lat: number; lon: number };
   };
+}
+
+export interface LoadProfileDto {
+  id: string;
+  projectId: string;
+  name: string;
+  from: string;
+  to: string;
+  totalKwh: number;
+  coverage: number;
+  quality: {
+    resolutionMinutes: number;
+    meters: { code: string; role: string; readings: number }[];
+    warnings: { code: string; message: string; severity: string }[];
+  };
+  createdAt: string;
 }
 
 export interface ProposalPricing {
@@ -376,6 +393,13 @@ export function createApiClient(options: ClientOptions) {
         request<DesignDto>("POST", `/v1/projects/${projectId}/designs`, input),
       get: (id: string) => request<DesignDetail>("GET", `/v1/designs/${id}`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
+    },
+    loadProfiles: {
+      list: (projectId: string) =>
+        request<{ items: LoadProfileDto[] }>("GET", `/v1/projects/${projectId}/load-profiles`),
+      create: (projectId: string, input: LoadProfileInput) =>
+        request<LoadProfileDto>("POST", `/v1/projects/${projectId}/load-profiles`, input),
+      remove: (id: string) => request<void>("DELETE", `/v1/load-profiles/${id}`),
     },
     proposals: {
       list: (projectId: string) =>

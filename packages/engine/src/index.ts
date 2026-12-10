@@ -25,6 +25,7 @@ export * from "./ingest/iec";
 export * from "./profiles/property-types";
 export * from "./profiles/synthesize";
 export * from "./profiles/unify";
+export * from "./profiles/base-year";
 export * from "./pv/sine";
 
 export * from "./analysis/stats";

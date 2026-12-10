@@ -10,7 +10,7 @@ import { proposalEvents, proposals, proposalVersions, tenants } from "../../db/s
 import { HttpError, notFound } from "../../http/errors";
 import { todayInIsrael } from "../../util/today";
 import { evaluateProjectDesign, type StoredDesignResult } from "../designs/evaluate";
-import { designContext, loadDesign, loadProjectContext } from "../designs/routes";
+import { designContext, loadDesign, loadProjectContext, meterFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 
 export const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
@@ -90,6 +90,9 @@ function assumptionText(a: { code: string; params?: Record<string, string | numb
   if (typeof params.propertyType === "string") {
     params.propertyType = he.t(`propertyType.${params.propertyType}` as MessageKey);
   }
+  for (const k of ["from", "to"] as const) {
+    if (typeof params[k] === "string") params[k] = he.date(`${params[k]}T12:00:00Z`);
+  }
   const key = `assumption.${a.code}` as MessageKey;
   const text = he.t(key, params);
   return text === key ? a.code : text;
@@ -130,6 +133,7 @@ export async function buildVersion(
   let result = stored;
   if (input.discountPct > 0) {
     const f = 1 - input.discountPct;
+    const meter = await meterFor(t, designInput, projectId);
     const evaluated = evaluateProjectDesign(
       {
         ...designInput,
@@ -141,6 +145,7 @@ export async function buildVersion(
       },
       {
         ...designContext(customer, site, stored.settings ?? settings, todayInIsrael(design.createdAt)),
+        ...(meter ? { meter } : {}),
         replacementBaseExVat: { pv: designInput.capexExVat.pv, storage: designInput.capexExVat.storage },
       },
     );

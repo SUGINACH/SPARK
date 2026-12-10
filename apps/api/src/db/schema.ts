@@ -188,6 +188,22 @@ export const proposalEvents = pgTable("proposal_events", {
   details: jsonb("details"),
 });
 
+export const loadProfiles = pgTable("load_profiles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  name: text("name").notNull(),
+  startHour: integer("start_hour").notNull(),
+  hourly: jsonb("hourly").notNull(),
+  totalKwh: doublePrecision("total_kwh").notNull(),
+  coverage: doublePrecision("coverage").notNull(),
+  fromDate: date("from_date", { mode: "string" }).notNull(),
+  toDate: date("to_date", { mode: "string" }).notNull(),
+  quality: jsonb("quality").notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
 export const schema = {
   tenants,
   users,
@@ -203,4 +219,5 @@ export const schema = {
   proposalVersions,
   proposalLinks,
   proposalEvents,
+  loadProfiles,
 };

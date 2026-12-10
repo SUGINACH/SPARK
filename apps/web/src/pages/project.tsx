@@ -1,3 +1,4 @@
+import { ApiError } from "@spark/api-client";
 import type { ProjectStage } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import {
@@ -16,9 +17,10 @@ import {
   useToast,
 } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
+import { readTextFile } from "../lib/time";
 import { DesignForm } from "./design-form";
 import { STATUS_TONE } from "./proposal";
 import { ProposalForm } from "./proposal-form";
@@ -98,6 +100,8 @@ export function ProjectPage() {
         ) : null}
         {move.error ? <Alert title={errorMessage(t, move.error)} /> : null}
       </Section>
+
+      <LoadProfiles projectId={p.id} />
 
       <Designs projectId={p.id} />
 
@@ -218,6 +222,10 @@ function Designs({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const list = useQuery({ queryKey: ["designs", projectId], queryFn: () => api.designs.list(projectId) });
+  const profiles = useQuery({
+    queryKey: ["load-profiles", projectId],
+    queryFn: () => api.loadProfiles.list(projectId),
+  });
   const items = list.data?.items ?? [];
   return (
     <Section
@@ -284,6 +292,7 @@ function Designs({ projectId }: { projectId: string }) {
       ) : null}
       <Dialog open={creating} title={t.t("designs.new")} onClose={() => setCreating(false)}>
         <DesignForm
+          profiles={profiles.data?.items ?? []}
           // a string parameter: a saved name must not carry the directional marks used around numbers
           defaultName={t.t("designs.defaultName", { n: String(items.length + 1) })}
           onCancel={() => setCreating(false)}
@@ -389,6 +398,165 @@ function Proposals({ projectId }: { projectId: string }) {
           }}
         />
       </Dialog>
+    </Section>
+  );
+}
+
+type FileChoice = {
+  decimalFormat?: "dot" | "comma";
+  productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+};
+
+/** Meter files saved on the project (F-05): uploaded once, used by any number of designs. */
+function LoadProfiles({ projectId }: { projectId: string }) {
+  const { api, t } = useApp();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<{ name: string; csv: string; choice: FileChoice } | null>(null);
+  const list = useQuery({
+    queryKey: ["load-profiles", projectId],
+    queryFn: () => api.loadProfiles.list(projectId),
+  });
+  const upload = useMutation({
+    mutationFn: (f: { name: string; csv: string; choice: FileChoice }) =>
+      api.loadProfiles.create(projectId, { name: f.name, csv: f.csv, ...f.choice }),
+    onSuccess: async () => {
+      setPending(null);
+      await qc.invalidateQueries({ queryKey: ["load-profiles", projectId] });
+      toast.show(t.t("profiles.saved"));
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api.loadProfiles.remove(id),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["load-profiles", projectId] });
+      toast.show(t.t("profiles.deleted"));
+    },
+  });
+  const needs = upload.error instanceof ApiError ? upload.error : null;
+  const needsDecimal = needs?.code === "AMBIGUOUS_NUMBER_FORMAT";
+  const needsProduction =
+    needs?.code === "MISSING_PARAMETER" &&
+    (needs.details as { needs?: string } | undefined)?.needs === "productionWithoutExport";
+  const retry = (extra: FileChoice) => {
+    if (!pending) return;
+    const next = { ...pending, choice: { ...pending.choice, ...extra } };
+    setPending(next);
+    upload.mutate(next);
+  };
+  const items = list.data?.items ?? [];
+
+  return (
+    <Section
+      title={t.t("profiles.title")}
+      action={
+        <Button variant="secondary" busy={upload.isPending} onClick={() => input.current?.click()}>
+          {upload.isPending ? t.t("profiles.uploading") : t.t("profiles.upload")}
+        </Button>
+      }
+    >
+      <input
+        ref={input}
+        type="file"
+        accept=".csv,text/csv"
+        className="sp-visually-hidden"
+        aria-label={t.t("profiles.upload")}
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          const next = { name: file.name.replace(/\.csv$/i, ""), csv: await readTextFile(file), choice: {} };
+          setPending(next);
+          upload.mutate(next);
+        }}
+      />
+      {needsDecimal ? (
+        <Alert tone="warn" title={t.t("analysis.ambiguousTitle")}>
+          <p>{t.t("analysis.ambiguousHelp")}</p>
+          <div className="sp-cluster">
+            <Button variant="secondary" onClick={() => retry({ decimalFormat: "comma" })}>
+              {t.t("analysis.comma")}
+            </Button>
+            <Button variant="secondary" onClick={() => retry({ decimalFormat: "dot" })}>
+              {t.t("analysis.dot")}
+            </Button>
+          </div>
+        </Alert>
+      ) : needsProduction ? (
+        <Alert tone="warn" title={t.t("analysis.productionTitle")}>
+          <p>{t.t("analysis.productionHelp")}</p>
+          <div className="sp-cluster">
+            <Button
+              variant="secondary"
+              onClick={() => retry({ productionWithoutExport: "assumeAllExported" })}
+            >
+              {t.t("analysis.exported")}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => retry({ productionWithoutExport: "assumeAllSelfConsumed" })}
+            >
+              {t.t("analysis.selfConsumed")}
+            </Button>
+          </div>
+        </Alert>
+      ) : upload.error ? (
+        <Alert title={errorMessage(t, upload.error)} />
+      ) : null}
+      {list.data && items.length === 0 ? <EmptyState title={t.t("profiles.empty")} /> : null}
+      {items.length > 0 ? (
+        <TableScroll label={t.t("common.table", { name: t.t("profiles.title") })}>
+          <table className="sp-table">
+            <thead>
+              <tr>
+                <th scope="col">{t.t("profiles.name")}</th>
+                <th scope="col">{t.t("profiles.period")}</th>
+                <th scope="col" className="sp-num">
+                  {t.t("profiles.total")}
+                </th>
+                <th scope="col" className="sp-num">
+                  {t.t("profiles.coverage")}
+                </th>
+                <th scope="col">
+                  <span className="sp-visually-hidden">{t.t("profiles.delete")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((p) => (
+                <tr key={p.id}>
+                  <th scope="row">
+                    {p.name}
+                    {p.quality.warnings.length > 0 ? (
+                      <span className="sp-muted">
+                        {" "}
+                        ({t.t("profiles.notes", { n: p.quality.warnings.length })})
+                      </span>
+                    ) : null}
+                  </th>
+                  <td className="validity">
+                    <bdi className="sp-num">{t.date(`${p.from}T12:00:00Z`)}</bdi>–
+                    <bdi className="sp-num">{t.date(`${p.to}T12:00:00Z`)}</bdi>
+                  </td>
+                  <td className="sp-num">{t.kwh(p.totalKwh)}</td>
+                  <td className="sp-num">{t.percent(p.coverage)}</td>
+                  <td>
+                    <Button
+                      variant="quiet"
+                      busy={remove.isPending && remove.variables === p.id}
+                      onClick={() => remove.mutate(p.id)}
+                    >
+                      {t.t("profiles.delete")}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      ) : null}
+      {remove.error ? <Alert title={errorMessage(t, remove.error)} /> : null}
     </Section>
   );
 }

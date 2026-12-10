@@ -3,16 +3,23 @@ import {
   buildHourContext,
   DEFAULT_HOLY_SETTINGS,
   DEFAULT_POLICY,
+  EngineError,
   evaluateDesign,
+  isoFromDays,
   localYearGrid,
+  meterBaseYear,
   profileFromTotal,
   propertyType,
   PROTOTYPE_MONTHLY_FACTORS,
   pvPerKwpSine,
   RetailPlan,
+  sumFinite,
   TimeZone,
+  unifySources,
   type DesignResult,
   type EngineWarning,
+  type HourGrid,
+  type HourlySeries,
 } from "@spark/engine";
 import { israelLocalities, israelRegulation } from "@spark/regulation";
 
@@ -20,6 +27,8 @@ import { israelLocalities, israelRegulation } from "@spark/regulation";
 export interface Assumption {
   code:
     | "PROFILE_TYPICAL"
+    | "LOAD_METER"
+    | "GAPS_FILLED_TYPICAL"
     | "LOCATION_SITE"
     | "LOCATION_LOCALITY"
     | "LOCATION_DEFAULT"
@@ -49,6 +58,8 @@ export interface DesignContext {
   settings: CompanySettings;
   /** Today in Israel (YYYY-MM-DD): the base year of the profile and the default request date. */
   today: string;
+  /** The saved meter file, for designs whose load is "meter". */
+  meter?: { name: string; startHour: number; hourly: readonly (number | null)[] };
   /**
    * Investment the replacement costs are a share of, when it differs from the design's (a proposal's
    * discount lowers today's price, not the price of an inverter in year 14).
@@ -107,18 +118,65 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
 
   const baseYear = Number(c.today.slice(0, 4));
   const firstYear = input.firstYear ?? baseYear + 1;
-  // a year is a label, not a quantity: a string keeps the UI from formatting it as 2,026
-  assumptions.push({ code: "BASE_YEAR", params: { year: String(baseYear) } });
 
   const { location, assumption } = resolveLocation(c);
   assumptions.push(assumption);
 
-  const grid = localYearGrid(tz, baseYear);
-  const hourCtx = buildHourContext(grid, tz, reg, { assumeNearest: true });
-  const synth = profileFromTotal(hourCtx, input.load.annualKwh, propertyType(input.load.propertyType), {
-    location,
-  });
-  assumptions.push({ code: "PROFILE_TYPICAL", params: { propertyType: input.load.propertyType } });
+  const loadWarnings: EngineWarning[] = [];
+  let grid: HourGrid;
+  let load: HourlySeries;
+  let estimate: boolean;
+  let profile = { converged: true, iterations: 0, maxRelativeError: 0 };
+  if (input.load.kind === "meter") {
+    if (!c.meter) throw new EngineError("MISSING_PARAMETER", "The design's meter file was not provided.");
+    const series = {
+      startHour: c.meter.startHour,
+      length: c.meter.hourly.length,
+      values: Float64Array.from(c.meter.hourly, (v) => v ?? Number.NaN),
+    };
+    // the latest 365 days of readings; missing hours are filled from a typical profile scaled to the meter
+    const year = meterBaseYear(series, tz);
+    grid = year.grid;
+    const hourCtx = buildHourContext(grid, tz, reg, { assumeNearest: true });
+    const annualKwh = year.coverage > 0 ? sumFinite(year.series.values) / year.coverage : 0;
+    const typical = profileFromTotal(hourCtx, Math.max(annualKwh, 1), propertyType(input.load.propertyType), {
+      location,
+    });
+    const unified = unifySources(hourCtx, [
+      { kind: "iec", series: year.series },
+      { kind: "annualTotal", series: typical.series },
+    ]);
+    load = unified.series;
+    estimate = unified.primary !== "iec";
+    loadWarnings.push(...unified.warnings.filter((w) => w.code !== "SOURCES_DISAGREE"));
+    assumptions.push({
+      code: "LOAD_METER",
+      params: { name: c.meter.name, from: isoFromDays(year.fromDay), to: isoFromDays(year.toDay - 1) },
+    });
+    if (unified.filledHours > 0) {
+      assumptions.push({
+        code: "GAPS_FILLED_TYPICAL",
+        params: { hours: String(unified.filledHours), propertyType: input.load.propertyType },
+      });
+    }
+  } else {
+    // a year is a label, not a quantity: a string keeps the UI from formatting it as 2,026
+    assumptions.push({ code: "BASE_YEAR", params: { year: String(baseYear) } });
+    grid = localYearGrid(tz, baseYear);
+    const hourCtx = buildHourContext(grid, tz, reg, { assumeNearest: true });
+    const synth = profileFromTotal(hourCtx, input.load.annualKwh, propertyType(input.load.propertyType), {
+      location,
+    });
+    assumptions.push({ code: "PROFILE_TYPICAL", params: { propertyType: input.load.propertyType } });
+    load = synth.series;
+    estimate = true;
+    loadWarnings.push(...synth.warnings);
+    profile = {
+      converged: synth.converged,
+      iterations: synth.iterations,
+      maxRelativeError: synth.maxRelativeError,
+    };
+  }
 
   const pvPerKwp = pvPerKwpSine(grid, tz, {
     annualKwhPerKwp: s.production.yieldKwhPerKwp,
@@ -179,7 +237,7 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
 
   const result = evaluateDesign({
     regulation: reg,
-    site: { location, load: synth.series, pvPerKwp, existingKwp, ...(existingPv ? { existingPv } : {}) },
+    site: { location, load, pvPerKwp, existingKwp, ...(existingPv ? { existingPv } : {}) },
     system: { kwp: input.system.kwp, battery },
     tariffPlan,
     metering: input.metering,
@@ -219,7 +277,7 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
     },
   });
 
-  const warnings: EngineWarning[] = [...synth.warnings, ...result.warnings];
+  const warnings: EngineWarning[] = [...loadWarnings, ...result.warnings];
   const y1 = result.energyByYear[0]!;
   const row1 = result.finance.rows[0]!;
   const summary: DesignSummary = {
@@ -242,7 +300,7 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
     totalProfitIls: result.finance.metrics.totalProfit,
     horizonYears: f.horizonYears,
     discountRate: f.discountRate,
-    estimate: true,
+    estimate,
   };
   return {
     summary,
@@ -253,11 +311,7 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
       baseYear,
       firstYear,
       location,
-      profile: {
-        converged: synth.converged,
-        iterations: synth.iterations,
-        maxRelativeError: synth.maxRelativeError,
-      },
+      profile,
       settings: s,
     },
   };

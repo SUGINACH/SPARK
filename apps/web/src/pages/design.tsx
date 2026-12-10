@@ -36,10 +36,15 @@ export function DesignPage() {
   const [copying, setCopying] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const design = useQuery({ queryKey: ["design", id], queryFn: () => api.designs.get(id) });
+  const projectId = design.data?.projectId;
+  const profiles = useQuery({
+    queryKey: ["load-profiles", projectId],
+    queryFn: () => api.loadProfiles.list(projectId!),
+    enabled: !!projectId,
+  });
   const remove = useMutation({
     mutationFn: () => api.designs.remove(id),
     onSuccess: async () => {
-      const projectId = design.data?.projectId;
       await qc.invalidateQueries({ queryKey: ["designs", projectId] });
       toast.show(t.t("designs.deleted"));
       navigate(projectId ? `/projects/${projectId}` : "/projects");
@@ -70,12 +75,16 @@ export function DesignPage() {
         <Link to={`/projects/${d.projectId}`}>{d.projectTitle}</Link>
         {d.summary.estimate ? <Badge tone="estimate">{t.t("common.estimate")}</Badge> : null}
       </p>
-      {d.summary.estimate ? <Alert tone="info" title={t.t("designs.estimateNote")} /> : null}
+      <Alert
+        tone="info"
+        title={d.summary.estimate ? t.t("designs.estimateNote") : t.t("designs.measuredNote")}
+      />
 
       <Results d={d} />
 
       <Dialog open={copying} title={t.t("designs.copy")} onClose={() => setCopying(false)}>
         <DesignForm
+          profiles={profiles.data?.items ?? []}
           initial={d.input}
           defaultName={`${d.name} (2)`}
           onCancel={() => setCopying(false)}
@@ -261,10 +270,17 @@ function Results({ d }: { d: DesignDetail }) {
               <dt>{t.t("designs.propertyType")}</dt>
               <dd>{t.t(`propertyType.${d.input.load.propertyType}` as MessageKey)}</dd>
             </div>
-            <div>
-              <dt>{t.t("designs.annualKwh")}</dt>
-              <dd>{t.number(d.input.load.annualKwh)}</dd>
-            </div>
+            {d.input.load.kind === "annual" ? (
+              <div>
+                <dt>{t.t("designs.annualKwh")}</dt>
+                <dd>{t.number(d.input.load.annualKwh)}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>{t.t("designs.loadSource")}</dt>
+                <dd>{t.t("profiles.title")}</dd>
+              </div>
+            )}
             <div>
               <dt>{t.t("designs.metering")}</dt>
               <dd>{t.t(`metering.${d.input.metering}` as MessageKey)}</dd>
@@ -302,6 +318,8 @@ function Results({ d }: { d: DesignDetail }) {
             <li key={a.code}>
               {t.t(`assumption.${a.code}` as MessageKey, {
                 ...a.params,
+                ...(typeof a.params?.from === "string" ? { from: t.date(`${a.params.from}T12:00:00Z`) } : {}),
+                ...(typeof a.params?.to === "string" ? { to: t.date(`${a.params.to}T12:00:00Z`) } : {}),
                 ...(a.params?.propertyType
                   ? { propertyType: t.t(`propertyType.${a.params.propertyType}` as MessageKey) }
                   : {}),

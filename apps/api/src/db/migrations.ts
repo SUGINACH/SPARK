@@ -305,10 +305,37 @@ grant select, insert on proposal_events to app_user;
 grant usage on sequence proposal_events_id_seq to app_user;
 `;
 
+const m0004 = String.raw`
+-- Meter files saved on a project (F-05): the hourly series (kWh, null = no reading) feeds designs.
+create table load_profiles (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  project_id uuid not null,
+  name text not null check (length(name) between 1 and 200),
+  start_hour integer not null,
+  hourly jsonb not null,
+  total_kwh double precision not null,
+  coverage double precision not null check (coverage between 0 and 1),
+  from_date date not null,
+  to_date date not null,
+  quality jsonb not null,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+create index load_profiles_project on load_profiles (tenant_id, project_id, created_at desc);
+alter table load_profiles enable row level security;
+alter table load_profiles force row level security;
+create policy tenant_isolation on load_profiles using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, delete on load_profiles to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
   { id: "0003_proposals", sql: m0003 },
+  { id: "0004_load_profiles", sql: m0004 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -324,4 +351,5 @@ export const TENANT_TABLES = [
   "proposal_versions",
   "proposal_links",
   "proposal_events",
+  "load_profiles",
 ] as const;

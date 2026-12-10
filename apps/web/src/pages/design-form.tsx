@@ -1,3 +1,4 @@
+import type { LoadProfileDto } from "@spark/api-client";
 import { DesignInput, MeteringModel, PropertyType } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import { Alert, Button, Checkbox, SelectField, TextField } from "@spark/ui";
@@ -6,6 +7,8 @@ import { errorMessage, fieldErrors, useApp } from "../lib/context";
 
 type Draft = {
   name: string;
+  /** "annual", or the id of a saved meter file */
+  source: string;
   annualKwh: string;
   propertyType: string;
   kwp: string;
@@ -32,11 +35,12 @@ const num = (v: string): number | undefined => {
   return Number.isFinite(n) ? n : Number.NaN;
 };
 
-function draftFrom(initial: DesignInput | undefined, name: string): Draft {
+function draftFrom(initial: DesignInput | undefined, name: string, profiles: LoadProfileDto[]): Draft {
   const load = initial?.load;
   return {
     name,
-    annualKwh: str(load?.annualKwh),
+    source: load?.kind === "meter" ? load.profileId : !initial && profiles[0] ? profiles[0].id : "annual",
+    annualKwh: load?.kind === "annual" ? str(load.annualKwh) : "",
     propertyType: load?.propertyType ?? "",
     kwp: str(initial?.system.kwp),
     batteryKwh: str(initial?.system.batteryKwh ?? 0),
@@ -58,16 +62,19 @@ function draftFrom(initial: DesignInput | undefined, name: string): Draft {
 export function DesignForm({
   initial,
   defaultName,
+  profiles = [],
   onSubmit,
   onCancel,
 }: {
   initial?: DesignInput;
   defaultName: string;
+  /** Meter files saved on the project. */
+  profiles?: LoadProfileDto[];
   onSubmit: (input: DesignInput) => Promise<void>;
   onCancel: () => void;
 }) {
   const { t } = useApp();
-  const [d, setD] = useState<Draft>(() => draftFrom(initial, defaultName));
+  const [d, setD] = useState<Draft>(() => draftFrom(initial, defaultName, profiles));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,7 +88,10 @@ export function DesignForm({
     };
     const candidate = {
       name: d.name,
-      load: { kind: "annual", annualKwh: num(d.annualKwh), propertyType: d.propertyType || undefined },
+      load:
+        d.source === "annual"
+          ? { kind: "annual", annualKwh: num(d.annualKwh), propertyType: d.propertyType || undefined }
+          : { kind: "meter", profileId: d.source, propertyType: d.propertyType || undefined },
       system: { kwp: num(d.kwp), batteryKwh: num(d.batteryKwh) ?? 0 },
       metering: d.metering,
       fitTrack: d.fitTrack,
@@ -129,17 +139,33 @@ export function DesignForm({
         onChange={(e) => set("name", e.target.value)}
         error={errors.name}
       />
-      <div className="sp-form__row">
-        <TextField
-          label={t.t("designs.annualKwh")}
-          value={d.annualKwh}
-          onChange={(e) => set("annualKwh", e.target.value)}
-          error={errors["load.annualKwh"]}
-          inputMode="decimal"
-          dir="ltr"
-        />
+      {profiles.length > 0 ? (
         <SelectField
-          label={t.t("designs.propertyType")}
+          label={t.t("designs.loadSource")}
+          value={d.source}
+          onChange={(e) => set("source", e.target.value)}
+          options={[
+            ...profiles.map((p) => ({
+              value: p.id,
+              label: t.t("designs.loadSource.meter", { name: p.name }),
+            })),
+            { value: "annual", label: t.t("designs.loadSource.annual") },
+          ]}
+        />
+      ) : null}
+      <div className="sp-form__row">
+        {d.source === "annual" ? (
+          <TextField
+            label={t.t("designs.annualKwh")}
+            value={d.annualKwh}
+            onChange={(e) => set("annualKwh", e.target.value)}
+            error={errors["load.annualKwh"]}
+            inputMode="decimal"
+            dir="ltr"
+          />
+        ) : null}
+        <SelectField
+          label={d.source === "annual" ? t.t("designs.propertyType") : t.t("designs.propertyTypeGaps")}
           value={d.propertyType}
           onChange={(e) => set("propertyType", e.target.value)}
           error={errors["load.propertyType"]}
