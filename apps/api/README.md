@@ -18,10 +18,14 @@ pnpm --filter @spark/api dev          # http://localhost:8080 ; OpenAPI at /open
 
 בלי `DATABASE_URL` השרת משתמש ב-PGlite (PostgreSQL בתוך התהליך) בתיקייה `.data/`. מצב `dev` של זהות אסור בייצור (נבדק בהפעלה).
 
+## בנייה
+
+`pnpm --filter @spark/api build` יוצר ב-`dist/` שלושה קבצים: `server.mjs`, `migrate.mjs` ו-`seed.mjs` (הדגמה בלבד). חבילות ה-workspace (קוד TypeScript) נארזות לתוכם, וחבילות צד שלישי נשארות ב-`node_modules` (`pnpm deploy --prod`). התמונה: `apps/api/Dockerfile`.
+
 ## PostgreSQL בייצור
 
 1. מנהל המסד יוצר את התפקידים פעם אחת: `scripts/postgres-roles.sql` (`spark_owner` מריץ מיגרציות, `spark_app` הוא השרת, ושניהם בלי `BYPASSRLS`).
-2. המיגרציות רצות בתפקיד `spark_owner`: `DATABASE_URL=postgres://spark_owner@… pnpm --filter @spark/api migrate`.
+2. המיגרציות רצות בתפקיד `spark_owner`: `DATABASE_URL=postgres://spark_owner@… pnpm --filter @spark/api migrate` (או `node dist/migrate.mjs` מתוך הבנייה).
 3. השרת מתחבר בתפקיד `spark_app` עם `DB_ASSUME_ROLE=false`. התפקיד אינו הבעלים של הטבלאות, ולכן RLS חל על כל שאילתה.
 
 כל בדיקות ה-API רצות גם מול PostgreSQL אמיתי עם התפקידים האלה (ב-CI: PostgreSQL 16):

@@ -71,6 +71,31 @@ jobs:
         env:
           TEST_PG_ADMIN_URL: ${{ env.PGURL }}
 
+  containers:
+    name: Containers build and run together
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start PostgreSQL, the API and the web app
+        run: |
+          cp deploy/compose/.env.example .env
+          sed -i "s/^DEV_AUTH_SECRET=.*/DEV_AUTH_SECRET=$(openssl rand -hex 32)/" .env
+          docker compose up -d --build
+      - name: The web app serves the app and reaches the API
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/api/health; then break; fi
+            sleep 5
+          done
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          ! curl -fsS http://localhost:8080/assets/ | grep -q sourceMappingURL
+          docker compose run --rm seed | grep -q "Company id"
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color
+
   dependencies:
     name: Known vulnerabilities in production dependencies
     runs-on: ubuntu-latest

@@ -1,18 +1,19 @@
-import { loadConfig } from "../config";
 import { migrate } from "./database";
 import { openPostgres } from "./postgres";
 
-/** Applies pending migrations to DATABASE_URL (run with the owner role, not app_user). */
-const config = loadConfig({
-  ...process.env,
-  AUTH_MODE: process.env.AUTH_MODE ?? "dev",
-  DEV_AUTH_SECRET: process.env.DEV_AUTH_SECRET ?? "x".repeat(32),
-});
-if (!config.DATABASE_URL) {
+/**
+ * Applies pending migrations to DATABASE_URL. Run it with the owner role (spark_owner), not the API's role.
+ * It needs nothing but the database URL, so it runs the same way in every environment.
+ */
+const url = process.env.DATABASE_URL;
+if (!url) {
   console.error("DATABASE_URL is required");
   process.exit(1);
 }
-const database = openPostgres(config.DATABASE_URL, { assumeRole: false });
-const ran = await migrate(database);
-console.warn(ran.length ? `Applied: ${ran.join(", ")}` : "Nothing to apply.");
-await database.close();
+const database = openPostgres(url, { assumeRole: false, max: 1 });
+try {
+  const ran = await migrate(database);
+  console.warn(ran.length ? `Applied: ${ran.join(", ")}` : "Nothing to apply.");
+} finally {
+  await database.close();
+}

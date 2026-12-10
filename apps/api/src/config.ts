@@ -25,6 +25,13 @@ export const Config = z
     TRUST_PROXY: z.enum(["true", "false"]).default("false"),
   })
   .superRefine((c, ctx) => {
+    if (c.NODE_ENV === "production" && !c.DATABASE_URL) {
+      ctx.addIssue({
+        code: "custom",
+        message: "DATABASE_URL is required in production (the in-process database is for development only)",
+        path: ["DATABASE_URL"],
+      });
+    }
     if (c.AUTH_MODE === "dev" && c.NODE_ENV === "production") {
       ctx.addIssue({
         code: "custom",

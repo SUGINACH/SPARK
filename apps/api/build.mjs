@@ -1,0 +1,27 @@
+// Production build: one ESM file per entry. Workspace packages (@spark/*, TypeScript source) are bundled;
+// third-party packages stay in node_modules (they are installed with `pnpm deploy --prod`).
+import { build } from "esbuild";
+
+const workspaceOnly = {
+  name: "external-node-modules",
+  setup(b) {
+    b.onResolve({ filter: /^[^./]/ }, (args) => {
+      if (args.path.startsWith("@spark/") || args.path.startsWith("node:")) return undefined;
+      return { path: args.path, external: true };
+    });
+  },
+};
+
+await build({
+  entryPoints: { server: "src/server.ts", migrate: "src/db/migrate-cli.ts", seed: "src/dev/seed.ts" },
+  outdir: "dist",
+  outExtension: { ".js": ".mjs" },
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "esm",
+  sourcemap: true,
+  loader: { ".json": "json", ".sql": "text" },
+  plugins: [workspaceOnly],
+  logLevel: "info",
+});

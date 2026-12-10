@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/.data
+**/test-results
+**/playwright-report
+.git
+docs
+tools/golden
+*.log
+.env
+.env.*

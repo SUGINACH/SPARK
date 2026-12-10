@@ -55,6 +55,17 @@ pnpm --filter @spark/web dev                # web on :5173, proxies /api
 
 </div>
 
+או הכול בקונטיינרים, עם PostgreSQL אמיתי (פירוט ב-`deploy/README.md`):
+
+<div dir="ltr">
+
+```bash
+cp deploy/compose/.env.example .env && docker compose up --build -d
+docker compose run --rm seed
+```
+
+</div>
+
 בדיקות דפדפן ונגישות (Playwright ו-axe), ובדיקה שקוד השרת לא נכנס לחבילת הלקוח:
 
 <div dir="ltr">
