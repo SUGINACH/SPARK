@@ -184,7 +184,17 @@ export async function buildVersion(
   const rows = result.finance.rows;
   const year0 = -(result.finance.capex0 - result.finance.loanAmount);
   const data: ProposalData = {
-    company: { name: tenant?.name ?? "" },
+    company: {
+      name: tenant?.name ?? "",
+      legalName: settings.profile.legalName ?? null,
+      businessId: settings.profile.businessId ?? null,
+      address: settings.profile.address ?? null,
+      phone: settings.profile.phone ?? null,
+      email: settings.profile.email ?? null,
+      website: settings.profile.website ?? null,
+      logoDataUrl: settings.branding.logoDataUrl ?? null,
+      accent: settings.branding.accent,
+    },
     customer: { name: customer.name, address: customer.address, vatReclaim: customer.vatReclaim },
     project: { title: project.title },
     site: site ? { name: site.name, address: site.address } : null,

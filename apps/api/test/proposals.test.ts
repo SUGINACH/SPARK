@@ -208,6 +208,38 @@ describe("proposals", () => {
     expect(del.json().error.code).toBe("DESIGN_IN_USE");
   });
 
+  it("carries the company's details and brand, frozen in the version", async () => {
+    const current = (await owner("GET", "/v1/settings/company")).json();
+    const branded = {
+      ...current,
+      profile: {
+        legalName: 'חברה א בע"מ',
+        businessId: "510000001",
+        phone: "03-1111111",
+        email: "office@example.test",
+      },
+      branding: { accent: "#0b5394", logoDataUrl: "data:image/png;base64,iVBORw0KGgo=" },
+    };
+    expect((await owner("PUT", "/v1/settings/company", branded)).statusCode).toBe(200);
+    expect(
+      (await owner("PUT", "/v1/settings/company", { ...branded, branding: { accent: "#ffee00" } }))
+        .statusCode,
+    ).toBe(400);
+    const p = (await sales("POST", `/v1/projects/${projectId}/proposals`, { designId })).json();
+    const doc = (await sales("GET", `/v1/proposals/${p.id}/versions/${p.current.id}/document`)).json();
+    expect(doc.html).toContain("--accent: #0b5394");
+    expect(doc.html).toContain("data:image/png;base64,iVBORw0KGgo=");
+    expect(doc.html).toContain("510000001");
+    // a later change of the company's details does not change a version already made
+    await owner("PUT", "/v1/settings/company", {
+      ...branded,
+      profile: { ...branded.profile, phone: "03-2222222" },
+    });
+    const again = (await sales("GET", `/v1/proposals/${p.id}/versions/${p.current.id}/document`)).json();
+    expect(again.html).toContain("03-1111111");
+    expect(again.sha256).toBe(doc.sha256);
+  });
+
   it.skipIf(!CHROME)(
     "renders the document as an A4 PDF",
     async () => {

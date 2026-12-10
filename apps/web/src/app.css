@@ -316,6 +316,24 @@
   outline-offset: 2px;
 }
 
+.color-input {
+  inline-size: 3rem;
+  block-size: var(--sp-target);
+  padding: 2px;
+  border: 1px solid var(--sp-line-strong);
+  border-radius: 6px;
+  background: var(--sp-surface);
+}
+.logo-preview {
+  max-block-size: 4rem;
+  max-inline-size: 12rem;
+  object-fit: contain;
+  border: 1px solid var(--sp-line);
+  border-radius: 6px;
+  padding: var(--sp-space-2);
+  background: #fff;
+}
+
 .validity {
   white-space: nowrap;
 }

@@ -57,6 +57,7 @@ const LABELS = {
   signedBy: "ההצעה אושרה ונחתמה על ידי",
   signedAt: "בתאריך",
   fingerprint: "טביעת המסמך",
+  businessId: "ח.פ./ע.מ.",
 } as const;
 
 const METERING: Record<ProposalData["system"]["metering"], string> = {
@@ -183,6 +184,31 @@ function paragraphs(text: string, merge: (t: string) => string): string {
 const row = (label: string, value: string) =>
   `<tr><th scope="row">${escapeHtml(label)}</th><td class="num">${escapeHtml(value)}</td></tr>`;
 
+/** The company's name with its logo, when it has one (data URLs only: documents never load anything). */
+function companyMark(d: ProposalData): string {
+  const logo =
+    d.company.logoDataUrl && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(d.company.logoDataUrl)
+      ? `<img class="logo" src="${d.company.logoDataUrl}" alt="${escapeHtml(d.company.name)}">`
+      : "";
+  return `<div class="brand">${logo}<p class="company">${escapeHtml(d.company.name)}</p></div>`;
+}
+
+/** Legal name, business id and contact details, on one line. */
+function contactLine(d: ProposalData): string {
+  const c = d.company;
+  const parts = [
+    c.legalName && c.legalName !== c.name ? c.legalName : null,
+    c.businessId ? `${LABELS.businessId} ${c.businessId}` : null,
+    c.address,
+    c.phone,
+    c.email,
+    c.website,
+  ].filter((x): x is string => !!x && x.trim() !== "");
+  return parts.length
+    ? `<p class="contact">${parts.map((p) => `<bdi>${escapeHtml(p)}</bdi>`).join(" | ")}</p>`
+    : "";
+}
+
 function metaList(d: ProposalData): string {
   const items: [string, string][] = [
     [LABELS.customer, d.customer.name],
@@ -252,9 +278,9 @@ function renderSection(
   };
   switch (s.kind) {
     case "cover":
-      return `<section class="cover"><div><p class="company">${escapeHtml(d.company.name)}</p><h1>${merge(s.title)}</h1>${metaList(d)}</div><p class="small">${escapeHtml(LABELS.documentTitle)} ${escapeHtml(d.proposal.number)}</p></section>`;
+      return `<section class="cover"><div>${companyMark(d)}<h1>${merge(s.title)}</h1>${metaList(d)}</div><div>${contactLine(d)}<p class="small">${escapeHtml(LABELS.documentTitle)} ${escapeHtml(d.proposal.number)}</p></div></section>`;
     case "header":
-      return `<header class="head"><p class="company">${escapeHtml(d.company.name)}</p><h1>${merge(s.title)}</h1>${metaList(d)}</header>`;
+      return `<header class="head">${companyMark(d)}${contactLine(d)}<h1>${merge(s.title)}</h1>${metaList(d)}</header>`;
     case "text":
       return `<section>${s.heading ? `<h2>${merge(s.heading)}</h2>` : ""}${paragraphs(s.body, merge)}</section>`;
     case "system": {
@@ -352,13 +378,17 @@ tbody th { color: var(--muted); }
 .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.sub td { font-weight: 600; }
 tr.total td { font-weight: 700; font-size: 11.5pt; border-block-start: 1pt solid var(--ink); border-block-end: none; }
+.brand { display: flex; align-items: center; gap: 4mm; margin-block-end: 10mm; }
+.brand .company { margin: 0; }
+.logo { max-block-size: 18mm; max-inline-size: 60mm; object-fit: contain; }
 .company { font-size: 13pt; font-weight: 600; margin-block-end: 10mm; }
+.contact { color: var(--muted); font-size: 8.5pt; margin-block-end: 2mm; }
 .cover { display: flex; flex-direction: column; justify-content: space-between; gap: 10mm; break-after: page; padding-block: 6mm 8mm; border-block-end: 0.75pt solid var(--line); margin-block-end: 4mm; }
 .cover h1 { font-size: 30pt; margin-block-end: 12mm; }
 @media print { .cover { min-block-size: 235mm; padding-block: 30mm 0; border: none; margin: 0; } }
 .nb { white-space: nowrap; }
 .head { margin-block-end: 6mm; }
-.head .company { margin-block-end: 3mm; }
+.head .brand { margin-block-end: 2mm; }
 .meta { display: grid; grid-template-columns: max-content 1fr; gap: 1.5mm 8mm; margin: 0; }
 .meta dt { color: var(--muted); }
 .meta dd { margin: 0; }
@@ -376,6 +406,10 @@ tr.total td { font-weight: 700; font-size: 11.5pt; border-block-start: 1pt solid
 .page-break { break-before: page; }
 .small { font-size: 8.5pt; color: var(--muted); }`;
 }
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const accentOf = (t: Template, d: ProposalData) =>
+  d.company.accent && HEX.test(d.company.accent) ? d.company.accent : t.accent;
 
 export interface RenderOptions {
   signature?: SignatureMark | null;
@@ -400,7 +434,7 @@ export function renderProposal(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<style>${css(template.accent, options.fontFaceCss ?? "")}</style>
+<style>${css(accentOf(template, data), options.fontFaceCss ?? "")}</style>
 </head>
 <body><main class="doc">
 ${body}

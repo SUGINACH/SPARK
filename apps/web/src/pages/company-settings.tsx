@@ -1,8 +1,8 @@
-import { CompanySettings } from "@spark/domain";
+import { CompanySettings, contrastOnWhite } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import { Alert, Button, Loading, Section, TextField, useToast } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, useApp } from "../lib/context";
 
 type SettingsSection = keyof CompanySettings;
@@ -161,6 +161,157 @@ export function CompanySettingsSection({ canEdit }: { canEdit: boolean }) {
           {canEdit ? (
             <div className="sp-form__actions">
               <Button type="submit" variant="primary" busy={save.isPending}>
+                {t.t("common.save")}
+              </Button>
+            </div>
+          ) : null}
+        </form>
+      ) : null}
+    </Section>
+  );
+}
+
+type Profile = CompanySettings["profile"];
+const PROFILE_FIELDS: { key: keyof Profile; label: MessageKey; dir?: "ltr" }[] = [
+  { key: "legalName", label: "brand.legalName" },
+  { key: "businessId", label: "brand.businessId", dir: "ltr" },
+  { key: "address", label: "brand.address" },
+  { key: "phone", label: "brand.phone", dir: "ltr" },
+  { key: "email", label: "brand.email", dir: "ltr" },
+  { key: "website", label: "brand.website", dir: "ltr" },
+];
+const LOGO_MAX_BYTES = 200 * 1024;
+
+/** The company's details and brand on its proposals (any company: nothing is built in). */
+export function CompanyProfileSection({ canEdit }: { canEdit: boolean }) {
+  const { api, t } = useApp();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["company-settings"], queryFn: api.settings.company });
+  const [profile, setProfile] = useState<Record<string, string>>({});
+  const [accent, setAccent] = useState("#14243a");
+  const [logo, setLogo] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!settings.data) return;
+    const p = settings.data.profile;
+    setProfile(Object.fromEntries(PROFILE_FIELDS.map((f) => [f.key, p[f.key] ?? ""])));
+    setAccent(settings.data.branding.accent);
+    setLogo(settings.data.branding.logoDataUrl ?? null);
+  }, [settings.data]);
+  const save = useMutation({
+    mutationFn: (s: CompanySettings) => api.settings.saveCompany(s),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["company-settings"] });
+      toast.show(t.t("brand.saved"));
+    },
+  });
+  const tooLight = contrastOnWhite(accent) < 4.5;
+
+  async function pickLogo(f: File) {
+    setError(null);
+    if (!["image/png", "image/jpeg"].includes(f.type)) return setError(t.t("brand.logoType"));
+    if (f.size > LOGO_MAX_BYTES) return setError(t.t("brand.logoTooBig"));
+    const data = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(f);
+    });
+    setLogo(data);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!settings.data || tooLight) return;
+    const next = {
+      ...settings.data,
+      profile: Object.fromEntries(PROFILE_FIELDS.map((f) => [f.key, profile[f.key]?.trim() || null])),
+      branding: { accent, logoDataUrl: logo },
+    };
+    const parsed = CompanySettings.safeParse(next);
+    if (!parsed.success) return setError(t.t("errors.validation"));
+    setError(null);
+    save.mutate(parsed.data);
+  }
+
+  return (
+    <Section title={t.t("brand.title")}>
+      <p className="sp-muted" style={{ marginBlockEnd: "var(--sp-space-4)" }}>
+        {t.t("brand.help")} {canEdit ? null : t.t("company.readOnly")}
+      </p>
+      {settings.data ? (
+        <form className="sp-form" onSubmit={submit} noValidate>
+          <fieldset className="settings-group" disabled={!canEdit}>
+            <legend>{t.t("brand.title")}</legend>
+            <div className="settings-grid">
+              {PROFILE_FIELDS.map((f) => (
+                <TextField
+                  key={f.key}
+                  label={t.t(f.label)}
+                  optionalLabel={t.t("common.optional")}
+                  value={profile[f.key] ?? ""}
+                  onChange={(e) => setProfile((p) => ({ ...p, [f.key]: e.target.value }))}
+                  {...(f.dir ? { dir: f.dir } : {})}
+                />
+              ))}
+            </div>
+            <div className="settings-grid">
+              <div className="sp-field">
+                <label className="sp-field__label" htmlFor="brand-accent">
+                  {t.t("brand.accent")}
+                </label>
+                <span className="sp-field__hint">{t.t("brand.accentHint")}</span>
+                <span className="sp-cluster">
+                  <input
+                    id="brand-accent"
+                    type="color"
+                    value={accent}
+                    onChange={(e) => setAccent(e.target.value)}
+                    className="color-input"
+                  />
+                  <bdi dir="ltr" className="sp-num">
+                    {accent}
+                  </bdi>
+                  <span style={{ color: accent, fontWeight: 600 }}>{t.t("brand.title")}</span>
+                </span>
+                {tooLight ? <span className="sp-field__error">{t.t("brand.accentTooLight")}</span> : null}
+              </div>
+              <div className="sp-field">
+                <span className="sp-field__label">{t.t("brand.logo")}</span>
+                <span className="sp-field__hint">{t.t("brand.logoHint")}</span>
+                {logo ? <img src={logo} alt={t.t("brand.logo")} className="logo-preview" /> : null}
+                <span className="sp-cluster">
+                  <Button variant="secondary" onClick={() => file.current?.click()}>
+                    {t.t("brand.logoChoose")}
+                  </Button>
+                  {logo ? (
+                    <Button variant="quiet" onClick={() => setLogo(null)}>
+                      {t.t("brand.logoRemove")}
+                    </Button>
+                  ) : null}
+                </span>
+                <input
+                  ref={file}
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="sp-visually-hidden"
+                  aria-label={t.t("brand.logoChoose")}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void pickLogo(f);
+                  }}
+                />
+              </div>
+            </div>
+          </fieldset>
+          {error ? <Alert title={error} /> : null}
+          {save.error ? <Alert title={errorMessage(t, save.error)} /> : null}
+          {canEdit ? (
+            <div className="sp-form__actions">
+              <Button type="submit" variant="primary" busy={save.isPending} disabled={tooLight}>
                 {t.t("common.save")}
               </Button>
             </div>

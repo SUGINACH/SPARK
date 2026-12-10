@@ -52,7 +52,19 @@ export type TemplateInput = z.input<typeof Template>;
 
 /** Everything a proposal shows, frozen when its version is created (the renderer reads nothing else). */
 export interface ProposalData {
-  company: { name: string };
+  company: {
+    name: string;
+    legalName?: string | null;
+    businessId?: string | null;
+    address?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    website?: string | null;
+    /** PNG or JPEG data URL. */
+    logoDataUrl?: string | null;
+    /** The company's accent; replaces the template's. */
+    accent?: string | null;
+  };
   customer: { name: string; address: string | null; vatReclaim: boolean };
   project: { title: string };
   site: { name: string; address: string | null } | null;

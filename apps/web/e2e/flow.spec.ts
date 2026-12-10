@@ -161,10 +161,19 @@ test("company assumptions can be changed by an owner", async ({ page }, info) =>
   const discount = page.getByLabel("שיעור היוון (%)");
   await expect(discount).toHaveValue("3.5");
   await discount.fill("6");
-  await page.getByRole("button", { name: "שמירה" }).click();
+  await page.getByRole("region", { name: "הנחות החברה" }).getByRole("button", { name: "שמירה" }).click();
   await expect(page.getByText("ההנחות נשמרו")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("שיעור היוון (%)")).toHaveValue("6");
+
+  // the company's details and colour for its proposals; a colour too light for text is refused
+  const brand = page.getByRole("region", { name: "פרטי החברה ומיתוג" });
+  await brand.getByLabel("שם רשום").fill('חברת הדגמה בע"מ');
+  await brand.getByLabel("צבע מותג").fill("#ffe066");
+  await expect(brand.getByText("הצבע בהיר מדי לטקסט על רקע לבן. בחרו צבע כהה יותר.")).toBeVisible();
+  await brand.getByLabel("צבע מותג").fill("#0b5394");
+  await brand.getByRole("button", { name: "שמירה" }).click();
+  await expect(page.getByText("פרטי החברה נשמרו")).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });

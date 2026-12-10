@@ -80,3 +80,25 @@ describe("design input", () => {
     expect(r.success).toBe(false);
   });
 });
+
+describe("company branding", () => {
+  it("accepts dark accents and rejects ones too light to read on white", async () => {
+    const { contrastOnWhite } = await import("../src/index");
+    expect(contrastOnWhite("#14243a")).toBeGreaterThan(14);
+    expect(contrastOnWhite("#ffffff")).toBeCloseTo(1, 5);
+    expect(CompanySettings.safeParse({ branding: { accent: "#0b5394" } }).success).toBe(true);
+    expect(CompanySettings.safeParse({ branding: { accent: "#e3a008" } }).success).toBe(false);
+  });
+
+  it("takes only PNG or JPEG logos as data URLs", () => {
+    expect(
+      CompanySettings.safeParse({ branding: { logoDataUrl: "data:image/png;base64,iVBORw0KGgo=" } }).success,
+    ).toBe(true);
+    expect(
+      CompanySettings.safeParse({ branding: { logoDataUrl: "data:image/svg+xml;base64,PHN2Zz4=" } }).success,
+    ).toBe(false);
+    expect(
+      CompanySettings.safeParse({ branding: { logoDataUrl: "https://example.test/logo.png" } }).success,
+    ).toBe(false);
+  });
+});

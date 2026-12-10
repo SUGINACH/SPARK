@@ -2,7 +2,7 @@ import type { MessageKey } from "@spark/i18n";
 import { Alert, Badge, Loading, PageHeader, Section, TableScroll, type BadgeTone } from "@spark/ui";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage, useApp } from "../lib/context";
-import { CompanySettingsSection } from "./company-settings";
+import { CompanyProfileSection, CompanySettingsSection } from "./company-settings";
 
 interface Entry {
   validFrom: string;
@@ -92,6 +92,7 @@ export function SettingsPage() {
           </dl>
         ) : null}
       </Section>
+      <CompanyProfileSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <CompanySettingsSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <Section title={t.t("settings.regulation")}>
         <p className="sp-muted" style={{ marginBlockEnd: "var(--sp-space-4)" }}>

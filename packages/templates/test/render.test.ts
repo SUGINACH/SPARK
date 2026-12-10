@@ -119,6 +119,37 @@ describe("proposal templates", () => {
     expect(html).not.toContain("<svg"); // summary economics: no chart
   });
 
+  it("shows the company's logo, details and colour, and nothing that could load from elsewhere", () => {
+    const branded: ProposalData = {
+      ...sample,
+      company: {
+        name: "חברת סולאר בדויה",
+        legalName: 'סולאר בדויה בע"מ',
+        businessId: "510000000",
+        phone: "03-0000000",
+        email: "office@example.test",
+        logoDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+        accent: "#0b5394",
+      },
+    };
+    const { html } = renderProposal(defaultTemplate("standard")!, branded);
+    expect(html).toContain('<img class="logo" src="data:image/png;base64,iVBORw0KGgo="');
+    expect(html).toContain("--accent: #0b5394");
+    expect(html).toContain("ח.פ./ע.מ. 510000000");
+    expect(html).toContain("office@example.test");
+    const hostile = renderProposal(defaultTemplate("standard")!, {
+      ...branded,
+      company: {
+        ...branded.company,
+        logoDataUrl: 'https://evil.test/x.png" onerror="alert(1)',
+        accent: "red;}body{x",
+      },
+    }).html;
+    expect(hostile).not.toContain("evil.test");
+    expect(hostile).not.toContain("red;}");
+    expect(hostile).toContain("--accent: #14243a");
+  });
+
   it("rejects templates with unknown section kinds or bad colours", () => {
     expect(Template.safeParse({ id: "x", name: "x", sections: [{ kind: "script" }] }).success).toBe(false);
     expect(

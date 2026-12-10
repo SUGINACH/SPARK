@@ -168,6 +168,16 @@ export type ApiError = z.infer<typeof ApiError>;
 
 // ---- Company settings (D-14) ----
 
+const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/** WCAG contrast ratio of a #rrggbb colour against white. */
+export function contrastOnWhite(hex: string): number {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const lin = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const l = 0.2126 * lin[0]! + 0.7152 * lin[1]! + 0.0722 * lin[2]!;
+  return 1.05 / (l + 0.05);
+}
+
 const Share = z.number().min(0).max(1);
 
 /** Property types the engine can synthesise an hourly profile for (CALC-04); mirrors @spark/engine. */
@@ -244,6 +254,32 @@ export const CompanySettings = z.object({
       validityDays: z.number().int().min(1).max(365).default(30),
       /** A discount above this share needs approval; 0 = every discount. */
       discountApprovalThreshold: Share.default(0),
+    })
+    .prefault({}),
+  /** How the company presents itself on proposals (any company: nothing here is built in). */
+  profile: z
+    .object({
+      legalName: optionalText(200),
+      businessId: optionalText(30),
+      address: optionalText(300),
+      phone: optionalText(40),
+      email: z.email().optional().nullable(),
+      website: optionalText(200),
+    })
+    .prefault({}),
+  branding: z
+    .object({
+      /** Headings and rules in documents; dark enough for text on white (WCAG 4.5:1). */
+      accent: HexColor.refine((c) => contrastOnWhite(c) >= 4.5, {
+        message: "accent too light for text on white",
+      }).default("#14243a"),
+      /** PNG or JPEG as a data URL, up to about 200 KB. */
+      logoDataUrl: z
+        .string()
+        .max(280_000)
+        .regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/)
+        .optional()
+        .nullable(),
     })
     .prefault({}),
 });
