@@ -581,3 +581,46 @@
   display: block;
   white-space: nowrap;
 }
+
+/* ---- Sizing (F-09) ---- */
+
+.sizing-form {
+  max-inline-size: 60rem;
+}
+.sizing-form .settings-group {
+  min-inline-size: 0;
+}
+.sizing-progress {
+  display: grid;
+  gap: var(--sp-space-3);
+  max-inline-size: 36rem;
+}
+.sizing-progress p {
+  margin: 0;
+}
+.sizing-progress progress {
+  inline-size: 100%;
+  block-size: 0.75rem;
+  accent-color: var(--sp-accent);
+}
+.scan-table td,
+.scan-table th {
+  white-space: nowrap;
+}
+.scan-table td {
+  font-variant-numeric: tabular-nums;
+}
+.scan-table__out {
+  color: var(--sp-muted);
+  font-size: var(--sp-step--1);
+}
+.scan-table__best {
+  outline: 2px solid var(--sp-ink);
+  outline-offset: -2px;
+  font-weight: 700;
+}
+.scan-table__tag {
+  display: block;
+  font-size: var(--sp-step--1);
+  font-weight: 500;
+}

@@ -52,6 +52,8 @@ export interface SearchInput extends Omit<DesignInput, "system" | "finance"> {
   tieTolerance?: number;
   /** How many top candidates to re-evaluate exactly (default 4: best + 3 alternatives). */
   exactTop?: number;
+  /** Called after each PV size with the share of candidates done (0..1), for progress reports. */
+  onProgress?: (done: number) => void;
 }
 
 export interface CandidateRow {
@@ -160,7 +162,10 @@ export function searchSizes(input: SearchInput): SearchResult {
   const pv = new Float64Array(n);
   const table: CandidateRow[] = [];
   const fitCache = new Map<number, number[]>();
+  let rowsDone = 0;
   for (const kwp of input.pvCandidatesKwp) {
+    if (rowsDone > 0) input.onProgress?.(rowsDone / input.pvCandidatesKwp.length);
+    rowsDone++;
     for (let i = 0; i < n; i++) pv[i] = existing[i]! + input.site.pvPerKwp[i]! * kwp;
     let fit: number[] | null = null;
     let fitError: string | undefined;
@@ -271,6 +276,7 @@ export function searchSizes(input: SearchInput): SearchResult {
     }
   }
 
+  input.onProgress?.(1);
   const feasible = table.filter(
     (r) => r.feasible && r.objectiveValue !== null && Number.isFinite(r.objectiveValue),
   );

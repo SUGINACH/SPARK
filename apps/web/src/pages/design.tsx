@@ -18,6 +18,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
+import { AssumptionList } from "../components/assumptions";
 import { BomView } from "./bom";
 import { SensitivitySection } from "./sensitivity";
 
@@ -313,33 +314,7 @@ function Results({ d }: { d: DesignDetail }) {
       </div>
 
       <Section title={t.t("designs.assumptions")}>
-        <ul className="plain-list">
-          {r.assumptions.map((a) => (
-            <li key={a.code}>
-              {t.t(`assumption.${a.code}` as MessageKey, {
-                ...a.params,
-                ...(typeof a.params?.from === "string" ? { from: t.date(`${a.params.from}T12:00:00Z`) } : {}),
-                ...(typeof a.params?.to === "string" ? { to: t.date(`${a.params.to}T12:00:00Z`) } : {}),
-                ...(a.params?.propertyType
-                  ? { propertyType: t.t(`propertyType.${a.params.propertyType}` as MessageKey) }
-                  : {}),
-              })}
-            </li>
-          ))}
-        </ul>
-        {r.warnings.length > 0 ? (
-          <Alert tone="warn" title={t.t("designs.warnings")}>
-            <ul className="plain-list">
-              {r.warnings.map((w, i) => (
-                <li key={`${w.code}-${i}`}>
-                  {t.t(`warning.${w.code}` as MessageKey) === `warning.${w.code}`
-                    ? w.message
-                    : t.t(`warning.${w.code}` as MessageKey)}
-                </li>
-              ))}
-            </ul>
-          </Alert>
-        ) : null}
+        <AssumptionList assumptions={r.assumptions} warnings={r.warnings} />
       </Section>
 
       <Section title={t.t("designs.regulation")}>

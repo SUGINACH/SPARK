@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  real,
   text,
   timestamp,
   uuid,
@@ -259,6 +260,23 @@ export const prices = pgTable("prices", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
+/** Background jobs (B-07). `input` is what the user asked for; `result` and `error` what came of it. */
+export const jobs = pgTable("jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id"),
+  kind: text("kind").notNull(),
+  status: text("status").notNull().default("queued"),
+  progress: real("progress").notNull().default(0),
+  input: jsonb("input").notNull(),
+  result: jsonb("result"),
+  error: jsonb("error"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  startedAt: ts("started_at"),
+  finishedAt: ts("finished_at"),
+});
+
 export const schema = {
   tenants,
   users,
@@ -279,4 +297,5 @@ export const schema = {
   proposalLinks,
   proposalEvents,
   loadProfiles,
+  jobs,
 };

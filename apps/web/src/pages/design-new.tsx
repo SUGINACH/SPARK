@@ -1,3 +1,4 @@
+import type { DesignInput } from "@spark/domain";
 import { Alert, Loading, PageHeader, useToast } from "@spark/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,6 +14,9 @@ export function DesignNewPage() {
   const { id: projectId = "" } = useParams();
   const [params] = useSearchParams();
   const from = params.get("from");
+  // or from a sizing run: its input and the size picked (0 = the best, 1.. = the alternatives)
+  const sizingId = from ? null : params.get("sizing");
+  const pick = Number(params.get("pick") ?? 0);
   const { api, t } = useApp();
   const toast = useToast();
   const qc = useQueryClient();
@@ -36,6 +40,11 @@ export function DesignNewPage() {
     queryFn: () => api.designs.get(from!),
     enabled: !!from,
   });
+  const sizing = useQuery({
+    queryKey: ["job", sizingId],
+    queryFn: () => api.jobs.get(sizingId!),
+    enabled: !!sizingId,
+  });
   const lists = useQuery({ queryKey: ["price-lists"], queryFn: api.catalog.priceLists });
   const current = lists.data?.items.find((l) => l.current) ?? null;
   const priceListId = chosenList ?? current?.id ?? null;
@@ -53,6 +62,7 @@ export function DesignNewPage() {
     lists.isLoading ||
     (catalog.isLoading && !catalog.data) ||
     (!!from && source.isLoading) ||
+    (!!sizingId && sizing.isLoading) ||
     customer.isLoading;
   if (loading) return <Loading label={t.t("common.loading")} />;
   const error = project.error ?? source.error;
@@ -61,6 +71,26 @@ export function DesignNewPage() {
   const p = project.data;
   const site = customer.data?.sites.find((s) => s.id === p.siteId) ?? null;
   const base = source.data && source.data.projectId === projectId ? source.data : undefined;
+  const run = sizing.data && sizing.data.projectId === projectId ? sizing.data : undefined;
+  const picked = run?.result ? (pick === 0 ? run.result.best : run.result.alternatives[pick - 1]) : undefined;
+  const seed: DesignInput | undefined =
+    run && picked
+      ? {
+          name: "",
+          load: run.input.load,
+          system: { kwp: picked.kwp, batteryKwh: picked.storageKwh },
+          metering: run.input.metering,
+          fitTrack: run.input.fitTrack ?? "staircase",
+          urbanPremium: run.input.urbanPremium ?? false,
+          holyBackup: !!run.input.holyBackup && picked.storageKwh > 0,
+          ...(run.input.connectionRequestDate
+            ? { connectionRequestDate: run.input.connectionRequestDate }
+            : {}),
+          ...(run.input.firstYear ? { firstYear: run.input.firstYear } : {}),
+          capexExVat: picked.capexExVat,
+          loan: run.input.loan ?? null,
+        }
+      : undefined;
   const count = designs.data?.items.length ?? 0;
   const back = `/projects/${projectId}`;
 
@@ -73,17 +103,32 @@ export function DesignNewPage() {
       <p style={{ marginBlockEnd: "var(--sp-space-5)" }}>
         <Link to={back}>{t.t("designs.back")}</Link>
       </p>
+      {seed && picked ? (
+        <Alert
+          tone="info"
+          title={t.t("designs.seeded", {
+            kwp: t.number(picked.kwp, 1),
+            kwh: t.number(picked.storageKwh, 1),
+          })}
+        />
+      ) : null}
       {catalog.error || lists.error ? (
         <Alert tone="warn" title={errorMessage(t, catalog.error ?? lists.error)} />
       ) : null}
       <div className="design-editor">
         <DesignForm
           // a new form when the source design arrives, so it starts from it
-          key={base?.id ?? "new"}
+          key={base?.id ?? (seed ? `sizing-${sizingId}-${pick}` : "new")}
           profiles={profiles.data?.items ?? []}
-          {...(base ? { initial: base.input } : {})}
+          {...(base ? { initial: base.input } : seed ? { initial: seed } : {})}
           // a string parameter: a saved name must not carry the directional marks used around numbers
-          defaultName={base ? `${base.name} (2)` : t.t("designs.defaultName", { n: String(count + 1) })}
+          defaultName={
+            base
+              ? `${base.name} (2)`
+              : seed
+                ? t.t("designs.fromSizing", { n: String(count + 1) })
+                : t.t("designs.defaultName", { n: String(count + 1) })
+          }
           roofAreaM2={site?.roofAreaM2 ?? null}
           {...(catalog.data && lists.data
             ? {

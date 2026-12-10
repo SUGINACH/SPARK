@@ -156,6 +156,14 @@ describe("joint size search (CALC-17)", () => {
     expect(r.rationale.length).toBeGreaterThan(10);
   });
 
+  it("reports progress from 0 to 1", () => {
+    const seen: number[] = [];
+    searchSizes(search({ onProgress: (d) => seen.push(d) }));
+    expect(seen.length).toBe(6);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen.at(-1)).toBe(1);
+  });
+
   it("honours a backup floor on storage", () => {
     const r = searchSizes(search({ constraints: { maxKwp: 90, minStorageKwh: 100 } }));
     expect(r.best.storageKwh).toBe(100);

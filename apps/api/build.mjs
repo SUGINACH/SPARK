@@ -13,7 +13,13 @@ const workspaceOnly = {
 };
 
 await build({
-  entryPoints: { server: "src/server.ts", migrate: "src/db/migrate-cli.ts", seed: "src/dev/seed.ts" },
+  entryPoints: {
+    server: "src/server.ts",
+    migrate: "src/db/migrate-cli.ts",
+    seed: "src/dev/seed.ts",
+    // worker threads load it next to server.mjs (src/jobs/runner.ts)
+    "job-worker": "src/jobs/job-worker.ts",
+  },
   outdir: "dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,

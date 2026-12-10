@@ -14,6 +14,8 @@ import type {
   DesignSummary,
   PricedBom,
   PricedBomLine,
+  SizingInput,
+  SizingResult,
   InvitationInput,
   LoadProfileInput,
   MemberPatch,
@@ -426,6 +428,23 @@ export interface ProposalVersionDto {
   /** The whole discount off the price list (the bill of quantities' and the proposal's); null before it was kept. */
   effectiveDiscountPct: number | null;
 }
+/** A background job (B-07); for now, sizing runs (F-09). */
+export interface JobDto {
+  id: string;
+  kind: "sizing";
+  projectId: string | null;
+  status: "queued" | "running" | "done" | "failed";
+  /** 0..1 while running. */
+  progress: number;
+  input: SizingInput;
+  result: SizingResult | null;
+  error: { code: string; message: string } | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+export type SizingRunDto = Omit<JobDto, "input" | "result"> & { best: SizingResult["best"] | null };
+
 export interface ProposalDto {
   id: string;
   projectId: string;
@@ -645,6 +664,15 @@ export function createApiClient(options: ClientOptions) {
       sensitivity: (id: string) => request<DesignSensitivity>("GET", `/v1/designs/${id}/sensitivity`),
       exportXlsx: (id: string) => requestBlob(`/v1/designs/${id}/export.xlsx`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
+    },
+    sizing: {
+      start: (projectId: string, input: SizingInput) =>
+        request<JobDto>("POST", `/v1/projects/${projectId}/sizing`, input),
+      list: (projectId: string) =>
+        request<{ items: SizingRunDto[] }>("GET", `/v1/projects/${projectId}/sizing`),
+    },
+    jobs: {
+      get: (id: string) => request<JobDto>("GET", `/v1/jobs/${id}`),
     },
     loadProfiles: {
       list: (projectId: string) =>

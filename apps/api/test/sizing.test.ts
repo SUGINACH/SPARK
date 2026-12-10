@@ -1,0 +1,136 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestEnv, customer, type Client, type TestEnv } from "./helpers";
+
+let env: TestEnv;
+let owner: Client;
+let projectId: string;
+
+const sizing = (over: Record<string, unknown> = {}) => ({
+  load: { kind: "annual", annualKwh: 120_000, propertyType: "office" },
+  metering: "selfConsumptionSurplus",
+  connectionRequestDate: "2026-06-01",
+  firstYear: 2027,
+  pv: { minKwp: 0, maxKwp: 80, stepKwp: 20 },
+  storage: { maxKwh: 100, stepKwh: 50 },
+  costs: { pvPerKwp: 2_600, pvFixed: 5_000, storagePerKwh: 1_400, storageFixed: 15_000 },
+  ...over,
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Polls a job until it is done or failed. */
+async function finished(c: Client, id: string) {
+  for (let i = 0; i < 300; i++) {
+    const job = (await c("GET", `/v1/jobs/${id}`)).json();
+    if (job.status === "done" || job.status === "failed") return job;
+    await sleep(100);
+  }
+  throw new Error("the job did not finish");
+}
+
+beforeAll(async () => {
+  env = await createTestEnv();
+  owner = await env.as("owner-a", env.tenantA);
+  const c = (
+    await owner("POST", "/v1/customers", { ...customer("עסק בדוי"), kind: "business", vatReclaim: true })
+  ).json();
+  const site = (
+    await owner("POST", `/v1/customers/${c.id}/sites`, {
+      name: "גג",
+      locality: "באר שבע",
+      tariffPlan: { kind: "tou", voltage: "LV" },
+    })
+  ).json();
+  projectId = (
+    await owner("POST", "/v1/projects", { customerId: c.id, siteId: site.id, title: "מידוד" })
+  ).json().id;
+});
+afterAll(async () => env.close());
+
+describe("sizing (F-09)", () => {
+  it("runs in the background and finds the best PV × storage size in the ranges", async () => {
+    const r = await owner("POST", `/v1/projects/${projectId}/sizing`, sizing());
+    expect(r.statusCode).toBe(202);
+    expect(r.json()).toMatchObject({ kind: "sizing", status: "queued", projectId });
+    const job = await finished(owner, r.json().id);
+    expect(job.status).toBe("done");
+    expect(job.progress).toBe(1);
+    const res = job.result;
+    expect(res.pvCandidates).toEqual([0, 20, 40, 60, 80]);
+    expect(res.storageCandidates).toEqual([0, 50, 100]);
+    expect(res.rows).toHaveLength(15);
+    expect(
+      res.rows.find((x: { kwp: number; storageKwh: number }) => x.kwp === 0 && x.storageKwh === 0),
+    ).toMatchObject({
+      feasible: false,
+      reason: "EMPTY",
+    });
+    // the best by NPV at the company's discount rate (ties go to the cheaper system)
+    const top = Math.max(
+      ...res.rows.filter((x: { feasible: boolean }) => x.feasible).map((x: { npvIls: number }) => x.npvIls),
+    );
+    const bestRow = res.rows.find(
+      (x: { kwp: number; storageKwh: number }) =>
+        x.kwp === res.best.kwp && x.storageKwh === res.best.storageKwh,
+    );
+    expect(bestRow.npvIls).toBeGreaterThanOrEqual(top * 0.995 - 1);
+    expect(res.alternatives).toHaveLength(3);
+    expect(res.best.capexExVat.pv).toBe(res.best.kwp > 0 ? 5_000 + 2_600 * res.best.kwp : 0);
+    expect(res.hurdleRate).toBe(0.035);
+    expect(res.estimate).toBe(true);
+    expect(res.assumptions.map((a: { code: string }) => a.code)).toContain("PROFILE_TYPICAL");
+    expect(["PV_ONLY_BEST", "STORAGE_IMPROVES", "STORAGE_REQUIRED"]).toContain(res.rationale.code);
+
+    const list = (await owner("GET", `/v1/projects/${projectId}/sizing`)).json();
+    expect(list.items[0]).toMatchObject({ id: job.id, status: "done", best: { kwp: res.best.kwp } });
+    expect(list.items[0]).not.toHaveProperty("result");
+  });
+
+  it("keeps the backup floor, and fails clearly when nothing fits", async () => {
+    const floor = await finished(
+      owner,
+      (await owner("POST", `/v1/projects/${projectId}/sizing`, sizing({ minStorageKwh: 75 }))).json().id,
+    );
+    expect(floor.result.storageCandidates).toEqual([0, 50, 75, 100]);
+    expect(floor.result.best.storageKwh).toBeGreaterThanOrEqual(75);
+
+    const none = await finished(
+      owner,
+      (await owner("POST", `/v1/projects/${projectId}/sizing`, sizing({ budgetExVat: 1_000 }))).json().id,
+    );
+    expect(none).toMatchObject({ status: "failed", error: { code: "NO_FEASIBLE" }, result: null });
+  });
+
+  it("validates the ranges, limits open runs and keeps companies apart", async () => {
+    const big = await owner(
+      "POST",
+      `/v1/projects/${projectId}/sizing`,
+      sizing({ pv: { maxKwp: 1000, stepKwp: 1 } }),
+    );
+    expect(big.statusCode).toBe(400);
+    const first = await owner("POST", `/v1/projects/${projectId}/sizing`, sizing());
+    const second = await owner("POST", `/v1/projects/${projectId}/sizing`, sizing());
+    const third = await owner("POST", `/v1/projects/${projectId}/sizing`, sizing());
+    expect([first.statusCode, second.statusCode]).toEqual([202, 202]);
+    expect(third.statusCode).toBe(429);
+    expect(third.json().error.code).toBe("TOO_MANY_JOBS");
+    const other = await env.as("owner-b", env.tenantB);
+    expect((await other("GET", `/v1/jobs/${first.json().id}`)).statusCode).toBe(404);
+    expect((await other("POST", `/v1/projects/${projectId}/sizing`, sizing())).statusCode).toBe(404);
+    const viewer = await env.as("viewer-a", env.tenantA);
+    expect((await viewer("POST", `/v1/projects/${projectId}/sizing`, sizing())).statusCode).toBe(403);
+    expect((await viewer("GET", `/v1/jobs/${first.json().id}`)).statusCode).toBe(200);
+    await finished(owner, first.json().id);
+    await finished(owner, second.json().id);
+  });
+
+  it("reports a job whose process stopped as interrupted", async () => {
+    const [row] = await env.admin.queryRaw<{ id: string }>(
+      `insert into jobs (tenant_id, project_id, kind, status, input, created_at)
+       values ($1, $2, 'sizing', 'running', '{}'::jsonb, now() - interval '11 minutes') returning id`,
+      [env.tenantA, projectId],
+    );
+    const job = (await owner("GET", `/v1/jobs/${row!.id}`)).json();
+    expect(job).toMatchObject({ status: "failed", error: { code: "INTERRUPTED" } });
+  });
+});

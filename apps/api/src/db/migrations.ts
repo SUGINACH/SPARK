@@ -561,6 +561,33 @@ const m0008 = String.raw`
 alter table designs add column bom jsonb;
 `;
 
+/** Background jobs (B-07): long engine runs such as sizing, run by worker threads, with progress. */
+const m0009 = String.raw`
+create table jobs (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  project_id uuid,
+  kind text not null check (kind in ('sizing')),
+  status text not null default 'queued' check (status in ('queued', 'running', 'done', 'failed')),
+  progress real not null default 0 check (progress between 0 and 1),
+  input jsonb not null,
+  result jsonb,
+  error jsonb,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  finished_at timestamptz,
+  unique (tenant_id, id),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+create index jobs_project on jobs (tenant_id, project_id, created_at desc);
+create index jobs_open on jobs (tenant_id, created_at) where status in ('queued', 'running');
+alter table jobs enable row level security;
+alter table jobs force row level security;
+create policy tenant_isolation on jobs using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, update on jobs to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -570,6 +597,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0006_team", sql: m0006 },
   { id: "0007_catalog", sql: m0007 },
   { id: "0008_design_bom", sql: m0008 },
+  { id: "0009_jobs", sql: m0009 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -590,4 +618,5 @@ export const TENANT_TABLES = [
   "catalog_items",
   "price_lists",
   "prices",
+  "jobs",
 ] as const;

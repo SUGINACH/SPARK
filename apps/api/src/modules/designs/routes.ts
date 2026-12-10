@@ -95,7 +95,7 @@ export function designContext(
 /** The saved meter file a design's load refers to (it must belong to the same project). */
 export async function meterFor(
   tx: Tx,
-  input: DesignInputParsed,
+  input: Pick<DesignInputParsed, "load">,
   projectId: string,
 ): Promise<DesignContext["meter"] | undefined> {
   if (input.load.kind !== "meter") return undefined;

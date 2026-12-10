@@ -409,6 +409,163 @@ export const DesignRequest = DesignInput.extend({
 export type DesignRequest = z.input<typeof DesignRequest>;
 export type DesignRequestParsed = z.infer<typeof DesignRequest>;
 
+// ---- Sizing (F-09, CALC-17) ----
+
+export const SizingObjective = z.enum(["npvAtHurdle", "irr", "totalProfit", "payback"]);
+export type SizingObjective = z.infer<typeof SizingObjective>;
+
+/** Most PV × storage pairs a sizing run scans. */
+export const MAX_SIZING_CANDIDATES = 2_500;
+
+/**
+ * A sizing run (F-09): every PV size × storage size in the ranges is simulated hour by hour and costed with
+ * the cost model, and the best by the objective is chosen (ties go to the cheaper system).
+ */
+export const SizingInput = z
+  .object({
+    load: DesignLoad,
+    metering: MeteringModel,
+    fitTrack: z.enum(["staircase", "accelerated"]).default("staircase"),
+    urbanPremium: z.boolean().default(false),
+    holyBackup: z.boolean().default(false),
+    connectionRequestDate: z.iso.date().optional(),
+    firstYear: z.number().int().min(2000).max(2100).optional(),
+    pv: z.object({
+      minKwp: z.number().min(0).max(100_000).default(0),
+      maxKwp: z.number().positive().max(100_000),
+      stepKwp: z.number().positive().max(100_000),
+    }),
+    storage: z
+      .object({
+        /** 0 = PV only. */
+        maxKwh: z.number().min(0).max(100_000).default(0),
+        stepKwh: z.number().positive().max(100_000).default(10),
+      })
+      .prefault({}),
+    /** Shekels before VAT. */
+    costs: z.object({
+      pvPerKwp: z.number().min(0).max(1_000_000),
+      pvFixed: z.number().min(0).max(100_000_000).default(0),
+      storagePerKwh: z.number().min(0).max(1_000_000).default(0),
+      storageFixed: z.number().min(0).max(100_000_000).default(0),
+      otherFixed: z.number().min(0).max(100_000_000).default(0),
+    }),
+    budgetExVat: z.number().positive().max(1_000_000_000).optional(),
+    /** The storage floor, e.g. the Shabbat and holiday backup need (CALC-14). */
+    minStorageKwh: z.number().min(0).max(100_000).optional(),
+    objective: SizingObjective.default("npvAtHurdle"),
+    loan: z
+      .object({ fraction: Share, rate: z.number().min(0).max(0.3), years: z.number().int().min(1).max(30) })
+      .nullable()
+      .default(null),
+  })
+  .superRefine((v, ctx) => {
+    if (v.pv.minKwp > v.pv.maxKwp) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["pv", "minKwp"],
+        message: "The range must run from low to high.",
+      });
+      return;
+    }
+    const c = sizingCandidates(v);
+    if (c.pv.length * c.storage.length > MAX_SIZING_CANDIDATES) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["pv", "stepKwp"],
+        message: `At most ${MAX_SIZING_CANDIDATES} combinations; use larger steps or narrower ranges.`,
+      });
+    }
+  });
+export type SizingInput = z.input<typeof SizingInput>;
+export type SizingInputParsed = z.infer<typeof SizingInput>;
+
+const round3 = (x: number) => Math.round(x * 1000) / 1000;
+function steps(from: number, to: number, step: number): number[] {
+  const out: number[] = [];
+  // at most a little over the limit, so a bad step cannot run away
+  for (let i = 0; i <= MAX_SIZING_CANDIDATES + 1; i++) {
+    const v = round3(from + i * step);
+    if (v > to + 1e-9) break;
+    out.push(v);
+  }
+  if (out.length === 0 || out[out.length - 1]! < to - 1e-9) out.push(round3(to));
+  return out;
+}
+
+/**
+ * The sizes a sizing run scans: PV from the minimum to the maximum in steps, the maximum included; storage
+ * from 0 in steps to the maximum, with the backup floor added when it falls between steps (CALC-17).
+ */
+export function sizingCandidates(v: {
+  pv: { minKwp?: number | undefined; maxKwp: number; stepKwp: number };
+  storage?: { maxKwh?: number | undefined; stepKwh?: number | undefined } | undefined;
+  minStorageKwh?: number | undefined;
+}): { pv: number[]; storage: number[] } {
+  const pv = steps(v.pv.minKwp ?? 0, v.pv.maxKwp, v.pv.stepKwp);
+  const maxKwh = v.storage?.maxKwh ?? 0;
+  const storage = maxKwh > 0 ? steps(0, maxKwh, v.storage?.stepKwh ?? 10) : [0];
+  const floor = v.minStorageKwh;
+  if (
+    floor !== undefined &&
+    floor > 0 &&
+    floor <= maxKwh &&
+    !storage.some((s) => Math.abs(s - floor) < 1e-9)
+  ) {
+    storage.push(round3(floor));
+    storage.sort((a, b) => a - b);
+  }
+  return { pv, storage };
+}
+
+/** A sized candidate, as the result lists it. */
+export interface SizingCandidate {
+  kwp: number;
+  storageKwh: number;
+  capexExVat: { pv: number; storage: number; other: number };
+  /** Investment in year 0 as the customer pays it (VAT included when not reclaimed). */
+  investmentIls: number;
+  npvIls: number;
+  irr: number | null;
+  paybackYears: number | null;
+  totalProfitIls: number;
+  annualPvKwh: number;
+  selfConsumptionShare: number | null;
+}
+
+export type SizingInfeasible = "EMPTY" | "OVER_LIMIT" | "OVER_BUDGET" | "BELOW_FLOOR" | "NO_TARIFF";
+
+/** One cell of the scan (the year-1 approximation scaled over the years; the best are re-evaluated exactly). */
+export interface SizingRow {
+  kwp: number;
+  storageKwh: number;
+  capexExVat: number;
+  feasible: boolean;
+  reason: SizingInfeasible | null;
+  npvIls: number | null;
+  irr: number | null;
+  paybackYears: number | null;
+  totalProfitIls: number | null;
+}
+
+export interface SizingResult {
+  objective: SizingObjective;
+  /** The discount rate the NPV is taken at (the company's). */
+  hurdleRate: number;
+  best: SizingCandidate;
+  alternatives: SizingCandidate[];
+  rows: SizingRow[];
+  pvCandidates: number[];
+  storageCandidates: number[];
+  /** Why storage is in the best candidate or not. */
+  rationale: { code: "PV_ONLY_BEST" | "STORAGE_IMPROVES" | "STORAGE_REQUIRED"; pvOnlyKwp: number | null };
+  assumptions: { code: string; params?: Record<string, string | number> }[];
+  warnings: { code: string; message: string; severity: string }[];
+  estimate: boolean;
+  engineVersion: string;
+  regulationVersion: string;
+}
+
 /** The figures a list, a comparison or a proposal needs, without the full result. */
 export interface DesignSummary {
   kwp: number;

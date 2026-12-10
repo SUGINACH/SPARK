@@ -275,9 +275,14 @@ function Designs({ projectId }: { projectId: string }) {
     <Section
       title={t.t("designs.title")}
       action={
-        <Link className="sp-button sp-button--secondary" to={`/projects/${projectId}/designs/new`}>
-          {t.t("designs.new")}
-        </Link>
+        <div className="sp-cluster">
+          <Link className="sp-button sp-button--secondary" to={`/projects/${projectId}/sizing`}>
+            {t.t("sizing.open")}
+          </Link>
+          <Link className="sp-button sp-button--secondary" to={`/projects/${projectId}/designs/new`}>
+            {t.t("designs.new")}
+          </Link>
+        </div>
       }
     >
       {list.isLoading ? <Loading label={t.t("common.loading")} /> : null}

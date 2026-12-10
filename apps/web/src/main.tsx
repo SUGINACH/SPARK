@@ -60,6 +60,10 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("./pages/design-new")).DesignNewPage }),
       },
       {
+        path: "projects/:id/sizing",
+        lazy: async () => ({ Component: (await import("./pages/sizing")).SizingPage }),
+      },
+      {
         path: "projects/:id/compare",
         lazy: async () => ({ Component: (await import("./pages/compare")).ComparePage }),
       },

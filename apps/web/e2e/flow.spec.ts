@@ -384,6 +384,52 @@ test("the catalog keeps items, a dated price list and prices", async ({ page }, 
   expect(problems).toEqual([]);
 });
 
+test("a sizing run finds the best size and starts a design from it", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  const customer = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "business",
+    name: "עסק למידוד (בדוי)",
+    vatReclaim: true,
+  });
+  const site = await callApi<{ id: string }>(page, "POST", `/v1/customers/${customer.id}/sites`, {
+    name: "גג",
+    roofAreaM2: 220,
+  });
+  const project = await callApi<{ id: string }>(page, "POST", "/v1/projects", {
+    customerId: customer.id,
+    siteId: site.id,
+    title: "מידוד מערכת",
+  });
+  await page.goto(`/projects/${project.id}`);
+  await page.getByRole("link", { name: "מציאת גודל מיטבי" }).click();
+  // 220 m² at 5.5 m² per kWp
+  await expect(page.getByLabel(/הספק סולארי מרבי/)).toHaveValue("40");
+  await page.getByLabel(/צריכה שנתית/).fill("90000");
+  await page.getByLabel("סוג הנכס").selectOption("office");
+  await page.getByLabel(/קיבולת אגירה מרבית/).fill("40");
+  await page.getByLabel(/צעד אגירה/).fill("20");
+  await page.getByLabel(/מערכת סולארית, לקוו"ט/).fill("2600");
+  await page.getByLabel(/^אגירה, לקוט"ש/).fill("1500");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "חישוב" }).click();
+  await expect(page.getByRole("heading", { name: "הגודל המיטבי", exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByRole("region", { name: "טבלה: כל השילובים שנבדקו" })).toBeVisible();
+  await expectAccessible(page);
+
+  // a design from the best size, with the run's costs
+  await page.getByRole("link", { name: /תכנון מהגודל הזה \(המיטבי/ }).click();
+  await expect(page.getByText(/לפי המידוד/)).toBeVisible();
+  await expect(page.getByLabel("סכומים ידניים")).toBeChecked();
+  await page.getByRole("button", { name: "חישוב ושמירה" }).click();
+  await page.waitForURL(/\/designs\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("(מידוד)");
+  expect(problems).toEqual([]);
+});
+
 test("the shell works on a phone", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "phone layout");
   const problems = watchProblems(page);

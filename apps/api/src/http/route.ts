@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Identity, TokenVerifier } from "../auth/tokens";
 import type { PdfRenderer } from "../modules/proposals/pdf";
 import { withTenant, type Database, type Tx } from "../db/database";
+import type { JobRunner } from "../jobs/runner";
 import { forbidden, HttpError, unauthorized } from "./errors";
 
 /**
@@ -23,6 +24,8 @@ export interface AppDeps {
   verifier: TokenVerifier;
   /** PDF rendering; null when no browser is available (PDF endpoints answer 503). */
   pdf: PdfRenderer | null;
+  /** Background jobs (B-07). */
+  jobs: JobRunner;
 }
 
 export interface HandlerContext<B, Q, P> {
