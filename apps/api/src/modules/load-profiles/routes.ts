@@ -9,7 +9,9 @@ import {
   sumFinite,
   TimeZone,
   weekdayFromDays,
+  type HourlySeries,
 } from "@spark/engine";
+import type { CompanySettings } from "@spark/domain";
 import { israelRegulation } from "@spark/regulation";
 import { desc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -18,7 +20,7 @@ import type { Tx } from "../../db/database";
 import { designs, loadProfiles } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
-import { resolveLocation } from "../designs/evaluate";
+import { resolveLocation, type Assumption } from "../designs/evaluate";
 import { designContext, loadProjectContext } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 import { ingestMeterFile } from "./meter-file";
@@ -52,6 +54,50 @@ export async function loadProfile(t: Tx, id: string): Promise<ProfileRow> {
   return row;
 }
 
+/** The first and last local days with a reading, or NO_DATA when there is none. */
+export function readingPeriod(load: HourlySeries, tz: TimeZone): { from: string; to: string } {
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i < load.length; i++) {
+    if (Number.isFinite(load.values[i]!)) {
+      if (first < 0) first = i;
+      last = i;
+    }
+  }
+  if (first < 0) throw new HttpError(422, "NO_DATA", "The file has no consumption readings.");
+  const day = (i: number) => isoFromDays(tz.toLocal((load.startHour + i) * MS_PER_HOUR).dayNumber);
+  return { from: day(first), to: day(last) };
+}
+
+/**
+ * Energy in each Shabbat and holiday window of an hourly series, and the battery each chain length needs
+ * (CALC-14), with the company's window, margin and battery settings, at a location.
+ */
+export function holyBackupOf(
+  load: HourlySeries,
+  location: { lat: number; lon: number },
+  settings: CompanySettings,
+  today: string,
+) {
+  const holy = {
+    ...DEFAULT_HOLY_SETTINGS,
+    entryOffsetMinutes: settings.holy.entryOffsetMinutes,
+    exitOffsetMinutes: settings.holy.exitOffsetMinutes,
+  };
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const r = backupRequirements({
+    load,
+    location,
+    settings: holy,
+    depthOfDischarge: settings.battery.depthOfDischarge,
+    dischargeEfficiency: settings.battery.dischargeEfficiency,
+    margin: settings.holy.backupMargin,
+    futureFromDay: daysFromCivil(y, m, d),
+    futureYears: 10,
+  });
+  return { holy, r };
+}
+
 /**
  * Energy in each Shabbat and holiday window of a saved meter file, and the battery each chain length needs
  * (CALC-14): the window from the company's settings, the location from the project's site.
@@ -62,26 +108,30 @@ export async function holyBackupFor(t: Tx, p: ProfileRow, tenantId: string) {
   const today = todayInIsrael();
   const { location, assumption } = resolveLocation(designContext(customer, site, settings, today));
   const hourly = p.hourly as (number | null)[];
-  const holy = {
-    ...DEFAULT_HOLY_SETTINGS,
-    entryOffsetMinutes: settings.holy.entryOffsetMinutes,
-    exitOffsetMinutes: settings.holy.exitOffsetMinutes,
+  const load = {
+    startHour: p.startHour,
+    length: hourly.length,
+    values: Float64Array.from(hourly, (v) => v ?? Number.NaN),
   };
-  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
-  const r = backupRequirements({
-    load: {
-      startHour: p.startHour,
-      length: hourly.length,
-      values: Float64Array.from(hourly, (v) => v ?? Number.NaN),
-    },
-    location,
-    settings: holy,
-    depthOfDischarge: settings.battery.depthOfDischarge,
-    dischargeEfficiency: settings.battery.dischargeEfficiency,
-    margin: settings.holy.backupMargin,
-    futureFromDay: daysFromCivil(y, m, d),
-    futureYears: 10,
+  return holyBackupDto(load, location, assumption, settings, today, {
+    id: p.id,
+    name: p.name,
+    projectId: p.projectId,
+    from: p.fromDate,
+    to: p.toDate,
   });
+}
+
+/** The Shabbat and holiday backup of a series as the API and the workbook show it. */
+export function holyBackupDto<P>(
+  load: HourlySeries,
+  location: { lat: number; lon: number },
+  assumption: Assumption,
+  settings: CompanySettings,
+  today: string,
+  profile: P,
+) {
+  const { holy, r } = holyBackupOf(load, location, settings, today);
   /** The holidays of the chain in the order of their days, then "שבת" when a Saturday is in it. */
   const label = (first: number, last: number) => {
     const names = new Set<string>();
@@ -94,7 +144,7 @@ export async function holyBackupFor(t: Tx, p: ProfileRow, tenantId: string) {
     return [...names].join(", ");
   };
   return {
-    profile: { id: p.id, name: p.name, projectId: p.projectId, from: p.fromDate, to: p.toDate },
+    profile,
     settings: {
       entryOffsetMinutes: holy.entryOffsetMinutes,
       exitOffsetMinutes: holy.exitOffsetMinutes,
@@ -146,16 +196,7 @@ export function registerLoadProfileRoutes(
         ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
       });
       const load = ingested.load;
-      let first = -1;
-      let last = -1;
-      for (let i = 0; i < load.length; i++) {
-        if (Number.isFinite(load.values[i]!)) {
-          if (first < 0) first = i;
-          last = i;
-        }
-      }
-      if (first < 0) throw new HttpError(422, "NO_DATA", "The file has no consumption readings.");
-      const day = (i: number) => isoFromDays(tz.toLocal((load.startHour + i) * MS_PER_HOUR).dayNumber);
+      const period = readingPeriod(load, tz);
       const hourly = Array.from(load.values, (v) =>
         Number.isFinite(v) ? Math.round(v * 10_000) / 10_000 : null,
       );
@@ -176,8 +217,8 @@ export function registerLoadProfileRoutes(
             hourly,
             totalKwh: sumFinite(load.values),
             coverage: ingested.quality.coverage.ratio,
-            fromDate: day(first),
-            toDate: day(last),
+            fromDate: period.from,
+            toDate: period.to,
             quality,
             createdBy: principal.userId,
           })

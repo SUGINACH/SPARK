@@ -16,7 +16,9 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { errorMessage, useApp } from "../lib/context";
+import { safeFileName, saveBlob } from "../components/document-frame";
 import {
+  baseName,
   MAX_METER_XLSX_BYTES,
   METER_FILE_ACCEPT,
   OldExcelError,
@@ -81,9 +83,19 @@ export function AnalysisPage() {
     mutationFn: (args: MeterFileBody & Choice) => api.analysis.meterFile<Analysis>(args),
   });
 
+  // the same file and answers as the analysis on screen, as a workbook; nothing is saved
+  const xlsx = useMutation({
+    mutationFn: async () => {
+      if (!source) return;
+      const name = baseName(fileName) || t.t("analysis.title");
+      saveBlob(await api.analysis.exportXlsx({ ...source, ...choice, name }), safeFileName(name, "xlsx"));
+    },
+  });
+
   async function load(file: File) {
     setFileError(null);
     run.reset();
+    xlsx.reset();
     let body: MeterFileBody;
     try {
       body = await readMeterFile(file);
@@ -121,12 +133,18 @@ export function AnalysisPage() {
         lead={t.t("analysis.lead")}
         action={
           run.data ? (
-            <Button variant="secondary" onClick={() => input.current?.click()}>
-              {t.t("analysis.another")}
-            </Button>
+            <div className="sp-cluster">
+              <Button variant="secondary" busy={xlsx.isPending} onClick={() => xlsx.mutate()}>
+                {t.t("export.xlsx")}
+              </Button>
+              <Button variant="secondary" onClick={() => input.current?.click()}>
+                {t.t("analysis.another")}
+              </Button>
+            </div>
           ) : undefined
         }
       />
+      {xlsx.error ? <Alert title={errorMessage(t, xlsx.error)} /> : null}
       <input
         ref={input}
         type="file"

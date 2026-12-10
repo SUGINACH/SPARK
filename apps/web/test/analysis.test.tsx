@@ -104,6 +104,33 @@ describe("consumption analysis page", () => {
     expect((calls[1]?.body as { decimalFormat?: string }).decimalFormat).toBe("comma");
   });
 
+  it("exports the file on screen to Excel with the same answers, without saving it", async () => {
+    const calls = stubApi((c) =>
+      c.url.endsWith("/v1/analysis/meter-file") ? { body: result } : { body: {} },
+    );
+    // jsdom has no object URLs; the download link is what matters
+    Object.defineProperty(URL, "createObjectURL", { value: () => "blob:mock", configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: () => undefined, configurable: true });
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this.download);
+    });
+    renderWithApp(<AnalysisPage />);
+    const user = userEvent.setup();
+    await user.upload(screen.getByLabelText("בחירת קובץ"), new File(["תאריך,שעה\n"], "מונה החנות.csv"));
+    await screen.findByRole("heading", { name: "איכות הנתונים" });
+    await user.click(screen.getByRole("button", { name: "ייצוא ל-Excel" }));
+    await waitFor(() => expect(clicked).toEqual(["מונה החנות.xlsx"]));
+    const exported = calls.find((c) => c.url.endsWith("/export.xlsx"))!;
+    expect(exported.method).toBe("POST");
+    expect(exported.body).toEqual({ csv: "תאריך,שעה\n", name: "מונה החנות" });
+    click.mockRestore();
+    Reflect.deleteProperty(URL, "createObjectURL");
+    Reflect.deleteProperty(URL, "revokeObjectURL");
+  });
+
   it("sends an Excel workbook as it is, for the server to read", async () => {
     const calls = stubApi(() => ({ body: result }));
     renderWithApp(<AnalysisPage />);

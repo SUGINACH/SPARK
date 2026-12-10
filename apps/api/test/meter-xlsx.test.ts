@@ -227,6 +227,27 @@ describe("meter workbooks through the API", () => {
     expect(a.aggregates.totalKwh).toBeCloseTo(24 * 31 * 1.125, 6);
   });
 
+  it("exports a file that is not saved as the same workbook, with the overview first", async () => {
+    const { rows } = readings("2025-01-01", 35);
+    const r = await owner("POST", "/v1/analysis/meter-file/export.xlsx", {
+      xlsx: base64(workbook([{ name: "נתונים", rows }])),
+      name: "מונה בדוי",
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toContain("spreadsheetml");
+    expect(String(r.headers["content-disposition"])).toContain(encodeURIComponent("מונה בדוי.xlsx"));
+    const sheets = readXlsx(new Uint8Array(r.rawPayload));
+    expect(sheets.map((s) => s.name).slice(0, 2)).toEqual(["טבלת-על", "שעתי"]);
+    const source = sheets.find((s) => s.name === "מקור ואיכות")!;
+    const said = Object.fromEntries(source.rows.filter((x) => x.length === 2).map((x) => [x[0], x[1]]));
+    expect(said["קובץ המונה"]).toBe("מונה בדוי");
+    expect(said["מיקום לחישוב זמני שבת וחג"]).toBe("מיקום ברירת המחדל של החברה (הקובץ לא שויך לפרויקט)");
+    expect(said["תעריף החשמל בחישוב"]).toContain("לא שויך לפרויקט");
+    // nothing was saved: the project's list is what the earlier tests left there
+    const listed = (await owner("GET", `/v1/projects/${projectId}/load-profiles`)).json().items;
+    expect(listed.map((p: { name: string }) => p.name)).not.toContain("מונה בדוי");
+  });
+
   it("takes exactly one file, and refuses what is not a workbook", async () => {
     const both = await owner("POST", "/v1/analysis/meter-file", { csv: "x", xlsx: "eA==" });
     expect(both.statusCode).toBe(400);

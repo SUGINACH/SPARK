@@ -140,6 +140,7 @@ describe("meter files on a project", () => {
     const wb = strFromU8(files["xl/workbook.xml"]!);
     const names = [...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
     expect(names).toEqual([
+      "טבלת-על",
       "שעתי",
       "יומי",
       "חודשי",
@@ -150,7 +151,14 @@ describe("meter files on a project", () => {
       "מקור ואיכות",
       "מבנה התעריף",
     ]);
-    const hourly = strFromU8(files["xl/worksheets/sheet1.xml"]!);
+    // the overview folds by year, season and day; its labels are merged down their rows
+    const overview = strFromU8(files["xl/worksheets/sheet1.xml"]!);
+    expect(overview).toContain('<outlinePr summaryBelow="1"');
+    expect(overview).toContain('outlineLevel="3"');
+    expect(overview).toContain("<mergeCells ");
+    expect(overview).toContain(">סה״כ ");
+    expect(overview).not.toContain("<autoFilter ");
+    const hourly = strFromU8(files["xl/worksheets/sheet2.xml"]!);
     const profile = (await owner("GET", `/v1/projects/${projectId}/load-profiles`)).json().items[0];
     // title, note, gap, header, then one row per hour of the saved series
     const rows = (hourly.match(/<row /g) ?? []).length - 4;
@@ -159,9 +167,9 @@ describe("meter files on a project", () => {
     expect(hourly).toContain("<autoFilter ");
     expect(hourly).toContain('cfRule type="colorScale"');
     expect(hourly).toContain(">פסגה<");
-    const tariff = strFromU8(files["xl/worksheets/sheet9.xml"]!);
+    const tariff = strFromU8(files["xl/worksheets/sheet10.xml"]!);
     expect(tariff).toContain("17:00–22:00");
-    const windows = strFromU8(files["xl/worksheets/sheet6.xml"]!);
+    const windows = strFromU8(files["xl/worksheets/sheet7.xml"]!);
     expect(windows).toContain("יום כיפור");
     expect(profile.name).toBeTruthy();
   });

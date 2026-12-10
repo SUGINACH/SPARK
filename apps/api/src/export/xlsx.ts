@@ -2,8 +2,9 @@ import { strToU8, zipSync } from "fflate";
 
 /**
  * A small Office Open XML (XLSX) writer for the exports (F-07): right-to-left sheets, a frozen header row,
- * filters, column widths, number formats, merged title rows and colour scales. Strings are written inline;
- * dates are Excel serial numbers so they sort and filter as dates. No reading, no formulas.
+ * filters, column widths, number formats, merged cells, grouped rows (an outline that folds) and colour
+ * scales. Strings are written inline; dates are Excel serial numbers so they sort and filter as dates. No
+ * reading, no formulas.
  */
 
 export type StyleName =
@@ -19,7 +20,15 @@ export type StyleName =
   | "header"
   | "title"
   | "label"
-  | "note";
+  | "note"
+  /** A label merged down a group of rows (year, season, day): at the top of its cells. */
+  | "group"
+  | "groupDate"
+  /** A subtotal row: bold on a light fill. */
+  | "total"
+  | "totalDec2"
+  | "totalIls2"
+  | "dec4";
 
 /** A local wall-clock time: epoch milliseconds whose UTC fields are the local date and time. */
 export interface WallTime {
@@ -49,6 +58,10 @@ export interface SheetSpec {
   colorScale?: number[];
   /** Filters on the header row (default: when there are data rows). */
   filter?: boolean;
+  /** Cells merged in the data area: `row` counts data rows from 0, `col` columns from 0. */
+  merges?: { row: number; col: number; rows?: number; cols?: number }[];
+  /** Outline level of each data row (0 or missing: not grouped), with the summary row below its group. */
+  outline?: number[];
 }
 
 const STYLE_INDEX: Record<StyleName, number> = {
@@ -65,19 +78,26 @@ const STYLE_INDEX: Record<StyleName, number> = {
   title: 10,
   label: 11,
   note: 12,
+  group: 13,
+  groupDate: 14,
+  total: 15,
+  totalDec2: 16,
+  totalIls2: 17,
+  dec4: 18,
 };
 
 const FONT = '<name val="Tahoma"/><family val="2"/><charset val="177"/>';
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="6">
+<numFmts count="7">
 <numFmt numFmtId="164" formatCode="#,##0 &quot;₪&quot;;-#,##0 &quot;₪&quot;"/>
 <numFmt numFmtId="165" formatCode="#,##0.00 &quot;₪&quot;;-#,##0.00 &quot;₪&quot;"/>
 <numFmt numFmtId="166" formatCode="0.0%"/>
 <numFmt numFmtId="167" formatCode="dd/mm/yyyy"/>
 <numFmt numFmtId="168" formatCode="dd/mm/yyyy hh:mm"/>
 <numFmt numFmtId="169" formatCode="#,##0.0"/>
+<numFmt numFmtId="170" formatCode="#,##0.0000"/>
 </numFmts>
 <fonts count="4">
 <font><sz val="10"/>${FONT}</font>
@@ -95,7 +115,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <border><left/><right/><top/><bottom style="thin"><color rgb="FFB8C3CF"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="13">
+<cellXfs count="19">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -109,6 +129,12 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="167" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="4" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="165" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="170" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -157,7 +183,8 @@ function cellXml(ref: string, cell: Cell, columnStyle: StyleName | undefined): s
     return style && style !== "text" ? `<c r="${ref}" s="${STYLE_INDEX[style]}"/>` : "";
   }
   if (isWall(v)) {
-    const s = STYLE_INDEX[style === "date" || style === "datetime" ? style : "datetime"];
+    const s =
+      STYLE_INDEX[style === "date" || style === "datetime" || style === "groupDate" ? style : "datetime"];
     return `<c r="${ref}" s="${s}"><v>${excelSerial(v)}</v></c>`;
   }
   if (typeof v === "number") {
@@ -166,7 +193,14 @@ function cellXml(ref: string, cell: Cell, columnStyle: StyleName | undefined): s
     return `<c r="${ref}"${s ? ` s="${s}"` : ""}><v>${v}</v></c>`;
   }
   const s =
-    style === "header" || style === "title" || style === "label" || style === "note" ? STYLE_INDEX[style] : 0;
+    style === "header" ||
+    style === "title" ||
+    style === "label" ||
+    style === "note" ||
+    style === "group" ||
+    style === "total"
+      ? STYLE_INDEX[style]
+      : 0;
   return `<c r="${ref}" t="inlineStr"${s ? ` s="${s}"` : ""}><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
 }
 
@@ -182,9 +216,11 @@ function sheetXml(spec: SheetSpec): BuiltSheet {
   const rows: string[] = [];
   const merges: string[] = [];
   let r = 0;
-  const row = (cells: string, height?: number) => {
+  const row = (cells: string, height?: number, level = 0) => {
     r++;
-    rows.push(`<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ""}>${cells}</row>`);
+    rows.push(
+      `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ""}${level ? ` outlineLevel="${level}"` : ""}>${cells}</row>`,
+    );
   };
   if (spec.title) {
     row(cellXml(`A${r + 1}`, { v: spec.title, s: "title" }, undefined), 22);
@@ -202,10 +238,25 @@ function sheetXml(spec: SheetSpec): BuiltSheet {
       .join(""),
     30,
   );
-  for (const data of spec.rows) {
+  spec.rows.forEach((data, k) => {
     const at = r + 1;
-    row(data.map((cell, i) => cellXml(`${columnName(i)}${at}`, cell, spec.columns[i]?.style)).join(""));
+    row(
+      data.map((cell, i) => cellXml(`${columnName(i)}${at}`, cell, spec.columns[i]?.style)).join(""),
+      undefined,
+      Math.min(7, Math.max(0, spec.outline?.[k] ?? 0)),
+    );
+  });
+  for (const m of spec.merges ?? []) {
+    const top = headerRow + 1 + m.row;
+    const bottom = top + (m.rows ?? 1) - 1;
+    const right = m.col + (m.cols ?? 1) - 1;
+    if (bottom > top || right > m.col)
+      merges.push(`${columnName(m.col)}${top}:${columnName(right)}${bottom}`);
   }
+  const outlineLevel = Math.min(
+    7,
+    (spec.outline ?? []).reduce((a, b) => Math.max(a, b), 0),
+  );
   const lastRow = r;
   const hasData = lastRow > headerRow;
   const filter = (spec.filter ?? true) && hasData;
@@ -231,13 +282,14 @@ function sheetXml(spec: SheetSpec): BuiltSheet {
   const xml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    (outlineLevel ? `<sheetPr><outlinePr summaryBelow="1" summaryRight="1"/></sheetPr>` : "") +
     `<dimension ref="A1:${last}${Math.max(1, lastRow)}"/>` +
     `<sheetViews><sheetView rightToLeft="1" workbookViewId="0">` +
     (hasData
       ? `<pane ySplit="${headerRow}" topLeftCell="A${headerRow + 1}" activePane="bottomLeft" state="frozen"/>`
       : "") +
     `</sheetView></sheetViews>` +
-    `<sheetFormatPr defaultRowHeight="15"/>` +
+    `<sheetFormatPr defaultRowHeight="15"${outlineLevel ? ` outlineLevelRow="${outlineLevel}"` : ""}/>` +
     (cols ? `<cols>${cols}</cols>` : "") +
     `<sheetData>${rows.join("")}</sheetData>` +
     (filterRange ? `<autoFilter ref="${filterRange}"/>` : "") +

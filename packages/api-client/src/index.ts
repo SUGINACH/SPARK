@@ -559,16 +559,21 @@ export interface TouDay {
 export function createApiClient(options: ClientOptions) {
   const doFetch = options.fetch ?? fetch;
 
-  async function requestBlob(path: string): Promise<Blob> {
+  /** A file from the API (an export); with a body, the request is a POST of JSON. */
+  async function requestBlob(path: string, body?: unknown): Promise<Blob> {
     const session = options.session();
     const headers: Record<string, string> = {};
+    if (body !== undefined) headers["content-type"] = "application/json";
     if (session) {
       headers.authorization = `Bearer ${session.token}`;
       if (session.tenantId) headers["x-tenant-id"] = session.tenantId;
     }
     let res: Response;
     try {
-      res = await doFetch(`${options.baseUrl}${path}`, { headers });
+      res = await doFetch(
+        `${options.baseUrl}${path}`,
+        body !== undefined ? { method: "POST", headers, body: JSON.stringify(body) } : { headers },
+      );
     } catch (e) {
       throw new ApiError(0, "NETWORK", (e as Error).message, undefined, null);
     }
@@ -802,6 +807,14 @@ export function createApiClient(options: ClientOptions) {
           productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
         },
       ) => request<T>("POST", "/v1/analysis/meter-file", input),
+      /** The same file as an Excel workbook, without saving it. */
+      exportXlsx: (
+        input: ({ csv: string; xlsx?: never } | { xlsx: string; csv?: never }) & {
+          name: string;
+          decimalFormat?: "dot" | "comma";
+          productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+        },
+      ) => requestBlob("/v1/analysis/meter-file/export.xlsx", input),
     },
     regulation: {
       pack: <T = unknown>() => request<T>("GET", "/v1/regulation/packs/IL"),

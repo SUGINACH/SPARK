@@ -1,6 +1,6 @@
-import { DesignInput, type DesignSummary } from "@spark/domain";
+import { DesignInput, MeterFileFields, oneMeterFile, type DesignSummary } from "@spark/domain";
 import { buildHourContext, RetailPlan, retailPrices, TimeZone } from "@spark/engine";
-import { createTranslator } from "@spark/i18n";
+import { createTranslator, type MessageKey } from "@spark/i18n";
 import { israelRegulation } from "@spark/regulation";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -18,11 +18,29 @@ import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../
 import { loadDesign, loadProjectContext } from "../designs/routes";
 import type { StoredBom } from "../designs/bom";
 import type { StoredDesignResult } from "../designs/evaluate";
-import { holyBackupFor, loadProfile, type ProfileQuality } from "../load-profiles/routes";
+import { ingestMeterFile } from "../load-profiles/meter-file";
+import {
+  holyBackupDto,
+  holyBackupFor,
+  loadProfile,
+  readingPeriod,
+  type ProfileQuality,
+} from "../load-profiles/routes";
+import { loadCompanySettings } from "../settings/routes";
 
 const he = createTranslator("he");
 
 const CatalogExportQuery = z.object({ priceListId: z.uuid().optional() });
+
+/** A meter file analysed without saving it, to export: the analysis request and the name for the workbook. */
+const MeterFileExportRequest = z
+  .object({
+    ...MeterFileFields,
+    partialHours: z.enum(["missing", "scale"]).optional(),
+    tariffPlan: RetailPlan.optional(),
+    name: z.string().trim().min(1).max(200),
+  })
+  .refine(oneMeterFile, { message: "Send the file as csv or as xlsx (one of them).", path: ["csv"] });
 
 /** Excel exports (F-07, CAT-07): a design, a saved meter file and the catalog, in Hebrew, right to left. */
 export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, registry: RouteRegistry): void {
@@ -199,7 +217,11 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
           ctx,
           load: { ...grid, values: Float64Array.from(hourly, (v) => v ?? Number.NaN) },
           prices: prices.ilsPerKwh,
-          tariffFromSite: sitePlan.success,
+          tariff: sitePlan.success ? "site" : "default",
+          holyLocation: he.t(
+            `assumption.${holy.location.assumption.code}` as MessageKey,
+            holy.location.assumption.params,
+          ),
           regulationVersion: reg.pack.version,
           holy,
         });
@@ -208,6 +230,67 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
       });
       reply.type(XLSX_TYPE).header("content-disposition", attachment(out.name));
       return Buffer.from(out.bytes);
+    },
+  );
+
+  route(
+    {
+      method: "POST",
+      url: "/v1/analysis/meter-file/export.xlsx",
+      summary:
+        "A meter file that is not saved, as the same Excel workbook as a saved one (Shabbat and holiday times at the company's default location)",
+      tag: "Exports",
+      permission: "analysis:run",
+      body: MeterFileExportRequest,
+      bodyLimit: 25 * 1024 * 1024,
+    },
+    async ({ body, principal, reply, tx }) => {
+      const reg = israelRegulation();
+      const tz = TimeZone.of(reg.timezone);
+      const ingested = ingestMeterFile(body, {
+        tz,
+        ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
+        ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
+        ...(body.partialHours ? { partialHours: body.partialHours } : {}),
+      });
+      const period = readingPeriod(ingested.load, tz);
+      const ctx = buildHourContext(
+        { startHour: ingested.load.startHour, length: ingested.load.length },
+        tz,
+        reg,
+        { assumeNearest: true },
+      );
+      const plan = body.tariffPlan ?? RetailPlan.parse({ kind: "tou", voltage: "LV" });
+      const prices = retailPrices(ctx, plan, reg, { assumeNearest: true });
+      const settings = await tx((t) => loadCompanySettings(t, principal.tenantId));
+      const holy = holyBackupDto(
+        ingested.load,
+        settings.defaultLocation,
+        { code: "LOCATION_DEFAULT" },
+        settings,
+        todayInIsrael(),
+        null,
+      );
+      const sheets = meterWorkbook(he, {
+        name: body.name,
+        from: period.from,
+        to: period.to,
+        coverage: ingested.quality.coverage.ratio,
+        quality: {
+          resolutionMinutes: ingested.quality.resolutionMinutes,
+          meters: ingested.quality.meters,
+          warnings: ingested.quality.warnings,
+        },
+        ctx,
+        load: ingested.load,
+        prices: prices.ilsPerKwh,
+        tariff: body.tariffPlan ? "chosen" : "analysis",
+        holyLocation: he.t("export.src.holyLocationAnalysis"),
+        regulationVersion: reg.pack.version,
+        holy,
+      });
+      reply.type(XLSX_TYPE).header("content-disposition", attachment(fileName(body.name, "xlsx")));
+      return Buffer.from(buildXlsx(sheets));
     },
   );
 }

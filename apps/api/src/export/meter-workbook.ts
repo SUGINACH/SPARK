@@ -28,7 +28,10 @@ export interface MeterForExport {
   load: HourlySeries;
   /** Price per hour (ILS/kWh excl. VAT) on the load's grid. */
   prices: Float64Array;
-  tariffFromSite: boolean;
+  /** Where the tariff came from: the site's setting, the default for a site without one, or an analysis. */
+  tariff: "site" | "default" | "analysis" | "chosen";
+  /** Where the Shabbat and holiday times were computed, in words. */
+  holyLocation: string;
   regulationVersion: string;
   /** From holyBackupFor: the windows and the battery each chain length needs. */
   holy: {
@@ -47,11 +50,180 @@ export interface MeterForExport {
 }
 
 const wallOfDay = (day: number): WallTime => ({ wall: day * MS_PER_DAY });
+const yearOfDay = (day: number) => new Date(day * MS_PER_DAY).getUTCFullYear();
+
+interface OverviewLabels {
+  hebrewOf: (day: number) => string;
+  weekday: (w: number) => string;
+  season: (s: number) => string;
+  period: (peak: number) => string;
+}
+
+/** Columns of the overview: the five group labels, then the hour and its figures. */
+const OV = {
+  year: 0,
+  season: 1,
+  date: 2,
+  weekday: 3,
+  hebrew: 4,
+  hour: 5,
+  period: 6,
+  peak: 7,
+  off: 8,
+  price: 9,
+  cost: 10,
+};
 
 /**
- * The meter-file workbook (F-07, ANL-12): every hour with its calendar, tariff period, price and cost (with
- * filters and a colour scale), daily and monthly totals, peak-day statistics, exception days, the Shabbat and
- * holiday windows, the source and its quality, and the tariff structure used.
+ * The overview table (ANL-12): year › season › day (with its Hebrew date) › hour, every hour's consumption in
+ * its tariff period's column, and a total row under each day, each season block and each year. The group
+ * labels are merged down their rows, and the rows are an outline that folds to day, season or year totals.
+ */
+export function overviewSheet(
+  t: Translator,
+  m: { name: string; ctx: HourContext; load: HourlySeries; prices: Float64Array },
+  labels: OverviewLabels,
+): SheetSpec {
+  const { ctx, load, prices } = m;
+  const rows: Cell[][] = [];
+  const outline: number[] = [];
+  const merges: NonNullable<SheetSpec["merges"]> = [];
+  interface Acc {
+    first: number;
+    peak: number;
+    off: number;
+    cost: number;
+  }
+  const acc = (): Acc => ({ first: rows.length, peak: 0, off: 0, cost: 0 });
+  const add = (a: Acc, peak: number, off: number, cost: number) => {
+    a.peak += peak;
+    a.off += off;
+    a.cost += cost;
+  };
+  /** A total row: its label from `col` to the period column, then the sums, on the fill. */
+  const total = (col: number, label: string, a: Acc, level: number) => {
+    const row: Cell[] = Array.from({ length: OV.cost + 1 }, (_, i) =>
+      i < col ? null : { v: null, s: "total" },
+    );
+    row[col] = { v: label, s: "total" };
+    row[OV.peak] = { v: a.peak, s: "totalDec2" };
+    row[OV.off] = { v: a.off, s: "totalDec2" };
+    row[OV.cost] = { v: a.cost, s: "totalIls2" };
+    merges.push({ row: rows.length, col, cols: OV.period - col + 1 });
+    rows.push(row);
+    outline.push(level);
+  };
+  /** The label of a group, merged down the rows from its first to the last one so far. */
+  const label = (col: number, a: Acc) => {
+    if (rows.length - a.first > 1) merges.push({ row: a.first, col, rows: rows.length - a.first });
+  };
+
+  let year: Acc | null = null;
+  let season: Acc | null = null;
+  let day: Acc | null = null;
+  let yearNo = 0;
+  let seasonNo = -1;
+  let dayNo = Number.NaN;
+  const closeDay = () => {
+    if (!day) return;
+    for (const col of [OV.date, OV.weekday, OV.hebrew]) label(col, day);
+    // the date as the date column shows it
+    const d = new Date(dayNo * MS_PER_DAY);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const date = `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+    total(OV.date, t.t("export.totalDay", { date }), day, 2);
+    day = null;
+  };
+  const closeSeason = () => {
+    closeDay();
+    if (!season) return;
+    label(OV.season, season);
+    total(
+      OV.season,
+      t.t("export.totalSeason", { season: labels.season(seasonNo), year: String(yearNo) }),
+      season,
+      1,
+    );
+    season = null;
+  };
+  const closeYear = () => {
+    closeSeason();
+    if (!year) return;
+    label(OV.year, year);
+    total(OV.year, t.t("export.totalYear", { year: String(yearNo) }), year, 0);
+    year = null;
+  };
+
+  for (let i = 0; i < ctx.grid.length; i++) {
+    const d = ctx.day[i]!;
+    const y = yearOfDay(d);
+    const sn = ctx.season[i]!;
+    if (year && y !== yearNo) closeYear();
+    else if (season && sn !== seasonNo) closeSeason();
+    else if (day && d !== dayNo) closeDay();
+    const row: Cell[] = Array.from({ length: OV.cost + 1 }, () => null);
+    if (!year) {
+      year = acc();
+      yearNo = y;
+      row[OV.year] = { v: y, s: "group" };
+    }
+    if (!season) {
+      season = acc();
+      seasonNo = sn;
+      row[OV.season] = { v: labels.season(sn), s: "group" };
+    }
+    if (!day) {
+      day = acc();
+      dayNo = d;
+      row[OV.date] = { v: wallOfDay(d), s: "groupDate" };
+      row[OV.weekday] = { v: labels.weekday(ctx.weekday[i]!), s: "group" };
+      row[OV.hebrew] = { v: labels.hebrewOf(d), s: "group" };
+    }
+    const x = load.values[i]!;
+    const ok = Number.isFinite(x);
+    const peak = ctx.peak[i]!;
+    const price = prices[i]!;
+    row[OV.hour] = `${String(ctx.hour[i]!).padStart(2, "0")}:00`;
+    row[OV.period] = labels.period(peak);
+    row[OV.peak] = ok && peak ? x : null;
+    row[OV.off] = ok && !peak ? x : null;
+    row[OV.price] = price;
+    row[OV.cost] = ok ? x * price : null;
+    rows.push(row);
+    outline.push(3);
+    if (ok) for (const a of [day, season, year]) add(a, peak ? x : 0, peak ? 0 : x, x * price);
+  }
+  closeYear();
+
+  return {
+    name: t.t("export.overview"),
+    title: m.name,
+    notes: [t.t("export.overviewNote")],
+    columns: [
+      { header: t.t("export.col.year"), width: 7 },
+      { header: t.t("export.col.season"), width: 8 },
+      { header: t.t("export.col.date"), width: 11, style: "date" },
+      { header: t.t("export.col.weekday"), width: 7 },
+      { header: t.t("export.col.hebrewDate"), width: 17 },
+      { header: t.t("export.col.hour"), width: 7 },
+      { header: t.t("export.col.period"), width: 7 },
+      { header: t.t("export.col.peakKwh"), width: 12, style: "dec2" },
+      { header: t.t("export.col.offPeakKwh"), width: 12, style: "dec2" },
+      { header: t.t("export.col.price"), width: 15, style: "dec4" },
+      { header: t.t("export.col.cost"), width: 14, style: "ils2" },
+    ],
+    rows,
+    merges,
+    outline,
+    filter: false,
+  };
+}
+
+/**
+ * The meter-file workbook (F-07, ANL-12): the overview table folded by year, season and day; every hour with
+ * its calendar, tariff period, price and cost (with filters and a colour scale); daily and monthly totals,
+ * peak-day statistics, exception days, the Shabbat and holiday windows, the source and its quality, and the
+ * tariff structure used.
  */
 export function meterWorkbook(t: Translator, m: MeterForExport): SheetSpec[] {
   const { ctx, load, prices } = m;
@@ -266,8 +438,17 @@ export function meterWorkbook(t: Translator, m: MeterForExport): SheetSpec[] {
     ],
     [
       { v: t.t("export.src.tariff"), s: "label" },
-      m.tariffFromSite ? t.t("export.src.tariffSite") : t.t("export.src.tariffDefault"),
+      t.t(
+        m.tariff === "site"
+          ? "export.src.tariffSite"
+          : m.tariff === "chosen"
+            ? "export.src.tariffChosen"
+            : m.tariff === "analysis"
+              ? "export.src.tariffAnalysis"
+              : "export.src.tariffDefault",
+      ),
     ],
+    [{ v: t.t("export.src.holyLocation"), s: "label" }, m.holyLocation],
     [{ v: t.t("export.src.pack"), s: "label" }, m.regulationVersion],
     ...m.quality.warnings.map((w): Cell[] => [{ v: t.t("export.src.warning"), s: "label" }, w.message]),
   ];
@@ -281,6 +462,7 @@ export function meterWorkbook(t: Translator, m: MeterForExport): SheetSpec[] {
     k <= 3 ? t.t(`holy.chain.${k}` as MessageKey) : t.t("holy.chain.n", { n: String(k) });
 
   return [
+    overviewSheet(t, m, { hebrewOf, weekday, season, period }),
     {
       name: t.t("export.hourly"),
       title: m.name,
@@ -293,7 +475,7 @@ export function meterWorkbook(t: Translator, m: MeterForExport): SheetSpec[] {
         { header: t.t("export.col.dayType"), width: 13 },
         { header: t.t("export.col.period"), width: 8 },
         { header: t.t("export.col.kwh"), width: 13, style: "dec2" },
-        { header: t.t("export.col.price"), width: 15, style: "dec2" },
+        { header: t.t("export.col.price"), width: 15, style: "dec4" },
         { header: t.t("export.col.cost"), width: 13, style: "ils2" },
         { header: t.t("export.col.missing"), width: 10 },
       ],
@@ -428,7 +610,7 @@ export function meterWorkbook(t: Translator, m: MeterForExport): SheetSpec[] {
         { header: t.t("export.col.dayType"), width: 13 },
         { header: t.t("export.col.period"), width: 8 },
         { header: t.t("export.col.hours"), width: 26 },
-        { header: t.t("export.col.price"), width: 15, style: "dec2" },
+        { header: t.t("export.col.price"), width: 15, style: "dec4" },
         { header: t.t("export.col.from"), width: 12, style: "date" },
         { header: t.t("export.col.to"), width: 12, style: "date" },
       ],
