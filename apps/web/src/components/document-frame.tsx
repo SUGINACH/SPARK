@@ -24,6 +24,17 @@ export function DocumentFrame({ html, title }: { html: string; title: string }) 
   );
 }
 
+/** A file name from a title, without the characters file systems refuse. */
+export function safeFileName(name: string, ext: string): string {
+  const clean = name
+    // eslint-disable-next-line no-control-regex -- control characters are what is removed
+    .replace(/[\\/:*?"<>|\u0000-\u001F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  return `${clean || "export"}.${ext}`;
+}
+
 /** Saves a blob (e.g. a PDF from the API) under a file name. */
 export function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);

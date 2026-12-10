@@ -19,6 +19,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
 import { MAX_COMPARED } from "../lib/limits";
 import { readTextFile } from "../lib/time";
@@ -512,6 +513,10 @@ function LoadProfiles({ projectId }: { projectId: string }) {
       toast.show(t.t("profiles.deleted"));
     },
   });
+  const xlsx = useMutation({
+    mutationFn: async (p: { id: string; name: string }) =>
+      saveBlob(await api.loadProfiles.exportXlsx(p.id), safeFileName(p.name, "xlsx")),
+  });
   const needs = upload.error instanceof ApiError ? upload.error : null;
   const needsDecimal = needs?.code === "AMBIGUOUS_NUMBER_FORMAT";
   const needsProduction =
@@ -597,6 +602,7 @@ function LoadProfiles({ projectId }: { projectId: string }) {
                   {t.t("profiles.coverage")}
                 </th>
                 <th scope="col">{t.t("holy.title")}</th>
+                <th scope="col">Excel</th>
                 <th scope="col">
                   <span className="sp-visually-hidden">{t.t("profiles.delete")}</span>
                 </th>
@@ -626,6 +632,16 @@ function LoadProfiles({ projectId }: { projectId: string }) {
                   <td>
                     <Button
                       variant="quiet"
+                      busy={xlsx.isPending && xlsx.variables?.id === p.id}
+                      onClick={() => xlsx.mutate({ id: p.id, name: p.name })}
+                      aria-label={t.t("export.xlsxFor", { name: p.name })}
+                    >
+                      {t.t("export.xlsx")}
+                    </Button>
+                  </td>
+                  <td>
+                    <Button
+                      variant="quiet"
                       busy={remove.isPending && remove.variables === p.id}
                       onClick={() => remove.mutate(p.id)}
                     >
@@ -639,6 +655,7 @@ function LoadProfiles({ projectId }: { projectId: string }) {
         </TableScroll>
       ) : null}
       {remove.error ? <Alert title={errorMessage(t, remove.error)} /> : null}
+      {xlsx.error ? <Alert title={errorMessage(t, xlsx.error)} /> : null}
     </Section>
   );
 }

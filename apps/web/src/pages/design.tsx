@@ -16,6 +16,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
 import { DesignForm } from "./design-form";
 import { SensitivitySection } from "./sensitivity";
@@ -43,6 +44,10 @@ export function DesignPage() {
     queryFn: () => api.loadProfiles.list(projectId!),
     enabled: !!projectId,
   });
+  const xlsx = useMutation({
+    mutationFn: async () =>
+      saveBlob(await api.designs.exportXlsx(id), safeFileName(design.data?.name ?? "", "xlsx")),
+  });
   const remove = useMutation({
     mutationFn: () => api.designs.remove(id),
     onSuccess: async () => {
@@ -66,12 +71,16 @@ export function DesignPage() {
             <Button variant="secondary" onClick={() => setCopying(true)}>
               {t.t("designs.copy")}
             </Button>
+            <Button variant="secondary" busy={xlsx.isPending} onClick={() => xlsx.mutate()}>
+              {t.t("export.xlsx")}
+            </Button>
             <Button variant="quiet" onClick={() => setDeleting(true)}>
               {t.t("designs.delete")}
             </Button>
           </div>
         }
       />
+      {xlsx.error ? <Alert title={errorMessage(t, xlsx.error)} /> : null}
       <p className="sp-cluster" style={{ marginBlockEnd: "var(--sp-space-5)" }}>
         <Link to={`/projects/${d.projectId}`}>{d.projectTitle}</Link>
         {d.summary.estimate ? <Badge tone="estimate">{t.t("common.estimate")}</Badge> : null}

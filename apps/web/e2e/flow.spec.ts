@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,6 +52,13 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   const profiles = page.getByRole("region", { name: "טבלה: נתוני צריכה" });
   await expect(profiles.getByText("main-meter")).toBeVisible({ timeout: 60_000 });
 
+  // the meter file as an Excel workbook
+  const meterXlsx = page.waitForEvent("download");
+  await profiles.getByRole("button", { name: "ייצוא ל-Excel: main-meter" }).click();
+  const download = await meterXlsx;
+  expect(download.suggestedFilename()).toBe("main-meter.xlsx");
+  expect((await readFile((await download.path())!)).subarray(0, 2).toString()).toBe("PK");
+
   // the Shabbat and holiday backup measured from the file
   await profiles.getByRole("link", { name: "גיבוי לשבת וחג" }).click();
   await page.waitForURL(/\/holy\/[0-9a-f-]{36}$/);
@@ -80,6 +88,11 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await expect(page.getByText("החישוב מבוסס על השנה האחרונה בקובץ המונה.")).toBeVisible();
   await expect(page.getByText(/צריכה שעתית מקובץ המונה "main-meter"/)).toBeVisible();
   await expectAccessible(page);
+
+  // the design as an Excel workbook
+  const designXlsx = page.waitForEvent("download");
+  await page.getByRole("button", { name: "ייצוא ל-Excel" }).click();
+  expect((await designXlsx).suggestedFilename()).toBe("חלופה 1.xlsx");
 
   // the sensitivity of the design, computed on request
   await page.getByRole("button", { name: "חישוב רגישות" }).click();

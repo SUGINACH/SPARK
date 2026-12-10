@@ -1,3 +1,4 @@
+import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { evaluateProjectDesign } from "../src/modules/designs/evaluate";
 import { DEFAULT_COMPANY_SETTINGS, DesignInput } from "@spark/domain";
@@ -175,6 +176,43 @@ describe("designs", () => {
     expect((await viewer("GET", `/v1/designs/${d.id}/sensitivity`)).statusCode).toBe(200);
     const b = await env.as("owner-b", env.tenantB);
     expect((await b("GET", `/v1/designs/${d.id}/sensitivity`)).statusCode).toBe(404);
+  });
+
+  it("exports a design to Excel: summary, cash flow, energy and the regulation values", async () => {
+    const created = (
+      await owner("POST", `/v1/projects/${projectId}/designs`, design({ name: "חלופה לייצוא" }))
+    ).json();
+    const viewer = await env.as("viewer-a", env.tenantA);
+    const r = await viewer("GET", `/v1/designs/${created.id}/export.xlsx`);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    expect(r.headers["content-disposition"]).toContain(
+      `filename*=UTF-8''${encodeURIComponent("חלופה לייצוא.xlsx")}`,
+    );
+    const files = unzipSync(new Uint8Array(r.rawPayload));
+    const wb = strFromU8(files["xl/workbook.xml"]!);
+    expect([...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "סיכום",
+      "תזרים",
+      "אנרגיה",
+      "ערכים רגולטוריים",
+    ]);
+    const summary = strFromU8(files["xl/worksheets/sheet1.xml"]!);
+    expect(summary).toContain("חלופה לייצוא");
+    // the NPV is a number in the shekel format, not text
+    expect(summary).toMatch(new RegExp(`<c r="B\\d+" s="5"><v>${created.summary.npvIls}</v></c>`));
+    const cash = strFromU8(files["xl/worksheets/sheet2.xml"]!);
+    expect((cash.match(/<row /g) ?? []).length).toBe(3 + 1 + 26); // title, note, gap, header, year 0..25
+    const log = (await owner("GET", `/v1/audit?entity=design`)).json();
+    expect(
+      log.items.some(
+        (i: { action: string; entityId: string }) => i.action === "export" && i.entityId === created.id,
+      ),
+    ).toBe(true);
+    const b = await env.as("owner-b", env.tenantB);
+    expect((await b("GET", `/v1/designs/${created.id}/export.xlsx`)).statusCode).toBe(404);
   });
 
   it("keeps designs inside the company and checks permissions", async () => {

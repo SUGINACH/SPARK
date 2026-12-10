@@ -1,3 +1,4 @@
+import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestEnv, customer, type Client, type TestEnv } from "./helpers";
 
@@ -130,6 +131,39 @@ describe("meter files on a project", () => {
     expect(one.nextOccurrences[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const b2 = await env.as("owner-b", env.tenantB);
     expect((await b2("GET", `/v1/load-profiles/${profileId}/holy-backup`)).statusCode).toBe(404);
+  });
+
+  it("exports a saved meter file to Excel, hour by hour, with the tariff and Shabbat windows", async () => {
+    const r = await owner("GET", `/v1/load-profiles/${profileId}/export.xlsx`);
+    expect(r.statusCode).toBe(200);
+    const files = unzipSync(new Uint8Array(r.rawPayload));
+    const wb = strFromU8(files["xl/workbook.xml"]!);
+    const names = [...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+    expect(names).toEqual([
+      "שעתי",
+      "יומי",
+      "חודשי",
+      "ימי פסגה",
+      "ימים חריגים",
+      "שבת וחג - חלונות",
+      "שבת וחג - קיבולת",
+      "מקור ואיכות",
+      "מבנה התעריף",
+    ]);
+    const hourly = strFromU8(files["xl/worksheets/sheet1.xml"]!);
+    const profile = (await owner("GET", `/v1/projects/${projectId}/load-profiles`)).json().items[0];
+    // title, note, gap, header, then one row per hour of the saved series
+    const rows = (hourly.match(/<row /g) ?? []).length - 4;
+    expect(rows).toBeGreaterThan(365 * 24 - 2);
+    expect(hourly).toContain('<sheetView rightToLeft="1"');
+    expect(hourly).toContain("<autoFilter ");
+    expect(hourly).toContain('cfRule type="colorScale"');
+    expect(hourly).toContain(">פסגה<");
+    const tariff = strFromU8(files["xl/worksheets/sheet9.xml"]!);
+    expect(tariff).toContain("17:00–22:00");
+    const windows = strFromU8(files["xl/worksheets/sheet6.xml"]!);
+    expect(windows).toContain("יום כיפור");
+    expect(profile.name).toBeTruthy();
   });
 
   it("refuses a meter file of another project, and keeps one that a design uses", async () => {

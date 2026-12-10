@@ -52,6 +52,71 @@ export async function loadProfile(t: Tx, id: string): Promise<ProfileRow> {
   return row;
 }
 
+/**
+ * Energy in each Shabbat and holiday window of a saved meter file, and the battery each chain length needs
+ * (CALC-14): the window from the company's settings, the location from the project's site.
+ */
+export async function holyBackupFor(t: Tx, p: ProfileRow, tenantId: string) {
+  const { customer, site } = await loadProjectContext(t, p.projectId);
+  const settings = await loadCompanySettings(t, tenantId);
+  const today = todayInIsrael();
+  const { location, assumption } = resolveLocation(designContext(customer, site, settings, today));
+  const hourly = p.hourly as (number | null)[];
+  const holy = {
+    ...DEFAULT_HOLY_SETTINGS,
+    entryOffsetMinutes: settings.holy.entryOffsetMinutes,
+    exitOffsetMinutes: settings.holy.exitOffsetMinutes,
+  };
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const r = backupRequirements({
+    load: {
+      startHour: p.startHour,
+      length: hourly.length,
+      values: Float64Array.from(hourly, (v) => v ?? Number.NaN),
+    },
+    location,
+    settings: holy,
+    depthOfDischarge: settings.battery.depthOfDischarge,
+    dischargeEfficiency: settings.battery.dischargeEfficiency,
+    margin: settings.holy.backupMargin,
+    futureFromDay: daysFromCivil(y, m, d),
+    futureYears: 10,
+  });
+  /** The holidays of the chain in the order of their days, then "שבת" when a Saturday is in it. */
+  const label = (first: number, last: number) => {
+    const names = new Set<string>();
+    let shabbat = false;
+    for (let day = first; day <= last; day++) {
+      for (const n of dayNamesHe(day)) names.add(n);
+      if (weekdayFromDays(day) === 6) shabbat = true;
+    }
+    if (shabbat) names.add("שבת");
+    return [...names].join(", ");
+  };
+  return {
+    profile: { id: p.id, name: p.name, projectId: p.projectId, from: p.fromDate, to: p.toDate },
+    settings: {
+      entryOffsetMinutes: holy.entryOffsetMinutes,
+      exitOffsetMinutes: holy.exitOffsetMinutes,
+      margin: settings.holy.backupMargin,
+      depthOfDischarge: settings.battery.depthOfDischarge,
+      dischargeEfficiency: settings.battery.dischargeEfficiency,
+    },
+    location: { ...location, assumption },
+    windows: r.windows.map((w) => ({
+      start: new Date(w.startMs).toISOString(),
+      end: new Date(w.endMs).toISOString(),
+      hours: w.hours,
+      chainLength: w.chainLength,
+      label: label(w.firstDay, w.lastDay),
+      firstDay: isoFromDays(w.firstDay),
+      energyKwh: w.energyKwh,
+    })),
+    requirements: r.requirements,
+    warnings: r.warnings,
+  };
+}
+
 /** Meter files saved on a project (F-05). The hourly series is kept for designs; the file itself is not. */
 export function registerLoadProfileRoutes(
   app: FastifyInstance,
@@ -158,67 +223,7 @@ export function registerLoadProfileRoutes(
       params: IdParams,
     },
     async ({ params, principal, tx }) =>
-      tx(async (t) => {
-        const p = await loadProfile(t, params.id);
-        const { customer, site } = await loadProjectContext(t, p.projectId);
-        const settings = await loadCompanySettings(t, principal.tenantId);
-        const today = todayInIsrael();
-        const { location, assumption } = resolveLocation(designContext(customer, site, settings, today));
-        const hourly = p.hourly as (number | null)[];
-        const holy = {
-          ...DEFAULT_HOLY_SETTINGS,
-          entryOffsetMinutes: settings.holy.entryOffsetMinutes,
-          exitOffsetMinutes: settings.holy.exitOffsetMinutes,
-        };
-        const [y, m, d] = today.split("-").map(Number) as [number, number, number];
-        const r = backupRequirements({
-          load: {
-            startHour: p.startHour,
-            length: hourly.length,
-            values: Float64Array.from(hourly, (v) => v ?? Number.NaN),
-          },
-          location,
-          settings: holy,
-          depthOfDischarge: settings.battery.depthOfDischarge,
-          dischargeEfficiency: settings.battery.dischargeEfficiency,
-          margin: settings.holy.backupMargin,
-          futureFromDay: daysFromCivil(y, m, d),
-          futureYears: 10,
-        });
-        /** The holidays of the chain in the order of their days, then "שבת" when a Saturday is in it. */
-        const label = (first: number, last: number) => {
-          const names = new Set<string>();
-          let shabbat = false;
-          for (let day = first; day <= last; day++) {
-            for (const n of dayNamesHe(day)) names.add(n);
-            if (weekdayFromDays(day) === 6) shabbat = true;
-          }
-          if (shabbat) names.add("שבת");
-          return [...names].join(", ");
-        };
-        return {
-          profile: { id: p.id, name: p.name, projectId: p.projectId, from: p.fromDate, to: p.toDate },
-          settings: {
-            entryOffsetMinutes: holy.entryOffsetMinutes,
-            exitOffsetMinutes: holy.exitOffsetMinutes,
-            margin: settings.holy.backupMargin,
-            depthOfDischarge: settings.battery.depthOfDischarge,
-            dischargeEfficiency: settings.battery.dischargeEfficiency,
-          },
-          location: { ...location, assumption },
-          windows: r.windows.map((w) => ({
-            start: new Date(w.startMs).toISOString(),
-            end: new Date(w.endMs).toISOString(),
-            hours: w.hours,
-            chainLength: w.chainLength,
-            label: label(w.firstDay, w.lastDay),
-            firstDay: isoFromDays(w.firstDay),
-            energyKwh: w.energyKwh,
-          })),
-          requirements: r.requirements,
-          warnings: r.warnings,
-        };
-      }),
+      tx(async (t) => holyBackupFor(t, await loadProfile(t, params.id), principal.tenantId)),
   );
 
   route(

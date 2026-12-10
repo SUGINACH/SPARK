@@ -553,6 +553,7 @@ export function createApiClient(options: ClientOptions) {
         request<DesignDto>("POST", `/v1/projects/${projectId}/designs`, input),
       get: (id: string) => request<DesignDetail>("GET", `/v1/designs/${id}`),
       sensitivity: (id: string) => request<DesignSensitivity>("GET", `/v1/designs/${id}/sensitivity`),
+      exportXlsx: (id: string) => requestBlob(`/v1/designs/${id}/export.xlsx`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
     },
     loadProfiles: {
@@ -562,6 +563,7 @@ export function createApiClient(options: ClientOptions) {
         request<LoadProfileDto>("POST", `/v1/projects/${projectId}/load-profiles`, input),
       remove: (id: string) => request<void>("DELETE", `/v1/load-profiles/${id}`),
       holyBackup: (id: string) => request<HolyBackup>("GET", `/v1/load-profiles/${id}/holy-backup`),
+      exportXlsx: (id: string) => requestBlob(`/v1/load-profiles/${id}/export.xlsx`),
     },
     proposals: {
       list: (projectId: string) =>
