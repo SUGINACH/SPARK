@@ -18,6 +18,25 @@ pnpm --filter @spark/api dev          # http://localhost:8080 ; OpenAPI at /open
 
 בלי `DATABASE_URL` השרת משתמש ב-PGlite (PostgreSQL בתוך התהליך) בתיקייה `.data/`. מצב `dev` של זהות אסור בייצור (נבדק בהפעלה).
 
+## PostgreSQL בייצור
+
+1. מנהל המסד יוצר את התפקידים פעם אחת: `scripts/postgres-roles.sql` (`spark_owner` מריץ מיגרציות, `spark_app` הוא השרת, ושניהם בלי `BYPASSRLS`).
+2. המיגרציות רצות בתפקיד `spark_owner`: `DATABASE_URL=postgres://spark_owner@… pnpm --filter @spark/api migrate`.
+3. השרת מתחבר בתפקיד `spark_app` עם `DB_ASSUME_ROLE=false`. התפקיד אינו הבעלים של הטבלאות, ולכן RLS חל על כל שאילתה.
+
+כל בדיקות ה-API רצות גם מול PostgreSQL אמיתי עם התפקידים האלה (ב-CI: PostgreSQL 16):
+
+<div dir="ltr">
+
+```bash
+psql "$ADMIN_URL" -f apps/api/scripts/postgres-roles.sql
+TEST_PG_ADMIN_URL="$ADMIN_URL" pnpm --filter @spark/api test   # a fresh database per test file
+```
+
+</div>
+
+ההרצה הזו מצאה שתי תקלות שלא נראו ב-PGlite (שבו המיגרציות רצות כמשתמש-על), ושתיהן תוקנו: פונקציית `SECURITY DEFINER` לאיתור קישורי פורטל לא מצאה דבר תחת `FORCE ROW LEVEL SECURITY`, והוחלפה במדיניות שמראה לשיחה רק את הקישור שה-hash שלו הוצג (מיגרציה 0005); ושגיאה בחיבור רדום הייתה מפילה את התהליך, ועכשיו היא נרשמת והחיבור מוחלף.
+
 ## משתני סביבה
 
 | משתנה | תפקיד |
@@ -48,7 +67,7 @@ pnpm --filter @spark/api dev          # http://localhost:8080 ; OpenAPI at /open
 
 ### הצעות מחיר ופורטל
 
-גרסת הצעה שומרת את כל הנתונים שהלקוח רואה, את המסמך עצמו ואת ה-SHA-256 שלו. המחירים נגזרים מההשקעה בתכנון, ולכן המחיר והכלכלה תמיד תואמים; הנחה מחשבת מחדש את התכנון במחיר המוזל (ההחלפות העתידיות נשארות לפי המחיר המלא). הפורטל (`/v1/portal/:token`) לא דורש כניסה: האסימון נשמר רק כ-hash ונפתר דרך פונקציה מוגבלת (`app_resolve_portal_link`) לחברה ולהצעה, ומשם כל פעולה רצה בהקשר ה-RLS של החברה. יומן ההצעה (`proposal_events`) פתוח להוספה ולקריאה בלבד.
+גרסת הצעה שומרת את כל הנתונים שהלקוח רואה, את המסמך עצמו ואת ה-SHA-256 שלו. המחירים נגזרים מההשקעה בתכנון, ולכן המחיר והכלכלה תמיד תואמים; הנחה מחשבת מחדש את התכנון במחיר המוזל (ההחלפות העתידיות נשארות לפי המחיר המלא). הפורטל (`/v1/portal/:token`) לא דורש כניסה: האסימון נשמר רק כ-hash. הפונקציה `app_resolve_portal_link` מציגה לשיחה את הקישור שה-hash שלו הוצג ותו לא (מדיניות `portal_lookup`), ומשם כל פעולה רצה בהקשר ה-RLS של החברה. יומן ההצעה (`proposal_events`) פתוח להוספה ולקריאה בלבד.
 
 ### תכנונים
 

@@ -110,7 +110,9 @@ describe("tenant isolation (ADR-0006)", () => {
     const updated = await withTenant(env.database, env.tenantB, (tx) =>
       tx.execute(sql`update customers set name = 'x' where id = ${created.id}`),
     );
-    expect((updated as unknown as { affectedRows: number }).affectedRows).toBe(0);
+    // PGlite reports affectedRows, node-postgres rowCount
+    const changed = updated as unknown as { affectedRows?: number; rowCount?: number };
+    expect(changed.affectedRows ?? changed.rowCount).toBe(0);
     await expectDbError(
       withTenant(env.database, env.tenantB, (tx) =>
         tx.execute(
@@ -130,18 +132,18 @@ describe("tenant isolation (ADR-0006)", () => {
   });
 
   it("has RLS enabled, forced and a tenant policy on every table with tenant data", async () => {
-    const tables = await env.database.queryRaw<{ table_name: string }>(
+    const tables = await env.admin.queryRaw<{ table_name: string }>(
       "select table_name from information_schema.columns where table_schema = 'public' and column_name = 'tenant_id' order by 1",
     );
     const names = tables.map((t) => t.table_name).filter((t) => t !== "memberships");
     expect(names.sort()).toEqual([...TENANT_TABLES].sort());
     for (const t of names) {
-      const [c] = await env.database.queryRaw<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+      const [c] = await env.admin.queryRaw<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
         "select relrowsecurity, relforcerowsecurity from pg_class where relname = $1",
         [t],
       );
       expect(c, t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
-      const policies = await env.database.queryRaw(
+      const policies = await env.admin.queryRaw(
         "select 1 from pg_policies where tablename = $1 and policyname = 'tenant_isolation'",
         [t],
       );

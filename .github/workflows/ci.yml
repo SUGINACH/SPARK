@@ -38,6 +38,52 @@ jobs:
           pnpm --filter @spark/web build
           pnpm bundle:check
 
+  api-postgres:
+    name: API on PostgreSQL with production roles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGURL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Create the roles (spark_owner runs migrations, spark_app is the API without BYPASSRLS)
+        run: |
+          psql "$PGURL" -v ON_ERROR_STOP=1 -f apps/api/scripts/postgres-roles.sql
+          psql "$PGURL" -v ON_ERROR_STOP=1 -c "alter role spark_owner password 'postgres'" -c "alter role spark_app password 'postgres'"
+      - run: pnpm --filter @spark/api test
+        env:
+          TEST_PG_ADMIN_URL: ${{ env.PGURL }}
+
+  dependencies:
+    name: Known vulnerabilities in production dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm audit --prod --audit-level high
+
   e2e:
     name: End-to-end (browser, accessibility)
     runs-on: ubuntu-latest

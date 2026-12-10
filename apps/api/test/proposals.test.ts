@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromiumPdf } from "../src/modules/proposals/pdf";
@@ -68,7 +69,7 @@ describe("proposals", () => {
     expect(p.current.pricing.netExVat).toBe(560_000);
     expect(p.current.pricing.totalInclVat).toBeCloseTo(560_000 * 1.18, 2);
 
-    const [row] = await env.database.queryRaw<{ html: string; html_sha256: string }>(
+    const [row] = await env.admin.queryRaw<{ html: string; html_sha256: string }>(
       "select html, html_sha256 from proposal_versions where id = $1",
       [p.current.id],
     );
@@ -100,7 +101,7 @@ describe("proposals", () => {
     expect(link.statusCode).toBe(201);
     token = link.json().token;
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const [stored] = await env.database.queryRaw<{ token_sha256: string }>(
+    const [stored] = await env.admin.queryRaw<{ token_sha256: string }>(
       "select token_sha256 from proposal_links where id = $1",
       [link.json().id],
     );
@@ -117,6 +118,18 @@ describe("proposals", () => {
     });
     expect(view.json().companyName).toBe("חברה א (בדויה)");
     expect((await visitor("GET", `/v1/portal/${"x".repeat(43)}`)).statusCode).toBe(404);
+
+    // in the database, a session without a company sees a link only by presenting its token's hash
+    const count = async (hash: string | null) =>
+      env.database.db.transaction(async (tx) => {
+        if (env.database.assumeRole) await tx.execute(sql`set local role app_user`);
+        if (hash) await tx.execute(sql`select set_config('app.portal_token', ${hash}, true)`);
+        const r = await tx.execute(sql`select count(*)::int as n from proposal_links`);
+        return (r as unknown as { rows: { n: number }[] }).rows[0]!.n;
+      });
+    expect(await count(null)).toBe(0);
+    expect(await count(sha256(token))).toBe(1);
+    expect(await count(sha256("another token"))).toBe(0);
     expect((await visitor("GET", "/v1/portal/short")).statusCode).toBe(400);
   });
 
@@ -166,7 +179,7 @@ describe("proposals", () => {
 
     await sales("POST", `/v1/proposals/${p.id}/submit`);
     const fresh = (await sales("POST", `/v1/proposals/${p.id}/links`)).json().token;
-    await env.database.queryRaw(
+    await env.admin.queryRaw(
       "update proposal_versions set valid_until = current_date - 1 where proposal_id = $1",
       [p.id],
     );

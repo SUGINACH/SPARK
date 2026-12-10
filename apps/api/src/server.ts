@@ -9,7 +9,11 @@ async function main(): Promise<void> {
   const config = loadConfig();
   let database: Database;
   if (config.DATABASE_URL) {
-    database = openPostgres(config.DATABASE_URL, { assumeRole: config.DB_ASSUME_ROLE === "true" });
+    database = openPostgres(config.DATABASE_URL, {
+      assumeRole: config.DB_ASSUME_ROLE === "true",
+      onError: (err) =>
+        console.error(JSON.stringify({ level: 50, msg: "database connection error", err: err.message })),
+    });
   } else {
     // Local development without PostgreSQL: in-process PGlite (dev dependency).
     const { openPglite } = await import("./db/pglite");

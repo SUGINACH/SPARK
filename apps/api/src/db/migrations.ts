@@ -331,11 +331,35 @@ create policy tenant_isolation on load_profiles using (tenant_id = app_current_t
 grant select, insert, delete on load_profiles to app_user;
 `;
 
+const m0005 = String.raw`
+-- The portal lookup must work when the application connects as a role that does not own the tables: with
+-- FORCE ROW LEVEL SECURITY even the owner is filtered, so a SECURITY DEFINER function owned by the
+-- migration role found nothing on PostgreSQL (it worked only where migrations ran as a superuser). Instead,
+-- a policy lets a session see exactly the link whose token hash it presents, and nothing else.
+create policy portal_lookup on proposal_links for select
+  using (token_sha256 = nullif(current_setting('app.portal_token', true), ''));
+
+drop function app_resolve_portal_link(text);
+create function app_resolve_portal_link(p_token_sha256 text)
+  returns table (tenant_id uuid, proposal_id uuid, link_id uuid)
+  language plpgsql volatile security invoker set search_path = public as $$
+begin
+  perform set_config('app.portal_token', p_token_sha256, true);
+  return query
+    select l.tenant_id, l.proposal_id, l.id from proposal_links l
+    where l.token_sha256 = p_token_sha256 and l.revoked_at is null and l.expires_at > now();
+end
+$$;
+revoke all on function app_resolve_portal_link(text) from public;
+grant execute on function app_resolve_portal_link(text) to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
   { id: "0003_proposals", sql: m0003 },
   { id: "0004_load_profiles", sql: m0004 },
+  { id: "0005_portal_lookup_policy", sql: m0005 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
