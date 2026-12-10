@@ -1,4 +1,15 @@
-import type { ContactInput, CustomerInput, ProjectInput, ProjectStage, Role, SiteInput } from "@spark/domain";
+import type {
+  CompanySettings,
+  ContactInput,
+  CustomerInput,
+  DesignInput,
+  DesignSummary,
+  Permission,
+  ProjectInput,
+  ProjectStage,
+  Role,
+  SiteInput,
+} from "@spark/domain";
 
 /**
  * Typed client for the SPARK API (used by web, desktop and mobile). Thin by design: one function per
@@ -36,6 +47,7 @@ export interface Me {
   userId: string;
   tenantId: string;
   roles: Role[];
+  permissions: Permission[];
   subject: string;
 }
 
@@ -78,6 +90,91 @@ export interface ProjectDetail extends ProjectDto {
   activities: ActivityDto[];
   nextStages: ProjectStage[];
 }
+export interface DesignDto {
+  id: string;
+  projectId: string;
+  name: string;
+  summary: DesignSummary;
+  engineVersion: string;
+  regulationVersion: string;
+  createdAt: string;
+}
+export interface Assumption {
+  code: string;
+  params?: Record<string, string | number>;
+}
+export interface EngineWarning {
+  code: string;
+  message: string;
+  severity: string;
+}
+export interface Provenance {
+  family: string;
+  validFrom: string;
+  validTo: string | null;
+  confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+  sources: string[];
+  assumedForDate?: string;
+}
+export interface CashFlowRow {
+  year: number;
+  opYear: number;
+  sales: number;
+  premium: number;
+  savings: number;
+  generator: number;
+  opex: number;
+  replacement: number;
+  depreciation: number;
+  interest: number;
+  principal: number;
+  tax: number;
+  equityCf: number;
+  projectCf: number;
+  cumulativeEquity: number;
+}
+export interface EnergyTotals {
+  pv: number;
+  load: number;
+  direct: number;
+  pvToBattery: number;
+  pvExport: number;
+  curtailed: number;
+  gridToBattery: number;
+  batteryToLoad: number;
+  gridToLoad: number;
+  gridImport: number;
+  batteryInWindows: number;
+  loadInWindows: number;
+  equivalentFullCycles: number;
+  billIls: number;
+}
+export interface DesignDetail extends DesignDto {
+  input: DesignInput;
+  projectTitle: string;
+  customerName: string;
+  customerKind: "individual" | "business" | "nonProfit";
+  vatReclaim: boolean;
+  result: {
+    year1: { project: EnergyTotals; baseline: EnergyTotals };
+    finance: {
+      capex0: number;
+      loanAmount: number;
+      vatFactor: number;
+      rows: CashFlowRow[];
+      chosenTrack?: string;
+    };
+    fitAgorotByYear: number[];
+    premiumAgorotByYear: number[];
+    provenance: Provenance[];
+    warnings: EngineWarning[];
+    assumptions: Assumption[];
+    baseYear: number;
+    firstYear: number;
+    location: { lat: number; lon: number };
+  };
+}
+
 export interface Page<T> {
   items: T[];
   limit: number;
@@ -168,6 +265,19 @@ export function createApiClient(options: ClientOptions) {
       ) => request<ActivityDto>("POST", `/v1/projects/${id}/activities`, input),
       completeActivity: (activityId: string) =>
         request<ActivityDto>("POST", `/v1/activities/${activityId}/done`),
+    },
+    settings: {
+      company: () => request<CompanySettings>("GET", "/v1/settings/company"),
+      saveCompany: (settings: CompanySettings) =>
+        request<CompanySettings>("PUT", "/v1/settings/company", settings),
+    },
+    designs: {
+      list: (projectId: string) =>
+        request<{ items: DesignDto[] }>("GET", `/v1/projects/${projectId}/designs`),
+      create: (projectId: string, input: DesignInput) =>
+        request<DesignDto>("POST", `/v1/projects/${projectId}/designs`, input),
+      get: (id: string) => request<DesignDetail>("GET", `/v1/designs/${id}`),
+      remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
     },
     analysis: {
       meterFile: <T = unknown>(input: {

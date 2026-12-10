@@ -34,7 +34,7 @@ export interface HandlerContext<B, Q, P> {
 }
 
 export interface RouteSpec<B, Q, P> {
-  method: "GET" | "POST" | "PATCH" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   url: string;
   summary: string;
   tag: string;

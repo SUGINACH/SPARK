@@ -17,6 +17,7 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await page.getByLabel("סוג לקוח").selectOption("nonProfit");
   await expect(page.getByLabel('הלקוח מקזז מע"מ')).not.toBeChecked();
   await page.getByLabel("טלפון").fill("02-5555555");
+  await page.getByLabel("יישוב").fill("ירושלים");
   await expectAccessible(page);
   await page.getByRole("button", { name: "יצירה" }).click();
   await page.waitForURL(/\/customers\/[0-9a-f-]{36}$/);
@@ -40,6 +41,28 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await page.getByRole("button", { name: "הוספה" }).click();
   await expect(page.getByText("התקבל קובץ מונה")).toBeVisible();
   await expectAccessible(page);
+
+  // a design, evaluated by the server
+  await page.getByRole("button", { name: "תכנון חדש" }).click();
+  await page.getByLabel(/צריכה שנתית/).fill("150000");
+  await page.getByLabel("סוג הנכס").selectOption("yeshiva_dormitory");
+  await page.getByLabel(/הספק פאנלים/).fill("100");
+  await page.getByLabel(/קיבולת אגירה/).fill("200");
+  await page.getByLabel(/עלות המערכת הסולארית/).fill("260000");
+  await page.getByLabel(/עלות האגירה/).fill("300000");
+  await page.getByLabel("שמירת הסוללה טעונה לשבת וחג").check();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "חישוב ושמירה" }).click();
+  await page.waitForURL(/\/designs\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("ערך נוכחי נקי")).toBeVisible();
+  await expect(page.getByRole("img", { name: "תזרים מזומנים" })).toBeVisible();
+  await expect(page.getByText("מיקום לפי היישוב ירושלים")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: 'מערכת 100 קוו"ט ואגירה לשבת' }).click();
+  await expect(
+    page.getByRole("region", { name: "טבלה: תכנונים" }).getByRole("link", { name: "חלופה 1" }),
+  ).toBeVisible();
+  await expect(page.getByText("ליד ← ניתוח")).toBeVisible();
 
   await page.getByRole("link", { name: "פרויקטים" }).first().click();
   const column = page.getByRole("region", { name: "ניתוח", exact: true });
@@ -77,6 +100,22 @@ test("a quick estimate is labelled as an estimate", async ({ page }) => {
   await page.getByRole("button", { name: "חישוב הערכה" }).click();
   await expect(page.getByText("גודל מוצע")).toBeVisible();
   await expect(page.locator(".sp-badge--estimate")).toBeVisible();
+  await expectAccessible(page);
+  expect(problems).toEqual([]);
+});
+
+test("company assumptions can be changed by an owner", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "settings form runs on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  await page.goto("/settings");
+  const discount = page.getByLabel("שיעור היוון (%)");
+  await expect(discount).toHaveValue("3.5");
+  await discount.fill("6");
+  await page.getByRole("button", { name: "שמירה" }).click();
+  await expect(page.getByText("ההנחות נשמרו")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("שיעור היוון (%)")).toHaveValue("6");
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });

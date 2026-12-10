@@ -24,12 +24,16 @@ const FORBIDDEN_SOURCES = [
   /node_modules\/(?:\.pnpm\/)?(?:drizzle-orm|fastify|pg|jose|@electric-sql)[@/]/,
 ];
 
-/** Strings that exist only in server-side modules (engine error codes, SQL policy names, pack source ids). */
+/**
+ * Strings that exist only in server-side modules: engine messages (warning *codes* are fine: the client
+ * translates them), SQL policy names and regulation pack source ids.
+ */
 const FORBIDDEN_MARKERS = [
-  "IPF_NOT_CONVERGED",
-  "NONPROFIT_TAX_UNSET",
-  "SOURCES_DISAGREE",
-  "TAX_PARAMS_EXTRAPOLATED",
+  "The profile matches its targets only to",
+  "Income tax for a non-profit is not determined",
+  "pvPerKwp must be on the load grid",
+  "monthlyFactors needs 12 values",
+  "No Shabbat or holiday window is fully covered",
   "app_current_tenant",
   "tenant_isolation",
   "app_resolve_membership",

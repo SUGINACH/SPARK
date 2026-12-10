@@ -113,3 +113,14 @@ describe("charts", () => {
     expect(fills.filter((f) => f === "var(--sp-peak)")).toHaveLength(2);
   });
 });
+
+describe("chart scale", () => {
+  it("rounds up to a nearby round number", async () => {
+    const { niceMax } = await import("../src/charts");
+    expect(niceMax(1_002_664)).toBe(1_200_000);
+    expect(niceMax(660_800)).toBe(800_000);
+    expect(niceMax(950)).toBe(1_000);
+    expect(niceMax(100)).toBe(100);
+    expect(niceMax(0)).toBe(1);
+  });
+});

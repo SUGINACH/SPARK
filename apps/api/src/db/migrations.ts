@@ -180,7 +180,37 @@ grant select, insert on audit_log to app_user;
 grant usage on sequence audit_log_id_seq to app_user;
 `;
 
-export const MIGRATIONS: readonly Migration[] = [{ id: "0001_init", sql: m0001 }];
+const m0002 = String.raw`
+-- Company settings live in tenants.settings (D-14): the application may update that column only.
+grant update (settings) on tenants to app_user;
+
+-- Designs (F-08, F-10): immutable; a change is a new design. The result is the engine's full output.
+create table designs (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  project_id uuid not null,
+  name text not null check (length(name) between 1 and 200),
+  input jsonb not null,
+  summary jsonb not null,
+  result jsonb not null,
+  engine_version text not null,
+  regulation_version text not null,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+create index designs_project on designs (tenant_id, project_id, created_at desc);
+alter table designs enable row level security;
+alter table designs force row level security;
+create policy tenant_isolation on designs using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, delete on designs to app_user;
+`;
+
+export const MIGRATIONS: readonly Migration[] = [
+  { id: "0001_init", sql: m0001 },
+  { id: "0002_designs", sql: m0002 },
+];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
 export const TENANT_TABLES = [
@@ -190,4 +220,5 @@ export const TENANT_TABLES = [
   "projects",
   "activities",
   "audit_log",
+  "designs",
 ] as const;

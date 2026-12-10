@@ -161,3 +161,154 @@ export const ApiError = z.object({
   error: z.object({ code: z.string(), message: z.string(), details: z.unknown().optional() }),
 });
 export type ApiError = z.infer<typeof ApiError>;
+
+// ---- Company settings (D-14) ----
+
+const Share = z.number().min(0).max(1);
+
+/** Property types the engine can synthesise an hourly profile for (CALC-04); mirrors @spark/engine. */
+export const PropertyType = z.enum([
+  "private_home",
+  "office",
+  "school",
+  "academic",
+  "yeshiva_dormitory",
+  "synagogue",
+  "hotel",
+  "guest_units",
+  "retail",
+  "industrial_day",
+]);
+export type PropertyType = z.infer<typeof PropertyType>;
+
+/**
+ * Company-level assumptions (D-14). Defaults are the prototype's settings (settings.js, unified-server
+ * branch); every company reviews them in Settings. Operating costs default to 0 because the prototype had no
+ * values for them: 0 means "not set", and results say so.
+ */
+export const CompanySettings = z.object({
+  production: z
+    .object({
+      yieldKwhPerKwp: z.number().positive().max(3000).default(1600),
+      shapeExponent: z.number().positive().max(4).default(1),
+      pvDegradationAnnual: z.number().min(0).max(0.05).default(0.0025),
+      m2PerKwp: z.number().positive().max(20).default(5.5),
+    })
+    .prefault({}),
+  battery: z
+    .object({
+      depthOfDischarge: Share.default(0.95),
+      chargeEfficiency: Share.default(0.93),
+      dischargeEfficiency: Share.default(0.94),
+      cRate: z.number().positive().max(4).default(0.2),
+      degradationAnnual: z.number().min(0).max(0.2).default(0.022),
+    })
+    .prefault({}),
+  finance: z
+    .object({
+      horizonYears: z.number().int().min(1).max(40).default(25),
+      discountRate: z.number().min(0).max(0.5).default(0.035),
+      cpiEscalation: z.number().min(-0.1).max(0.2).default(0),
+      retailEscalation: z.number().min(-0.1).max(0.2).default(0),
+      opexPvPerKwp: z.number().min(0).default(0),
+      opexStoragePerKwh: z.number().min(0).default(0),
+      opexFixed: z.number().min(0).default(0),
+      insurance: z.number().min(0).default(0),
+      inverterReplacementYear: z.number().int().min(1).max(40).default(14),
+      /** Share of the PV investment. */
+      inverterReplacementShare: Share.default(0.15),
+      batteryReplacementYear: z.number().int().min(1).max(40).default(15),
+      /** Share of the storage investment. */
+      batteryReplacementShare: Share.default(0.6),
+    })
+    .prefault({}),
+  /** Used when a site has no coordinates and no recognised locality (prototype default: Tel Aviv). */
+  defaultLocation: z
+    .object({
+      lat: z.number().min(29).max(34).default(32.0853),
+      lon: z.number().min(34).max(36.5).default(34.7818),
+    })
+    .prefault({}),
+  holy: z
+    .object({
+      entryOffsetMinutes: z.number().int().min(-120).max(120).default(-20),
+      exitOffsetMinutes: z.number().int().min(-120).max(180).default(40),
+    })
+    .prefault({}),
+  proposals: z
+    .object({
+      validityDays: z.number().int().min(1).max(365).default(30),
+      /** A discount above this share needs approval; 0 = every discount. */
+      discountApprovalThreshold: Share.default(0),
+    })
+    .prefault({}),
+});
+export type CompanySettings = z.infer<typeof CompanySettings>;
+export const DEFAULT_COMPANY_SETTINGS: CompanySettings = CompanySettings.parse({});
+
+// ---- Designs (F-08, F-10) ----
+
+export const MeteringModel = z.enum(["fullSale", "selfConsumptionSurplus", "zeroExport"]);
+export type MeteringModel = z.infer<typeof MeteringModel>;
+
+export const DesignLoad = z.discriminatedUnion("kind", [
+  z.object({
+    /** A typical profile for the property type, scaled to the annual consumption: an estimate. */
+    kind: z.literal("annual"),
+    annualKwh: z.number().positive().max(1_000_000_000),
+    propertyType: PropertyType,
+  }),
+]);
+
+/** One design of a project, evaluated by the server engine. Designs are immutable: a change is a new design. */
+export const DesignInput = z.object({
+  name: z.string().trim().min(1).max(200),
+  load: DesignLoad,
+  system: z.object({
+    kwp: z.number().min(0).max(100_000),
+    batteryKwh: z.number().min(0).max(100_000).default(0),
+    /** Battery inverter power (kW); default: the company's C-rate × capacity. */
+    batteryInverterKw: z.number().positive().max(100_000).optional(),
+  }),
+  metering: MeteringModel,
+  fitTrack: z.enum(["staircase", "accelerated"]).default("staircase"),
+  urbanPremium: z.boolean().default(false),
+  /** Keep the battery charged for Shabbat and holidays (the window is set in company settings). */
+  holyBackup: z.boolean().default(false),
+  connectionRequestDate: z.iso.date().optional(),
+  firstYear: z.number().int().min(2000).max(2100).optional(),
+  capexExVat: z.object({
+    pv: z.number().min(0),
+    storage: z.number().min(0).default(0),
+    other: z.number().min(0).default(0),
+  }),
+  loan: z
+    .object({ fraction: Share, rate: z.number().min(0).max(0.3), years: z.number().int().min(1).max(30) })
+    .nullable()
+    .default(null),
+});
+export type DesignInput = z.input<typeof DesignInput>;
+export type DesignInputParsed = z.infer<typeof DesignInput>;
+
+/** The figures a list, a comparison or a proposal needs, without the full result. */
+export interface DesignSummary {
+  kwp: number;
+  batteryKwh: number;
+  metering: MeteringModel;
+  annualPvKwh: number;
+  /** Share of the new PV used on site in year 1 (null under full sale). */
+  selfConsumptionShare: number | null;
+  /** Year-1 benefit (sales + premium + bill savings), ILS, as the cash flow counts it. */
+  year1BenefitIls: number;
+  /** Investment in year 0 as the customer pays it (with VAT when the customer does not reclaim it). */
+  investmentIls: number;
+  npvIls: number;
+  irr: number | null;
+  paybackYears: number | null;
+  lcoeIlsPerKwh: number | null;
+  totalProfitIls: number;
+  horizonYears: number;
+  discountRate: number;
+  /** True when the load is a typical profile rather than metered data. */
+  estimate: boolean;
+}

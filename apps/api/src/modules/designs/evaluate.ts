@@ -1,0 +1,255 @@
+import type { CompanySettings, DesignInputParsed, DesignSummary } from "@spark/domain";
+import {
+  buildHourContext,
+  DEFAULT_HOLY_SETTINGS,
+  DEFAULT_POLICY,
+  evaluateDesign,
+  localYearGrid,
+  profileFromTotal,
+  propertyType,
+  PROTOTYPE_MONTHLY_FACTORS,
+  pvPerKwpSine,
+  RetailPlan,
+  TimeZone,
+  type DesignResult,
+  type EngineWarning,
+} from "@spark/engine";
+import { israelLocalities, israelRegulation } from "@spark/regulation";
+
+/** Something the server decided on the user's behalf; shown with the result (codes are translated in the UI). */
+export interface Assumption {
+  code:
+    | "PROFILE_TYPICAL"
+    | "LOCATION_SITE"
+    | "LOCATION_LOCALITY"
+    | "LOCATION_DEFAULT"
+    | "TARIFF_SITE"
+    | "TARIFF_DEFAULT"
+    | "EXISTING_PV_SAME_YIELD"
+    | "BASE_YEAR"
+    | "OPEX_NOT_SET";
+  params?: Record<string, string | number>;
+}
+
+export interface DesignContext {
+  customer: {
+    kind: "individual" | "business" | "nonProfit";
+    vatReclaim: boolean;
+    locality: string | null;
+    address: string | null;
+  };
+  site: {
+    lat: number | null;
+    lon: number | null;
+    locality: string | null;
+    address: string | null;
+    existingKwp: number;
+    tariffPlan: unknown;
+  } | null;
+  settings: CompanySettings;
+  /** Today in Israel (YYYY-MM-DD): the base year of the profile and the default request date. */
+  today: string;
+}
+
+export interface StoredDesignResult extends DesignResult {
+  assumptions: Assumption[];
+  baseYear: number;
+  firstYear: number;
+  location: { lat: number; lon: number };
+  profile: { converged: boolean; iterations: number; maxRelativeError: number };
+}
+
+export interface EvaluatedDesign {
+  summary: DesignSummary;
+  result: StoredDesignResult;
+}
+
+function resolveLocation(c: DesignContext): {
+  location: { lat: number; lon: number };
+  assumption: Assumption;
+} {
+  if (c.site && c.site.lat !== null && c.site.lon !== null) {
+    return { location: { lat: c.site.lat, lon: c.site.lon }, assumption: { code: "LOCATION_SITE" } };
+  }
+  const localities = israelLocalities();
+  const byName = (name: string | null | undefined) => (name ? localities.byName(name) : null);
+  const hit =
+    byName(c.site?.locality) ??
+    localities.matchAddress(c.site?.address) ??
+    byName(c.customer.locality) ??
+    localities.matchAddress(c.customer.address);
+  if (hit) {
+    return {
+      location: { lat: hit.lat, lon: hit.lon },
+      assumption: { code: "LOCATION_LOCALITY", params: { name: hit.name } },
+    };
+  }
+  return { location: c.settings.defaultLocation, assumption: { code: "LOCATION_DEFAULT" } };
+}
+
+/**
+ * Evaluates a project design with the full engine (server only, ADR-0003): a typical hourly profile for the
+ * property type scaled to the annual consumption, PV from the company's yield, the site's tariff plan, and the
+ * company's finance assumptions. Everything the server assumed is listed in `assumptions`.
+ */
+export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext): EvaluatedDesign {
+  const reg = israelRegulation();
+  const tz = TimeZone.of(reg.timezone);
+  const s = c.settings;
+  const assumptions: Assumption[] = [];
+
+  const baseYear = Number(c.today.slice(0, 4));
+  const firstYear = input.firstYear ?? baseYear + 1;
+  // a year is a label, not a quantity: a string keeps the UI from formatting it as 2,026
+  assumptions.push({ code: "BASE_YEAR", params: { year: String(baseYear) } });
+
+  const { location, assumption } = resolveLocation(c);
+  assumptions.push(assumption);
+
+  const grid = localYearGrid(tz, baseYear);
+  const hourCtx = buildHourContext(grid, tz, reg, { assumeNearest: true });
+  const synth = profileFromTotal(hourCtx, input.load.annualKwh, propertyType(input.load.propertyType), {
+    location,
+  });
+  assumptions.push({ code: "PROFILE_TYPICAL", params: { propertyType: input.load.propertyType } });
+
+  const pvPerKwp = pvPerKwpSine(grid, tz, {
+    annualKwhPerKwp: s.production.yieldKwhPerKwp,
+    monthlyFactors: PROTOTYPE_MONTHLY_FACTORS,
+    shapeExponent: s.production.shapeExponent,
+    location,
+  });
+
+  const existingKwp = c.site?.existingKwp ?? 0;
+  let existingPv: Float64Array | undefined;
+  if (existingKwp > 0) {
+    existingPv = pvPerKwp.map((v) => v * existingKwp);
+    assumptions.push({ code: "EXISTING_PV_SAME_YIELD", params: { kwp: existingKwp } });
+  }
+
+  const sitePlan = RetailPlan.safeParse(c.site?.tariffPlan);
+  const tariffPlan = sitePlan.success ? sitePlan.data : RetailPlan.parse({ kind: "tou", voltage: "LV" });
+  assumptions.push({ code: sitePlan.success ? "TARIFF_SITE" : "TARIFF_DEFAULT" });
+
+  const f = s.finance;
+  if (f.opexPvPerKwp === 0 && f.opexStoragePerKwh === 0 && f.opexFixed === 0 && f.insurance === 0) {
+    assumptions.push({ code: "OPEX_NOT_SET" });
+  }
+
+  const kwh = input.system.batteryKwh;
+  const battery =
+    kwh > 0
+      ? {
+          nominalKwh: kwh,
+          depthOfDischarge: s.battery.depthOfDischarge,
+          chargeEfficiency: s.battery.chargeEfficiency,
+          dischargeEfficiency: s.battery.dischargeEfficiency,
+          cRate: s.battery.cRate,
+          inverterKw: input.system.batteryInverterKw ?? kwh * s.battery.cRate,
+        }
+      : null;
+
+  const replacements: { year: number; costExVat: number; label: string }[] = [];
+  if (input.capexExVat.pv > 0 && f.inverterReplacementYear <= f.horizonYears) {
+    replacements.push({
+      year: f.inverterReplacementYear,
+      costExVat: input.capexExVat.pv * f.inverterReplacementShare,
+      label: "inverter",
+    });
+  }
+  const batteryReplacementYears: number[] = [];
+  if (battery && f.batteryReplacementYear <= f.horizonYears) {
+    batteryReplacementYears.push(f.batteryReplacementYear);
+    if (input.capexExVat.storage > 0) {
+      replacements.push({
+        year: f.batteryReplacementYear,
+        costExVat: input.capexExVat.storage * f.batteryReplacementShare,
+        label: "battery",
+      });
+    }
+  }
+
+  const result = evaluateDesign({
+    regulation: reg,
+    site: { location, load: synth.series, pvPerKwp, existingKwp, ...(existingPv ? { existingPv } : {}) },
+    system: { kwp: input.system.kwp, battery },
+    tariffPlan,
+    metering: input.metering,
+    policy: { ...DEFAULT_POLICY, holyReserve: input.holyBackup },
+    ...(input.holyBackup
+      ? {
+          holy: {
+            enabled: true,
+            settings: {
+              ...DEFAULT_HOLY_SETTINGS,
+              entryOffsetMinutes: s.holy.entryOffsetMinutes,
+              exitOffsetMinutes: s.holy.exitOffsetMinutes,
+            },
+          },
+        }
+      : {}),
+    connectionRequestDate: input.connectionRequestDate ?? c.today,
+    fit: { track: input.fitTrack },
+    urbanPremium: { eligible: input.urbanPremium },
+    degradation: { pvAnnual: s.production.pvDegradationAnnual, batteryAnnual: s.battery.degradationAnnual },
+    finance: {
+      horizonYears: f.horizonYears,
+      firstYear,
+      customer: { kind: c.customer.kind, vatReclaim: c.customer.vatReclaim },
+      capexExVat: input.capexExVat,
+      opex: {
+        pvPerKwp: f.opexPvPerKwp,
+        storagePerKwh: f.opexStoragePerKwh,
+        fixed: f.opexFixed,
+        insurance: f.insurance,
+      },
+      replacements,
+      escalation: { cpi: f.cpiEscalation, retail: f.retailEscalation },
+      loan: input.loan,
+      discountRate: f.discountRate,
+      batteryReplacementYears,
+    },
+  });
+
+  const warnings: EngineWarning[] = [...synth.warnings, ...result.warnings];
+  const y1 = result.energyByYear[0]!;
+  const row1 = result.finance.rows[0]!;
+  const summary: DesignSummary = {
+    kwp: input.system.kwp,
+    batteryKwh: kwh,
+    metering: input.metering,
+    annualPvKwh: y1.pvKwh,
+    selfConsumptionShare:
+      input.metering === "fullSale"
+        ? null
+        : y1.pvKwh > 0
+          ? Math.min(1, Math.max(0, (y1.pvKwh - y1.soldKwh) / y1.pvKwh))
+          : 0,
+    year1BenefitIls: row1.sales + row1.premium + row1.savings + row1.generator,
+    investmentIls: result.finance.capex0,
+    npvIls: result.finance.metrics.npvEquity,
+    irr: result.finance.metrics.irrEquity,
+    paybackYears: result.finance.metrics.paybackYears,
+    lcoeIlsPerKwh: result.finance.metrics.lcoeIlsPerKwh,
+    totalProfitIls: result.finance.metrics.totalProfit,
+    horizonYears: f.horizonYears,
+    discountRate: f.discountRate,
+    estimate: true,
+  };
+  return {
+    summary,
+    result: {
+      ...result,
+      warnings,
+      assumptions,
+      baseYear,
+      firstYear,
+      location,
+      profile: {
+        converged: synth.converged,
+        iterations: synth.iterations,
+        maxRelativeError: synth.maxRelativeError,
+      },
+    },
+  };
+}

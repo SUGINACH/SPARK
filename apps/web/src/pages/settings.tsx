@@ -2,6 +2,7 @@ import type { MessageKey } from "@spark/i18n";
 import { Alert, Badge, Loading, PageHeader, Section, TableScroll, type BadgeTone } from "@spark/ui";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage, useApp } from "../lib/context";
+import { CompanySettingsSection } from "./company-settings";
 
 interface Entry {
   validFrom: string;
@@ -48,6 +49,11 @@ export function SettingsPage() {
     queryFn: () => api.regulation.pack<Pack>(),
   });
 
+  const trackLabel = (id: string) => {
+    const key = `familyPart.${id}` as MessageKey;
+    const label = t.t(key);
+    return label === key ? id : label;
+  };
   const rows: [MessageKey, Entry[]][] = pack.data
     ? [
         ["settings.row.vat", pack.data.vat],
@@ -86,6 +92,7 @@ export function SettingsPage() {
           </dl>
         ) : null}
       </Section>
+      <CompanySettingsSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <Section title={t.t("settings.regulation")}>
         <p className="sp-muted" style={{ marginBlockEnd: "var(--sp-space-4)" }}>
           {t.t("settings.regulationHelp")}
@@ -119,7 +126,7 @@ export function SettingsPage() {
                       <td>
                         {t.t(label)}
                         {"id" in e ? (
-                          <span className="sp-muted"> ({String((e as { id: string }).id)})</span>
+                          <span className="sp-muted"> ({trackLabel(String((e as { id: string }).id))})</span>
                         ) : null}
                         {e.status === "proposed" ? (
                           <span className="sp-muted"> {t.t("settings.proposed")}</span>

@@ -1,6 +1,7 @@
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
+import { hasPermission, Permission } from "@spark/domain";
 import { EngineError, ENGINE_VERSION } from "@spark/engine";
 import { RegulationLookupError } from "@spark/regulation";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -12,9 +13,11 @@ import { RouteRegistry, routeFactory, type AppDeps } from "./http/route";
 import { buildOpenApi } from "./http/openapi";
 import { registerAuditRoutes } from "./modules/audit/routes";
 import { registerCustomerRoutes } from "./modules/customers/routes";
+import { registerDesignRoutes } from "./modules/designs/routes";
 import { registerEngineRoutes } from "./modules/engine/routes";
 import { registerProjectRoutes } from "./modules/projects/routes";
 import { registerRegulationRoutes } from "./modules/regulation/routes";
+import { registerSettingsRoutes } from "./modules/settings/routes";
 
 export interface AppOptions {
   database: Database;
@@ -109,7 +112,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const route = routeFactory(app, deps, registry);
   route(
     { method: "GET", url: "/v1/me", summary: "The signed-in user, company and roles", tag: "Identity" },
-    async ({ principal }) => principal,
+    async ({ principal }) => ({
+      ...principal,
+      // what the interface may offer; the server still checks every request
+      permissions: Permission.options.filter((p) => hasPermission(principal.roles, p)),
+    }),
   );
 
   registerCustomerRoutes(app, deps, registry);
@@ -117,6 +124,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerAuditRoutes(app, deps, registry);
   registerRegulationRoutes(app, deps, registry);
   registerEngineRoutes(app, deps, registry);
+  registerSettingsRoutes(app, deps, registry);
+  registerDesignRoutes(app, deps, registry);
 
   const openapi = buildOpenApi(registry);
   app.get("/openapi.json", async () => openapi);

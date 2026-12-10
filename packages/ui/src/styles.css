@@ -181,6 +181,8 @@ a {
 .sp-field {
   display: grid;
   gap: var(--sp-space-1);
+  /* fields in a row share its height; keep the input at its own size */
+  align-content: start;
 }
 .sp-field__label {
   font-weight: 600;
@@ -536,6 +538,10 @@ a {
   border-radius: 2px;
   margin-inline-end: var(--sp-space-1);
   vertical-align: -1px;
+}
+.sp-chart__key--line {
+  block-size: 3px;
+  vertical-align: 3px;
 }
 .sp-chart details summary {
   /* list-item keeps the disclosure triangle; padding keeps the 44px target */

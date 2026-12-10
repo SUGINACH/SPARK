@@ -2,19 +2,24 @@ import type { ProjectStage } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import {
   Alert,
+  Badge,
   Button,
+  Dialog,
+  EmptyState,
   Loading,
   PageHeader,
   Section,
   SelectField,
+  TableScroll,
   TextAreaField,
   TextField,
   useToast,
 } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
+import { DesignForm } from "./design-form";
 
 const PATH: ProjectStage[] = [
   "lead",
@@ -92,6 +97,8 @@ export function ProjectPage() {
         {move.error ? <Alert title={errorMessage(t, move.error)} /> : null}
       </Section>
 
+      <Designs projectId={p.id} />
+
       <Section title={t.t("projects.activities")}>
         <div className="split">
           <ActivityForm
@@ -108,7 +115,7 @@ export function ProjectPage() {
                     <span className="sp-muted">
                       {t.t(`projects.activity.${a.kind}` as MessageKey)}, {t.dateTime(a.createdAt)}
                     </span>
-                    <span>{a.text}</span>
+                    <span>{a.kind === "stageChange" ? stageChangeText(t, a.text) : a.text}</span>
                     {a.kind === "task" ? (
                       a.doneAt ? (
                         <span className="sp-muted">{t.t("projects.done")}</span>
@@ -198,4 +205,109 @@ function ActivityForm({ projectId, onAdded }: { projectId: string; onAdded: () =
       </div>
     </form>
   );
+}
+
+function Designs({ projectId }: { projectId: string }) {
+  const { api, t } = useApp();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const list = useQuery({ queryKey: ["designs", projectId], queryFn: () => api.designs.list(projectId) });
+  const items = list.data?.items ?? [];
+  return (
+    <Section
+      title={t.t("designs.title")}
+      action={
+        <Button variant="secondary" onClick={() => setCreating(true)}>
+          {t.t("designs.new")}
+        </Button>
+      }
+    >
+      {list.isLoading ? <Loading label={t.t("common.loading")} /> : null}
+      {list.error ? <Alert title={errorMessage(t, list.error)} /> : null}
+      {list.data && items.length === 0 ? <EmptyState title={t.t("designs.empty")} /> : null}
+      {items.length > 0 ? (
+        <TableScroll label={t.t("common.table", { name: t.t("designs.title") })}>
+          <table className="sp-table">
+            <thead>
+              <tr>
+                <th scope="col">{t.t("designs.name")}</th>
+                <th scope="col" className="sp-num">
+                  {t.t("designs.kwp")}
+                </th>
+                <th scope="col" className="sp-num">
+                  {t.t("designs.batteryKwh")}
+                </th>
+                <th scope="col" className="sp-num">
+                  {t.t("designs.investment")}
+                </th>
+                <th scope="col" className="sp-num">
+                  {t.t("designs.npv")}
+                </th>
+                <th scope="col" className="sp-num">
+                  {t.t("designs.irr")}
+                </th>
+                <th scope="col" className="sp-num">
+                  {t.t("designs.payback")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((d) => (
+                <tr key={d.id}>
+                  <th scope="row">
+                    <Link to={`/designs/${d.id}`}>{d.name}</Link>{" "}
+                    {d.summary.estimate ? <Badge tone="estimate">{t.t("common.estimate")}</Badge> : null}
+                  </th>
+                  <td className="sp-num">{t.number(d.summary.kwp, 1)}</td>
+                  <td className="sp-num">
+                    {d.summary.batteryKwh > 0 ? t.number(d.summary.batteryKwh, 0) : "—"}
+                  </td>
+                  <td className="sp-num">{t.ils(d.summary.investmentIls)}</td>
+                  <td className="sp-num">{t.ils(d.summary.npvIls)}</td>
+                  <td className="sp-num">{d.summary.irr === null ? "—" : t.percent(d.summary.irr)}</td>
+                  <td className="sp-num">
+                    {d.summary.paybackYears === null
+                      ? "—"
+                      : t.t("designs.years", { n: t.number(d.summary.paybackYears, 1) })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      ) : null}
+      <Dialog open={creating} title={t.t("designs.new")} onClose={() => setCreating(false)}>
+        <DesignForm
+          // a string parameter: a saved name must not carry the directional marks used around numbers
+          defaultName={t.t("designs.defaultName", { n: String(items.length + 1) })}
+          onCancel={() => setCreating(false)}
+          onSubmit={async (input) => {
+            const created = await api.designs.create(projectId, input);
+            await qc.invalidateQueries({ queryKey: ["designs", projectId] });
+            setCreating(false);
+            toast.show(t.t("designs.created"));
+            navigate(`/designs/${created.id}`);
+          }}
+        />
+      </Dialog>
+    </Section>
+  );
+}
+
+/** The server records a stage change as "lead → analysis[: note]"; show it with the stage names. */
+function stageChangeText(t: ReturnType<typeof useApp>["t"], text: string): string {
+  const m = /^(\w+) → (\w+)(?:: ([\s\S]*))?$/.exec(text);
+  if (!m) return text;
+  const name = (s: string) => {
+    const key = `projects.stage.${s}` as MessageKey;
+    const label = t.t(key);
+    return label === key ? null : label;
+  };
+  const a = name(m[1]!);
+  const b = name(m[2]!);
+  if (!a || !b) return text;
+  // the arrow points along the reading direction (right to left)
+  return m[3] ? `${a} ← ${b}: ${m[3]}` : `${a} ← ${b}`;
 }

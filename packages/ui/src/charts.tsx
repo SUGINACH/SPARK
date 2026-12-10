@@ -52,11 +52,14 @@ function DataTable({ summary, table }: { summary: string; table: TableAlt }) {
   );
 }
 
-function niceMax(v: number): number {
+const NICE_STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+/** The smallest "round" number ≥ v (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8 × a power of ten). */
+export function niceMax(v: number): number {
   if (v <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(v));
   const m = v / p;
-  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+  return NICE_STEPS.find((s) => m <= s + 1e-9)! * p;
 }
 
 export interface StackedBar {
@@ -296,6 +299,115 @@ export function Heatmap({
           {note}
         </figcaption>
       ) : null}
+    </figure>
+  );
+}
+
+export interface CashflowYear {
+  label: string;
+  value: number;
+  cumulative: number;
+}
+
+/**
+ * Yearly cash flow as bars (negative years in red) with the cumulative position as a line, year 0 at the
+ * start edge of the reading direction. The zero line is drawn; label ticks every `labelEvery` years.
+ */
+export function CashflowChart({
+  years,
+  title,
+  legend,
+  format,
+  tableSummary,
+  headers,
+  dir = "rtl",
+  labelEvery = 5,
+}: {
+  years: CashflowYear[];
+  title: string;
+  legend: { yearly: string; cumulative: string };
+  format: (v: number) => string;
+  tableSummary: string;
+  headers: [string, string, string];
+  dir?: "rtl" | "ltr";
+  labelEvery?: number;
+}) {
+  const w = 640;
+  const h = 240;
+  const pad = { top: 22, bottom: 26, side: 8 };
+  const all = years.flatMap((y) => [y.value, y.cumulative]);
+  const hi = niceMax(Math.max(1, ...all));
+  const lowest = Math.min(0, ...all);
+  const lo = lowest < 0 ? -niceMax(-lowest) : 0;
+  const y = (v: number) => pad.top + (h - pad.top - pad.bottom) * ((hi - v) / (hi - lo));
+  const slot = (w - pad.side * 2) / Math.max(1, years.length);
+  const bw = Math.max(2, Math.min(18, slot * 0.6));
+  const startX = dir === "rtl" ? w - pad.side : pad.side;
+  const step = dir === "rtl" ? -1 : 1;
+  const cx = (i: number) => startX + step * slot * (i + 0.5);
+  const line = years
+    .map((yr, i) => `${i === 0 ? "M" : "L"}${cx(i).toFixed(1)},${y(yr.cumulative).toFixed(1)}`)
+    .join(" ");
+  return (
+    <figure className="sp-chart" style={{ margin: 0 }}>
+      <figcaption className="sp-chart__legend">
+        <span>
+          <span className="sp-chart__key" style={{ background: COLORS.offPeak }} />
+          {legend.yearly}
+        </span>
+        <span>
+          <span className="sp-chart__key sp-chart__key--line" style={{ background: COLORS.ink }} />
+          {legend.cumulative}
+        </span>
+      </figcaption>
+      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={title} style={{ direction: dir }}>
+        <line x1={pad.side} x2={w - pad.side} y1={y(0)} y2={y(0)} stroke="var(--sp-line-strong)" />
+        {years.map((yr, i) => {
+          const top = Math.min(y(0), y(yr.value));
+          const height = Math.abs(y(0) - y(yr.value));
+          return (
+            <g key={`${yr.label}-${i}`}>
+              <rect
+                x={cx(i) - bw / 2}
+                y={top}
+                width={bw}
+                height={height}
+                fill={yr.value < 0 ? "var(--sp-danger)" : COLORS.offPeak}
+                rx={1.5}
+              />
+              {i % labelEvery === 0 || i === years.length - 1 ? (
+                <text x={cx(i)} y={h - 8} textAnchor="middle" fontSize="11" fill="var(--sp-muted)">
+                  {yr.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+        <path d={line} fill="none" stroke={COLORS.ink} strokeWidth={2} />
+        <text x={startX} y={pad.top - 8} textAnchor="start" fontSize="11" fill="var(--sp-muted)">
+          {format(hi)}
+        </text>
+        {lo < 0 ? (
+          // at the end edge: the start edge holds year 0, usually the deepest bar
+          <text
+            x={dir === "rtl" ? pad.side : w - pad.side}
+            y={h - pad.bottom - 4}
+            textAnchor="end"
+            fontSize="11"
+            fill="var(--sp-muted)"
+          >
+            {format(lo)}
+          </text>
+        ) : null}
+      </svg>
+      <DataTable
+        summary={tableSummary}
+        table={{
+          caption: title,
+          headers,
+          rows: years.map((yr) => [yr.label, format(yr.value), format(yr.cumulative)]),
+        }}
+      />
     </figure>
   );
 }

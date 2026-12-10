@@ -118,6 +118,20 @@ export const auditLog = pgTable("audit_log", {
   changes: jsonb("changes"),
 });
 
+export const designs = pgTable("designs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  name: text("name").notNull(),
+  input: jsonb("input").notNull(),
+  summary: jsonb("summary").notNull(),
+  result: jsonb("result").notNull(),
+  engineVersion: text("engine_version").notNull(),
+  regulationVersion: text("regulation_version").notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
 export const schema = {
   tenants,
   users,
@@ -128,4 +142,5 @@ export const schema = {
   projects,
   activities,
   auditLog,
+  designs,
 };
