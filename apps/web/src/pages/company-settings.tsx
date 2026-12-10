@@ -64,6 +64,7 @@ const GROUPS: { title: MessageKey; note?: MessageKey; fields: FieldDef[] }[] = [
     fields: [
       { section: "holy", key: "entryOffsetMinutes", label: "company.entry" },
       { section: "holy", key: "exitOffsetMinutes", label: "company.exit" },
+      { section: "holy", key: "backupMargin", label: "company.backupMargin", pct: true },
     ],
   },
   {
@@ -111,7 +112,10 @@ export function CompanySettingsSection({ canEdit }: { canEdit: boolean }) {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const out: Record<string, Record<string, number>> = {};
+    if (!settings.data) return;
+    // Start from what is stored: the company details and branding are edited in their own section and are
+    // replaced together with the assumptions (PUT), so they must travel unchanged.
+    const out = structuredClone(settings.data) as unknown as Record<string, Record<string, unknown>>;
     for (const g of GROUPS)
       for (const f of g.fields) {
         const raw = (draft[id(f)] ?? "").replace(/[,\s]/g, "");

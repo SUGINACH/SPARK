@@ -1,6 +1,6 @@
 import type { EngineWarning } from "../errors";
 import { holyWindows, type GeoPoint, type HolySettings, type HolyWindow } from "../holy/windows";
-import { MS_PER_HOUR } from "../time/civil";
+import { isoFromDays, MS_PER_HOUR } from "../time/civil";
 import type { HourlySeries } from "../time/grid";
 
 /**
@@ -31,6 +31,9 @@ export interface WindowEnergy {
   endMs: number;
   hours: number;
   chainLength: number;
+  /** The chain's first and last holy day (days since 1970-01-01), to name it. */
+  firstDay: number;
+  lastDay: number;
   energyKwh: number;
 }
 
@@ -43,6 +46,7 @@ export interface ChainRequirement {
   nominalRequiredKwh: number;
   generatorCostIls: number | null;
   futureOccurrences: number;
+  /** First holy day (YYYY-MM-DD) of each of the next five chains of this length. */
   nextOccurrences: string[];
 }
 
@@ -82,6 +86,8 @@ export function backupRequirements(input: BackupInput): BackupResult {
       endMs: w.endMs,
       hours: w.hours,
       chainLength: w.chain.length,
+      firstDay: w.chain.firstDay,
+      lastDay: w.chain.lastDay,
       energyKwh: e,
     });
   }
@@ -96,9 +102,13 @@ export function backupRequirements(input: BackupInput): BackupResult {
 
   const futureTo = input.futureFromDay + Math.round(365.25 * (input.futureYears ?? 10));
   const future = holyWindows(input.futureFromDay, futureTo, input.location, input.settings);
-  const lengths = [
-    ...new Set([...measured.map((w) => w.chainLength), ...future.map((w) => w.chain.length)]),
-  ].sort();
+  // Without one measured window there is no rate to scale from, so nothing is claimed.
+  const lengths =
+    measured.length === 0
+      ? []
+      : [...new Set([...measured.map((w) => w.chainLength), ...future.map((w) => w.chain.length)])].sort(
+          (a, b) => a - b,
+        );
 
   const requirements: ChainRequirement[] = lengths.map((len) => {
     const observed = measured.filter((w) => w.chainLength === len);
@@ -122,7 +132,7 @@ export function backupRequirements(input: BackupInput): BackupResult {
       nominalRequiredKwh: usable / input.depthOfDischarge,
       generatorCostIls: input.generatorCostPerKwh !== undefined ? energy * input.generatorCostPerKwh : null,
       futureOccurrences: fut.length,
-      nextOccurrences: fut.slice(0, 5).map((w) => new Date(w.startMs).toISOString()),
+      nextOccurrences: fut.slice(0, 5).map((w) => isoFromDays(w.chain.firstDay)),
     };
   });
   if (requirements.some((r) => r.basis === "scaled")) {

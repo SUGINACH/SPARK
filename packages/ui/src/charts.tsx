@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TableScroll } from "./components";
 
 /**
@@ -407,6 +407,104 @@ export function CashflowChart({
           headers,
           rows: years.map((yr) => [yr.label, format(yr.value), format(yr.cumulative)]),
         }}
+      />
+    </figure>
+  );
+}
+
+export interface BarItem {
+  /** Shown under some bars and in the table. */
+  label: string;
+  value: number;
+  /** Drawn in the accent colour (e.g. the window that sets the requirement). */
+  highlight?: boolean;
+}
+
+/** The element's width in CSS pixels, so a chart can draw at 1 unit = 1px and keep its text readable. */
+function useWidth(fallback: number) {
+  const ref = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w && w > 0) setWidth(Math.round(w));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+/**
+ * One bar per item, the first at the start edge of the reading direction, with a data-table alternative.
+ * Drawn at the container's own width, so labels stay at 12px on a phone and on a wide screen.
+ */
+export function BarSeries({
+  items,
+  title,
+  format,
+  scaleFormat,
+  tableSummary,
+  headers,
+  dir = "rtl",
+}: {
+  items: BarItem[];
+  title: string;
+  format: (v: number) => string;
+  scaleFormat?: (v: number) => string;
+  tableSummary: string;
+  headers: [string, string];
+  dir?: "rtl" | "ltr";
+}) {
+  const [ref, w] = useWidth(640);
+  const h = 220;
+  const pad = { top: 24, bottom: 26, side: 36 };
+  const max = niceMax(Math.max(1, ...items.map((i) => i.value)));
+  const y = (v: number) => pad.top + (h - pad.top - pad.bottom) * (1 - v / max);
+  const slot = (w - pad.side * 2) / Math.max(1, items.length);
+  const bw = Math.max(1.5, Math.min(18, slot * 0.7));
+  // a date label is about 64px wide at 12px; keep a gap between neighbours
+  const labelEvery = Math.max(1, Math.ceil(76 / Math.max(slot, 1)));
+  const startX = dir === "rtl" ? w - pad.side : pad.side;
+  const step = dir === "rtl" ? -1 : 1;
+  return (
+    <figure className="sp-chart" style={{ margin: 0 }} ref={ref}>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        role="img"
+        aria-label={title}
+        style={{ direction: dir, maxBlockSize: `${h}px` }}
+      >
+        <line x1={pad.side} x2={w - pad.side} y1={y(0)} y2={y(0)} stroke="var(--sp-line-strong)" />
+        {items.map((it, i) => {
+          const cx = startX + step * slot * (i + 0.5);
+          return (
+            <g key={`${it.label}-${i}`}>
+              <rect
+                x={cx - bw / 2}
+                y={y(it.value)}
+                width={bw}
+                height={Math.max(0, y(0) - y(it.value))}
+                fill={it.highlight ? COLORS.peak : COLORS.offPeak}
+                rx={1}
+              />
+              {i % labelEvery === 0 ? (
+                <text x={cx} y={h - 8} textAnchor="middle" fontSize="12" fill="var(--sp-muted)">
+                  {it.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+        <text x={startX} y={pad.top - 10} textAnchor="start" fontSize="12" fill="var(--sp-muted)">
+          {(scaleFormat ?? format)(max)}
+        </text>
+      </svg>
+      <DataTable
+        summary={tableSummary}
+        table={{ caption: title, headers, rows: items.map((it) => [it.label, format(it.value)]) }}
       />
     </figure>
   );

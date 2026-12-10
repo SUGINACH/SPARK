@@ -1,5 +1,16 @@
 import { LoadProfileInput } from "@spark/domain";
-import { ingestCsv, isoFromDays, MS_PER_HOUR, sumFinite, TimeZone } from "@spark/engine";
+import {
+  backupRequirements,
+  dayNamesHe,
+  daysFromCivil,
+  DEFAULT_HOLY_SETTINGS,
+  ingestCsv,
+  isoFromDays,
+  MS_PER_HOUR,
+  sumFinite,
+  TimeZone,
+  weekdayFromDays,
+} from "@spark/engine";
 import { israelRegulation } from "@spark/regulation";
 import { desc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -8,7 +19,10 @@ import type { Tx } from "../../db/database";
 import { designs, loadProfiles } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
-import { loadProjectContext } from "../designs/routes";
+import { resolveLocation } from "../designs/evaluate";
+import { designContext, loadProjectContext } from "../designs/routes";
+import { loadCompanySettings } from "../settings/routes";
+import { todayInIsrael } from "../../util/today";
 
 type ProfileRow = typeof loadProfiles.$inferSelect;
 
@@ -130,6 +144,80 @@ export function registerLoadProfileRoutes(
           .where(eq(loadProfiles.projectId, params.id))
           .orderBy(desc(loadProfiles.createdAt));
         return { items: rows.map(profileDto) };
+      }),
+  );
+
+  route(
+    {
+      method: "GET",
+      url: "/v1/load-profiles/:id/holy-backup",
+      summary:
+        "Energy in each Shabbat and holiday window of the meter file, and the battery each chain length needs",
+      tag: "Load profiles",
+      permission: "projects:read",
+      params: IdParams,
+    },
+    async ({ params, principal, tx }) =>
+      tx(async (t) => {
+        const p = await loadProfile(t, params.id);
+        const { customer, site } = await loadProjectContext(t, p.projectId);
+        const settings = await loadCompanySettings(t, principal.tenantId);
+        const today = todayInIsrael();
+        const { location, assumption } = resolveLocation(designContext(customer, site, settings, today));
+        const hourly = p.hourly as (number | null)[];
+        const holy = {
+          ...DEFAULT_HOLY_SETTINGS,
+          entryOffsetMinutes: settings.holy.entryOffsetMinutes,
+          exitOffsetMinutes: settings.holy.exitOffsetMinutes,
+        };
+        const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+        const r = backupRequirements({
+          load: {
+            startHour: p.startHour,
+            length: hourly.length,
+            values: Float64Array.from(hourly, (v) => v ?? Number.NaN),
+          },
+          location,
+          settings: holy,
+          depthOfDischarge: settings.battery.depthOfDischarge,
+          dischargeEfficiency: settings.battery.dischargeEfficiency,
+          margin: settings.holy.backupMargin,
+          futureFromDay: daysFromCivil(y, m, d),
+          futureYears: 10,
+        });
+        /** The holidays of the chain in the order of their days, then "שבת" when a Saturday is in it. */
+        const label = (first: number, last: number) => {
+          const names = new Set<string>();
+          let shabbat = false;
+          for (let day = first; day <= last; day++) {
+            for (const n of dayNamesHe(day)) names.add(n);
+            if (weekdayFromDays(day) === 6) shabbat = true;
+          }
+          if (shabbat) names.add("שבת");
+          return [...names].join(", ");
+        };
+        return {
+          profile: { id: p.id, name: p.name, projectId: p.projectId, from: p.fromDate, to: p.toDate },
+          settings: {
+            entryOffsetMinutes: holy.entryOffsetMinutes,
+            exitOffsetMinutes: holy.exitOffsetMinutes,
+            margin: settings.holy.backupMargin,
+            depthOfDischarge: settings.battery.depthOfDischarge,
+            dischargeEfficiency: settings.battery.dischargeEfficiency,
+          },
+          location: { ...location, assumption },
+          windows: r.windows.map((w) => ({
+            start: new Date(w.startMs).toISOString(),
+            end: new Date(w.endMs).toISOString(),
+            hours: w.hours,
+            chainLength: w.chainLength,
+            label: label(w.firstDay, w.lastDay),
+            firstDay: isoFromDays(w.firstDay),
+            energyKwh: w.energyKwh,
+          })),
+          requirements: r.requirements,
+          warnings: r.warnings,
+        };
       }),
   );
 

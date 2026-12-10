@@ -82,7 +82,7 @@ export interface EvaluatedDesign {
   result: StoredDesignResult;
 }
 
-function resolveLocation(c: DesignContext): {
+export function resolveLocation(c: DesignContext): {
   location: { lat: number; lon: number };
   assumption: Assumption;
 } {

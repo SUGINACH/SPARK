@@ -387,6 +387,10 @@ a {
 .sp-table th.sp-num {
   text-align: end;
 }
+.sp-table td.sp-num {
+  /* a value and its unit stay on one line; the table scrolls instead */
+  white-space: nowrap;
+}
 .sp-table tbody tr:hover {
   background: #fafbfc;
 }

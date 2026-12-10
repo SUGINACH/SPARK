@@ -195,6 +195,42 @@ export interface LoadProfileDto {
   createdAt: string;
 }
 
+export interface HolyBackup {
+  profile: { id: string; name: string; projectId: string; from: string; to: string };
+  settings: {
+    entryOffsetMinutes: number;
+    exitOffsetMinutes: number;
+    margin: number;
+    depthOfDischarge: number;
+    dischargeEfficiency: number;
+  };
+  location: {
+    lat: number;
+    lon: number;
+    assumption: { code: string; params?: Record<string, string | number> };
+  };
+  windows: {
+    start: string;
+    end: string;
+    hours: number;
+    chainLength: number;
+    label: string;
+    firstDay: string;
+    energyKwh: number;
+  }[];
+  requirements: {
+    chainLength: number;
+    basis: "measured" | "scaled";
+    energyKwh: number;
+    usableRequiredKwh: number;
+    nominalRequiredKwh: number;
+    generatorCostIls: number | null;
+    futureOccurrences: number;
+    nextOccurrences: string[];
+  }[];
+  warnings: { code: string; message: string; severity: string }[];
+}
+
 export interface ProposalPricing {
   lines: { description: string; amountExVat: number }[];
   subtotalExVat: number;
@@ -400,6 +436,7 @@ export function createApiClient(options: ClientOptions) {
       create: (projectId: string, input: LoadProfileInput) =>
         request<LoadProfileDto>("POST", `/v1/projects/${projectId}/load-profiles`, input),
       remove: (id: string) => request<void>("DELETE", `/v1/load-profiles/${id}`),
+      holyBackup: (id: string) => request<HolyBackup>("GET", `/v1/load-profiles/${id}/holy-backup`),
     },
     proposals: {
       list: (projectId: string) =>

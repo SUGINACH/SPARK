@@ -518,6 +518,7 @@ function LoadProfiles({ projectId }: { projectId: string }) {
                 <th scope="col" className="sp-num">
                   {t.t("profiles.coverage")}
                 </th>
+                <th scope="col">{t.t("holy.title")}</th>
                 <th scope="col">
                   <span className="sp-visually-hidden">{t.t("profiles.delete")}</span>
                 </th>
@@ -541,6 +542,9 @@ function LoadProfiles({ projectId }: { projectId: string }) {
                   </td>
                   <td className="sp-num">{t.kwh(p.totalKwh)}</td>
                   <td className="sp-num">{t.percent(p.coverage)}</td>
+                  <td>
+                    <Link to={`/holy/${p.id}`}>{t.t("holy.open")}</Link>
+                  </td>
                   <td>
                     <Button
                       variant="quiet"

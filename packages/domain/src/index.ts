@@ -247,6 +247,8 @@ export const CompanySettings = z.object({
     .object({
       entryOffsetMinutes: z.number().int().min(-120).max(120).default(-20),
       exitOffsetMinutes: z.number().int().min(-120).max(180).default(40),
+      /** Safety margin on top of the energy measured in a window when sizing the backup (default 10%). */
+      backupMargin: Share.default(0.1),
     })
     .prefault({}),
   proposals: z

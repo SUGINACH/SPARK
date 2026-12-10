@@ -99,6 +99,39 @@ describe("meter files on a project", () => {
     expect(d.summary.estimate).toBe(false);
   });
 
+  it("measures every Shabbat and holiday window and sizes the backup from the worst one", async () => {
+    const r = await owner("GET", `/v1/load-profiles/${profileId}/holy-backup`);
+    expect(r.statusCode).toBe(200);
+    const b = r.json();
+    // a year of data: about 52 Shabbatot plus the holidays that do not fall on one
+    expect(b.windows.length).toBeGreaterThan(52);
+    expect(b.windows.length).toBeLessThan(70);
+    expect(b.settings).toMatchObject({ entryOffsetMinutes: -20, exitOffsetMinutes: 40, margin: 0.1 });
+    expect(b.location.assumption.code).toBe("LOCATION_DEFAULT");
+    const yomKippur = b.windows.find((w: { firstDay: string }) => w.firstDay === "2026-09-21");
+    expect(yomKippur.label).toContain("יום כיפור");
+    expect(b.windows.find((w: { label: string }) => w.label === "שבת")).toBeTruthy();
+    // Rosh Hashana 5787 falls on Shabbat and Sunday: one two-day chain, named by both
+    const rh = b.windows.find((w: { firstDay: string }) => w.firstDay === "2026-09-12");
+    expect(rh.chainLength).toBe(2);
+    expect(rh.label).toContain("ראש השנה");
+    expect(rh.label).toContain("שבת");
+    expect(b.requirements.map((q: { chainLength: number }) => q.chainLength)).toEqual([1, 2, 3]);
+    const one = b.requirements.find((q: { chainLength: number }) => q.chainLength === 1);
+    expect(one.basis).toBe("measured");
+    const worst = Math.max(
+      ...b.windows
+        .filter((w: { chainLength: number }) => w.chainLength === 1)
+        .map((w: { energyKwh: number }) => w.energyKwh),
+    );
+    expect(one.energyKwh).toBeCloseTo(worst, 6);
+    expect(one.nominalRequiredKwh).toBeCloseTo(((worst / 0.94) * 1.1) / 0.95, 6);
+    expect(one.futureOccurrences).toBeGreaterThan(450);
+    expect(one.nextOccurrences[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const b2 = await env.as("owner-b", env.tenantB);
+    expect((await b2("GET", `/v1/load-profiles/${profileId}/holy-backup`)).statusCode).toBe(404);
+  });
+
   it("refuses a meter file of another project, and keeps one that a design uses", async () => {
     const r = await owner("POST", `/v1/projects/${otherProjectId}/designs`, design(profileId));
     expect(r.statusCode).toBe(400);

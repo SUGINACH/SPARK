@@ -49,6 +49,10 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("./pages/proposal")).ProposalPage }),
       },
       {
+        path: "holy/:profileId",
+        lazy: async () => ({ Component: (await import("./pages/holy")).HolyBackupPage }),
+      },
+      {
         path: "designs/:id",
         lazy: async () => ({ Component: (await import("./pages/design")).DesignPage }),
       },

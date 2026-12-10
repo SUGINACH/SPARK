@@ -94,6 +94,29 @@ describe("analysis of a year of hourly data", () => {
     expect(one.nominalRequiredKwh).toBeCloseTo(((one.energyKwh / 0.94) * 1.1) / 0.95, 6);
     const three = r.requirements.find((x) => x.chainLength === 3);
     expect(three?.futureOccurrences).toBeGreaterThan(0); // 3-day chains occur in 2027-2036
+    expect(r.requirements.map((x) => x.chainLength)).toEqual(
+      [...r.requirements.map((x) => x.chainLength)].sort((a, b) => a - b),
+    );
+    // The next one-day chain after 2027-01-01 is Shabbat 2 January 2027 (the holy day, not its eve).
+    expect(one.nextOccurrences[0]).toBe("2027-01-02");
+    const w = r.windows.find((x) => x.firstDay === daysFromIso("2026-09-21"))!; // Yom Kippur, a Monday
+    expect(w.chainLength).toBe(1);
+    expect(w.lastDay).toBe(w.firstDay);
+  });
+
+  it("claims no requirement when no window is fully covered (CALC-14)", () => {
+    const short = { startHour: load.startHour, length: 48, values: load.values.slice(0, 48) };
+    const r = backupRequirements({
+      load: short,
+      location: TEL_AVIV,
+      settings: DEFAULT_HOLY_SETTINGS,
+      depthOfDischarge: 0.95,
+      dischargeEfficiency: 0.94,
+      futureFromDay: daysFromIso("2027-01-01"),
+    });
+    expect(r.windows).toEqual([]);
+    expect(r.requirements).toEqual([]);
+    expect(r.warnings.map((x) => x.code)).toEqual(["NO_COMPLETE_WINDOW"]);
   });
 });
 

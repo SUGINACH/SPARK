@@ -51,6 +51,17 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   const profiles = page.getByRole("region", { name: "טבלה: נתוני צריכה" });
   await expect(profiles.getByText("main-meter")).toBeVisible({ timeout: 60_000 });
 
+  // the Shabbat and holiday backup measured from the file
+  await profiles.getByRole("link", { name: "גיבוי לשבת וחג" }).click();
+  await page.waitForURL(/\/holy\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "גיבוי לשבת וחג", level: 1 })).toBeVisible();
+  const requirements = page.getByRole("region", { name: "טבלה: קיבולת נדרשת לפי אורך הרצף" });
+  await expect(requirements.getByRole("rowheader", { name: "יום אחד" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "צריכה בכל חלון" })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: "חזרה לפרויקט" }).click();
+  await expect(profiles.getByText("main-meter")).toBeVisible();
+
   // a design on the measured year, evaluated by the server
   await page.getByRole("button", { name: "תכנון חדש" }).click();
   await expect(page.getByLabel("מקור הצריכה")).toHaveValue(/[0-9a-f-]{36}/);
