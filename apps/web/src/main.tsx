@@ -87,6 +87,10 @@ const router = createBrowserRouter([
         path: "settings",
         lazy: async () => ({ Component: (await import("./pages/settings")).SettingsPage }),
       },
+      {
+        path: "settings/templates/:id",
+        lazy: async () => ({ Component: (await import("./pages/template-editor")).TemplateEditorPage }),
+      },
     ],
   },
 ]);

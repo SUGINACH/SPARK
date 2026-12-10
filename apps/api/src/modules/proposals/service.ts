@@ -2,7 +2,13 @@ import type { ProposalStatus } from "@spark/domain";
 import { DesignInput, type DesignSummary, type ProposalInputParsed } from "@spark/domain";
 import { createTranslator, type MessageKey } from "@spark/i18n";
 import { israelRegulation } from "@spark/regulation";
-import { defaultTemplate, renderProposal, type ProposalData, type SignatureMark } from "@spark/templates";
+import {
+  defaultTemplate,
+  renderProposal,
+  type ProposalData,
+  type SignatureMark,
+  type Template,
+} from "@spark/templates";
 import { desc, eq, sql } from "drizzle-orm";
 import type { Tx } from "../../db/database";
 import { proposalEvents, proposals, proposalVersions, tenants } from "../../db/schema";
@@ -13,6 +19,7 @@ import { componentsFromBom, type StoredBom } from "../designs/bom";
 import { evaluateProjectDesign, type StoredDesignResult } from "../designs/evaluate";
 import { designContext, loadDesign, loadProjectContext, meterFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
+import { loadTemplate } from "../templates/routes";
 
 export { sha256 };
 
@@ -27,6 +34,8 @@ export type EventKind = (typeof proposalEvents.$inferInsert)["kind"];
 export interface VersionSnapshot {
   data: ProposalData;
   templateId: string;
+  /** The template itself, frozen with the version (absent in versions made before company templates). */
+  template?: Template;
   /** Economics at the proposal's price (the design's when there is no discount). */
   summary: DesignSummary;
   /**
@@ -163,7 +172,9 @@ export async function buildVersion(
   const { project, customer, site } = await loadProjectContext(t, projectId);
   const settings = await loadCompanySettings(t, tenantId);
   const [tenant] = await t.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
-  const template = defaultTemplate(input.templateId);
+  const found = await loadTemplate(t, input.templateId ?? settings.proposals.defaultTemplateId);
+  // a default that was archived since falls back to the first built-in
+  const template = found?.template ?? (input.templateId ? undefined : defaultTemplate("standard"));
   if (!template) throw new HttpError(400, "UNKNOWN_TEMPLATE", "The template does not exist.");
 
   const designInput = DesignInput.parse(design.input);
@@ -280,7 +291,7 @@ export async function buildVersion(
   const html = renderProposal(template, data).html;
   const effectiveDiscountPct = effectiveDiscount(bom, input.discountPct);
   return {
-    snapshot: { data, templateId: template.id, summary, effectiveDiscountPct },
+    snapshot: { data, templateId: template.id, template, summary, effectiveDiscountPct },
     html,
     sha: sha256(html),
     validUntil,
@@ -292,7 +303,8 @@ export async function buildVersion(
 export function documentHtml(v: VersionRow, signature: SignatureMark | null): string {
   if (!signature) return v.html;
   const snap = v.snapshot as VersionSnapshot;
-  const template = defaultTemplate(snap.templateId);
+  // the template as it was when the version was made (versions before Q-03 used a built-in one)
+  const template = snap.template ?? defaultTemplate(snap.templateId);
   return template ? renderProposal(template, snap.data, { signature }).html : v.html;
 }
 

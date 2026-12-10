@@ -1,8 +1,10 @@
 import type { DesignDto } from "@spark/api-client";
 import type { ProposalInput } from "@spark/domain";
 import { Alert, Button, SelectField, TextField } from "@spark/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { errorMessage, useApp } from "../lib/context";
+import { templateName } from "./templates";
 
 /** Proposal inputs: the design (its investment sets the prices), the template, a discount and the validity. */
 export function ProposalForm({
@@ -18,9 +20,14 @@ export function ProposalForm({
   onSubmit: (input: ProposalInput) => Promise<void>;
   onCancel: () => void;
 }) {
-  const { t } = useApp();
+  const { api, t } = useApp();
+  const templates = useQuery({ queryKey: ["templates"], queryFn: api.templates.list });
   const [designId, setDesignId] = useState(initial?.designId ?? designs[0]?.id ?? "");
-  const [templateId, setTemplateId] = useState<"standard" | "short">(initial?.templateId ?? "standard");
+  // a template chosen here; until then the earlier choice, if it still exists, or the company default
+  const [chosen, setChosen] = useState<string | null>(null);
+  const list = templates.data;
+  const gone = !!list && !!initial?.templateId && !list.items.some((x) => x.id === initial.templateId);
+  const templateId = chosen ?? (initial?.templateId && !gone ? initial.templateId : list?.defaultId);
   const [discount, setDiscount] = useState(
     initial?.discountPct ? String(Math.round(initial.discountPct * 1000) / 10) : "",
   );
@@ -44,7 +51,8 @@ export function ProposalForm({
     try {
       await onSubmit({
         designId,
-        templateId,
+        // before the list arrives nothing is sent, and the server starts from the company default
+        ...(templateId ? { templateId } : {}),
         discountPct: d / 100,
         ...(v !== undefined ? { validityDays: v } : {}),
       });
@@ -67,15 +75,21 @@ export function ProposalForm({
           label: `${d.name}: ${t.number(d.summary.kwp, 1)} קוו"ט${d.summary.batteryKwh > 0 ? `, ${t.number(d.summary.batteryKwh, 0)} קוט"ש` : ""}`,
         }))}
       />
-      <SelectField
-        label={t.t("proposals.template")}
-        value={templateId}
-        onChange={(e) => setTemplateId(e.target.value as "standard" | "short")}
-        options={(["standard", "short"] as const).map((k) => ({
-          value: k,
-          label: t.t(`proposals.template.${k}`),
-        }))}
-      />
+      {list && templateId ? (
+        <SelectField
+          label={t.t("proposals.template")}
+          hint={gone && chosen === null ? t.t("proposals.templateGone") : undefined}
+          value={templateId}
+          onChange={(e) => setChosen(e.target.value)}
+          options={list.items.map((x) => ({
+            value: x.id,
+            label: x.isDefault
+              ? t.t("proposals.templateDefault", { name: templateName(t, x) })
+              : templateName(t, x),
+          }))}
+        />
+      ) : null}
+      {templates.error ? <Alert tone="warn" title={errorMessage(t, templates.error)} /> : null}
       <div className="sp-form__row">
         <TextField
           label={t.t("proposals.discount")}

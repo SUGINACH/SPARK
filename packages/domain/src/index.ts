@@ -6,6 +6,9 @@ export * from "./primitives";
 export * from "./catalog";
 export * from "./combinations";
 
+/** A proposal template's id: a built-in name or a company template's id (Q-03). */
+export const TemplateId = z.string().regex(/^[a-z0-9-]{1,40}$/);
+
 /**
  * Domain schemas shared by the API (validation, OpenAPI) and the clients (forms, types).
  * docs/product/01 §7 (data model). Every tenant-owned entity is scoped by the server; clients never send tenantId.
@@ -297,6 +300,8 @@ export const CompanySettings = z.object({
       validityDays: z.number().int().min(1).max(365).default(30),
       /** A discount above this share needs approval; 0 = every discount. */
       discountApprovalThreshold: Share.default(0),
+      /** The template new proposals start from (Q-03). */
+      defaultTemplateId: TemplateId.default("standard"),
     })
     .prefault({}),
   /** How the company presents itself on proposals (any company: nothing here is built in). */
@@ -610,7 +615,8 @@ export type ProposalStatus = z.infer<typeof ProposalStatus>;
  */
 export const ProposalInput = z.object({
   designId: Id,
-  templateId: z.enum(["standard", "short"]).default("standard"),
+  /** A built-in template ("standard", "short") or one of the company's; default: the company's default. */
+  templateId: TemplateId.optional(),
   lineDescriptions: z
     .object({ pv: optionalText(200), storage: optionalText(200), other: optionalText(200) })
     .partial()

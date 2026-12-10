@@ -277,6 +277,18 @@ export const jobs = pgTable("jobs", {
   finishedAt: ts("finished_at"),
 });
 
+/** A company's own proposal template (Q-03): `template` is a `Template` of @spark/templates. */
+export const proposalTemplates = pgTable("proposal_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  name: text("name").notNull(),
+  template: jsonb("template").notNull(),
+  archivedAt: ts("archived_at"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 export const schema = {
   tenants,
   users,
@@ -298,4 +310,5 @@ export const schema = {
   proposalEvents,
   loadProfiles,
   jobs,
+  proposalTemplates,
 };

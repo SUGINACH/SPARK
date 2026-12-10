@@ -27,6 +27,7 @@ import { registerProjectRoutes } from "./modules/projects/routes";
 import { registerRegulationRoutes } from "./modules/regulation/routes";
 import { registerSettingsRoutes } from "./modules/settings/routes";
 import { registerSizingRoutes } from "./modules/sizing/routes";
+import { registerTemplateRoutes } from "./modules/templates/routes";
 import { JobRunner } from "./jobs/runner";
 
 export interface AppOptions {
@@ -160,6 +161,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerCatalogRoutes(app, deps, registry);
   registerCatalogImportRoutes(app, deps, registry);
   registerSizingRoutes(app, deps, registry);
+  registerTemplateRoutes(app, deps, registry);
 
   const openapi = buildOpenApi(registry);
   app.get("/openapi.json", async () => openapi);

@@ -440,6 +440,51 @@ test("a sizing run finds the best size and starts a design from it", async ({ pa
   expect(problems).toEqual([]);
 });
 
+test("a company copies a proposal template, edits it and makes it the default", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "תבניות הצעה" });
+  await section.getByRole("button", { name: "שכפול: הצעה מלאה" }).click();
+  const dialog = page.getByRole("dialog", { name: "שכפול תבנית" });
+  await dialog.getByLabel("שם התבנית").fill("ההצעה של חברת הדגמה");
+  await dialog.getByRole("button", { name: "שכפול" }).click();
+  await page.waitForURL(/\/settings\/templates\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("התבנית שוכפלה. אפשר לערוך את העותק.")).toBeVisible();
+  const preview = page.frameLocator('iframe[title="תצוגה מקדימה"]');
+  await expect(preview.getByText("לקוח לדוגמה").first()).toBeVisible();
+  await expectAccessible(page);
+
+  // a field that does not exist is pointed out while typing, and the preview follows the edits
+  await page.getByLabel("סוג המקטע").selectOption("text");
+  await page.getByRole("button", { name: "הוספת מקטע" }).click();
+  const added = page.getByRole("group", { name: /מקטע\D*9\D*: טקסט/ });
+  await added.getByLabel("תוכן").fill("תודה שבחרתם ב-{{company.nam}}.");
+  await expect(added.getByText(/שדות שלא קיימים: company\.nam/)).toBeVisible();
+  await added.getByLabel("תוכן").fill("תודה שבחרתם ב-{{company.name}}.");
+  await expect(preview.getByText(/תודה שבחרתם ב-/)).toBeVisible();
+  await page.getByRole("button", { name: "שמירה" }).click();
+  await expect(page.getByText("התבנית נשמרה.")).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByRole("link", { name: "חזרה להגדרות" }).click();
+  await section.getByRole("button", { name: "ברירת מחדל: ההצעה של חברת הדגמה" }).click();
+  await expect(page.getByText("התבנית נקבעה כברירת מחדל להצעות חדשות.")).toBeVisible();
+  await expect(section.getByRole("row", { name: /ההצעה של חברת הדגמה/ })).toContainText("ברירת מחדל");
+  await expectAccessible(page);
+
+  // the built-in template is shown read-only
+  await section.getByRole("link", { name: "צפייה: הצעה מקוצרת" }).click();
+  await expect(page.getByText(/זו תבנית מובנית/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "שמירה" })).toHaveCount(0);
+  await expectAccessible(page);
+
+  // later tests make proposals from the built-in default
+  await callApi(page, "PUT", "/v1/proposal-templates/standard/default");
+  expect(problems).toEqual([]);
+});
+
 test("the shell works on a phone", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "phone layout");
   const problems = watchProblems(page);
@@ -455,6 +500,15 @@ test("the shell works on a phone", async ({ page }, info) => {
   await expect(page.getByRole("heading", { level: 1, name: "קטלוג ומחירון" })).toBeVisible();
   await expectAccessible(page);
   await page.goto("/settings");
+  await expectAccessible(page);
+  // the template screen fits the phone's width
+  await page.goto("/settings/templates/standard");
+  await expect(
+    page.frameLocator('iframe[title="תצוגה מקדימה"]').getByText("לקוח לדוגמה").first(),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });

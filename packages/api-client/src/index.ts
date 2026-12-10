@@ -428,6 +428,42 @@ export interface ProposalVersionDto {
   /** The whole discount off the price list (the bill of quantities' and the proposal's); null before it was kept. */
   effectiveDiscountPct: number | null;
 }
+/** Conditions a template section can depend on (a closed list, Q-01). */
+export type TemplateShowIf = "hasBattery" | "hasDiscount" | "holyBackup" | "estimate" | "notEstimate";
+/** A proposal template section; the server checks it against the template schema. */
+export type TemplateSection = { showIf?: TemplateShowIf } & (
+  | { kind: "cover"; title: string }
+  | { kind: "header"; title: string }
+  | { kind: "text"; heading?: string; body: string }
+  | { kind: "system"; heading: string }
+  | { kind: "pricing"; heading: string }
+  | { kind: "assumptions"; heading: string }
+  | { kind: "economics"; heading: string; detail: "full" | "summary" }
+  | { kind: "signature"; heading: string; body?: string }
+  | { kind: "pageBreak" }
+);
+export interface ProposalTemplate {
+  id: string;
+  name: string;
+  accent: string;
+  sections: TemplateSection[];
+}
+export interface TemplateSummary {
+  id: string;
+  name: string;
+  sections: number;
+  updatedAt: string | null;
+  builtIn: boolean;
+  isDefault: boolean;
+}
+export interface TemplateList {
+  items: TemplateSummary[];
+  defaultId: string;
+  mergeFields: string[];
+  showIf: TemplateShowIf[];
+}
+export type TemplateBody = Pick<ProposalTemplate, "name" | "accent" | "sections">;
+
 /** What a catalog import would do, or did (CAT-07). */
 export interface CatalogImportReport {
   applied: boolean;
@@ -685,6 +721,27 @@ export function createApiClient(options: ClientOptions) {
       sensitivity: (id: string) => request<DesignSensitivity>("GET", `/v1/designs/${id}/sensitivity`),
       exportXlsx: (id: string) => requestBlob(`/v1/designs/${id}/export.xlsx`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
+    },
+    templates: {
+      list: () => request<TemplateList>("GET", "/v1/proposal-templates"),
+      get: (id: string) =>
+        request<{ template: ProposalTemplate; builtIn: boolean }>("GET", `/v1/proposal-templates/${id}`),
+      copy: (copyFrom: string, name: string) =>
+        request<{ template: ProposalTemplate; builtIn: boolean }>("POST", "/v1/proposal-templates", {
+          copyFrom,
+          name,
+        }),
+      save: (id: string, body: TemplateBody) =>
+        request<{ template: ProposalTemplate; builtIn: boolean }>(
+          "PUT",
+          `/v1/proposal-templates/${id}`,
+          body,
+        ),
+      remove: (id: string) => request<void>("DELETE", `/v1/proposal-templates/${id}`),
+      makeDefault: (id: string) =>
+        request<{ defaultId: string }>("PUT", `/v1/proposal-templates/${id}/default`),
+      preview: (body: TemplateBody) =>
+        request<{ html: string; unknownFields: string[] }>("POST", "/v1/proposal-templates/preview", body),
     },
     sizing: {
       start: (projectId: string, input: SizingInput) =>

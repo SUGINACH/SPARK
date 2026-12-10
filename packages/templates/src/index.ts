@@ -8,3 +8,4 @@ export {
   type RenderOptions,
 } from "./render";
 export { DEFAULT_TEMPLATES, defaultTemplate } from "./defaults";
+export { SAMPLE_PROPOSAL } from "./sample";

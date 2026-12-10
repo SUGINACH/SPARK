@@ -588,6 +588,26 @@ create policy tenant_isolation on jobs using (tenant_id = app_current_tenant()) 
 grant select, insert, update on jobs to app_user;
 `;
 
+/** The company's own proposal templates (Q-03); the built-in ones live in code. */
+const m0010 = String.raw`
+create table proposal_templates (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  name text not null,
+  template jsonb not null,
+  archived_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id)
+);
+create index proposal_templates_tenant on proposal_templates (tenant_id, name) where archived_at is null;
+alter table proposal_templates enable row level security;
+alter table proposal_templates force row level security;
+create policy tenant_isolation on proposal_templates using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, update on proposal_templates to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -598,6 +618,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0007_catalog", sql: m0007 },
   { id: "0008_design_bom", sql: m0008 },
   { id: "0009_jobs", sql: m0009 },
+  { id: "0010_proposal_templates", sql: m0010 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -619,4 +640,5 @@ export const TENANT_TABLES = [
   "price_lists",
   "prices",
   "jobs",
+  "proposal_templates",
 ] as const;

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage, useApp } from "../lib/context";
 import { CompanyProfileSection, CompanySettingsSection } from "./company-settings";
 import { TeamSection } from "./team";
+import { TemplatesSection } from "./templates";
 
 interface Entry {
   validFrom: string;
@@ -98,6 +99,7 @@ export function SettingsPage() {
       ) : null}
       <CompanyProfileSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <CompanySettingsSection canEdit={!!me.data?.permissions.includes("settings:write")} />
+      <TemplatesSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <Section title={t.t("settings.regulation")}>
         <p className="sp-muted" style={{ marginBlockEnd: "var(--sp-space-4)" }}>
           {t.t("settings.regulationHelp")}

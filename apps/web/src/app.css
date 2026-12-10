@@ -635,3 +635,79 @@
 .import-report p {
   margin: 0;
 }
+
+/* ---- Proposal templates (Q-03) ---- */
+
+.tpl-layout {
+  display: grid;
+  gap: var(--sp-space-6);
+  align-items: start;
+  margin-block-start: var(--sp-space-4);
+}
+.tpl-layout > * {
+  min-inline-size: 0;
+}
+.tpl-heading {
+  font-size: var(--sp-step-1);
+  margin: var(--sp-space-2) 0 0;
+}
+.tpl-section {
+  display: grid;
+  gap: var(--sp-space-3);
+  min-inline-size: 0;
+}
+.tpl-color {
+  inline-size: 4.5rem;
+  block-size: 2.6rem;
+  padding: var(--sp-space-1);
+  cursor: pointer;
+}
+.tpl-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-space-3);
+}
+.tpl-add .sp-field {
+  flex: 1 1 14rem;
+}
+.tpl-fields summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: var(--sp-space-2);
+}
+.tpl-fields code {
+  font-size: var(--sp-step--1);
+  white-space: nowrap;
+}
+.tpl-outline {
+  margin: var(--sp-space-3) 0 0;
+  padding-inline-start: 1.4rem;
+  display: grid;
+  gap: var(--sp-space-2);
+}
+.tpl-preview {
+  display: grid;
+  gap: var(--sp-space-3);
+}
+.tpl-preview p {
+  margin: 0;
+}
+.tpl-preview__frame:focus-visible {
+  outline: 2px solid var(--sp-ink);
+  outline-offset: 2px;
+}
+@media (min-width: 80rem) {
+  .tpl-layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+  /* beside the form the preview stays in view and scrolls on its own */
+  .tpl-preview {
+    position: sticky;
+    inset-block-start: var(--sp-space-4);
+  }
+  .tpl-preview__frame {
+    max-block-size: calc(100dvh - 9rem);
+    overflow: auto;
+  }
+}
