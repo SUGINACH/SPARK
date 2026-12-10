@@ -28,6 +28,9 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm --filter @spark/engine coverage
+      - name: Performance budgets (NFR-01)
+        run: pnpm perf
       - run: pnpm format:check
       - run: pnpm licenses:check
 

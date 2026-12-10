@@ -32,19 +32,25 @@ export class RegulationView {
     return this.pack.timezone;
   }
 
-  vat(date: string): Resolved<{ rate: number }> {
-    return selectEntry("vat", this.pack.vat, date, this.meta);
+  vat(date: string, options: SelectOptions = {}): Resolved<{ rate: number }> {
+    return selectEntry("vat", this.pack.vat, date, this.meta, options);
   }
 
-  touCalendar(date: string): Resolved<TouCalendar> {
-    return selectEntry("retail.touCalendar", this.pack.retail.touCalendar, date, this.meta);
+  touCalendar(date: string, options: SelectOptions = {}): Resolved<TouCalendar> {
+    return selectEntry("retail.touCalendar", this.pack.retail.touCalendar, date, this.meta, options);
   }
 
-  touHolidayDefinition(date: string): Resolved<TouHolidayDefinition> {
-    return selectEntry("retail.touHolidayDefinition", this.pack.retail.touHolidayDefinition, date, this.meta);
+  touHolidayDefinition(date: string, options: SelectOptions = {}): Resolved<TouHolidayDefinition> {
+    return selectEntry(
+      "retail.touHolidayDefinition",
+      this.pack.retail.touHolidayDefinition,
+      date,
+      this.meta,
+      options,
+    );
   }
 
-  touPrices(voltage: string, date: string): Resolved<TouPrices> {
+  touPrices(voltage: string, date: string, options: SelectOptions = {}): Resolved<TouPrices> {
     const entries = this.pack.retail.touPrices[voltage];
     if (!entries) {
       throw new RegulationLookupError(
@@ -53,10 +59,14 @@ export class RegulationView {
         `No TOU prices for voltage '${voltage}'`,
       );
     }
-    return selectEntry(`retail.touPrices.${voltage}`, entries, date, this.meta);
+    return selectEntry(`retail.touPrices.${voltage}`, entries, date, this.meta, options);
   }
 
-  flatTariff(segment: string, date: string): Resolved<{ price: number; unit: string }> {
+  flatTariff(
+    segment: string,
+    date: string,
+    options: SelectOptions = {},
+  ): Resolved<{ price: number; unit: string }> {
     const entries = this.pack.retail.flatTariff[segment];
     if (!entries) {
       throw new RegulationLookupError(
@@ -65,7 +75,7 @@ export class RegulationView {
         `No flat tariff for '${segment}'`,
       );
     }
-    return selectEntry(`retail.flatTariff.${segment}`, entries, date, this.meta);
+    return selectEntry(`retail.flatTariff.${segment}`, entries, date, this.meta, options);
   }
 
   /** FIT staircase applicable to a connection request submitted on `requestDate`. */
@@ -101,16 +111,16 @@ export class RegulationView {
     return selectEntry("generation.meteringModel", this.pack.generation.meteringModel, date, this.meta);
   }
 
-  individualTax(taxYear: number): Resolved<IndividualTax> {
-    return selectEntry("tax.individual", this.pack.tax.individual, `${taxYear}-01-01`, this.meta);
+  individualTax(taxYear: number, options: SelectOptions = {}): Resolved<IndividualTax> {
+    return selectEntry("tax.individual", this.pack.tax.individual, `${taxYear}-01-01`, this.meta, options);
   }
 
-  corporateTax(taxYear: number): Resolved<CorporateTax> {
-    return selectEntry("tax.corporate", this.pack.tax.corporate, `${taxYear}-01-01`, this.meta);
+  corporateTax(taxYear: number, options: SelectOptions = {}): Resolved<CorporateTax> {
+    return selectEntry("tax.corporate", this.pack.tax.corporate, `${taxYear}-01-01`, this.meta, options);
   }
 
-  nonProfitTax(taxYear: number) {
-    return selectEntry("tax.nonProfit", this.pack.tax.nonProfit, `${taxYear}-01-01`, this.meta);
+  nonProfitTax(taxYear: number, options: SelectOptions = {}) {
+    return selectEntry("tax.nonProfit", this.pack.tax.nonProfit, `${taxYear}-01-01`, this.meta, options);
   }
 
   /** Human-readable title of a source id (for explanations and reports). */

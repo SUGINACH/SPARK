@@ -99,3 +99,14 @@ describe("pack validation", () => {
     );
   });
 });
+
+describe("nearest-entry assumption", () => {
+  it("is explicit and marked", () => {
+    const reg = israelRegulation();
+    expect(() => reg.touCalendar("2024-06-01")).toThrowError(RegulationLookupError);
+    const r = reg.touCalendar("2024-06-01", { nearest: true });
+    expect(r.provenance.assumedForDate).toBe("2024-06-01");
+    expect(r.provenance.validFrom).toBe("2025-01-01");
+    expect(reg.touPrices("LV", "2025-03-01", { nearest: true }).value.summer.peak).toBe(145.97);
+  });
+});

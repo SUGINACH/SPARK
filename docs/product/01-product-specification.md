@@ -518,7 +518,7 @@ est_h = mean_{d ∈ 6 preceding regular weekdays, not exception days}( load_{d,h
 
 ```text
 for each weekday class:  M_d = 0.6745 · (x_d − median) / MAD ;   exception if |M_d| > 3.5   (configurable)
-if MAD = 0:  MAD := 1.253314 · meanAbsoluteDeviation
+if MAD = 0:  M_d = (x_d − median) / (1.253314 · meanAbsoluteDeviation)
 ```
 
 </div>

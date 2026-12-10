@@ -22,6 +22,8 @@ export interface Provenance {
   confidence: Confidence;
   status: EntryStatus;
   note?: string | undefined;
+  /** Set when no entry covers the date and the nearest one was used as an explicit assumption. */
+  assumedForDate?: string;
 }
 
 export interface Resolved<T> {
@@ -49,6 +51,11 @@ export class RegulationLookupError extends Error {
 export interface SelectOptions {
   /** Include entries with status "proposed" (consultations). Default false. */
   allowProposed?: boolean;
+  /**
+   * When no in-force entry covers the date, use the nearest one in time instead of failing.
+   * The result is marked (provenance.assumedForDate) and must be shown as an assumption.
+   */
+  nearest?: boolean;
 }
 
 export interface PackMeta {
@@ -80,6 +87,21 @@ export function selectEntry<T>(
   let candidates = inForce;
   if (candidates.length === 0 && options.allowProposed) candidates = proposed;
 
+  if (candidates.length === 0 && options.nearest) {
+    const inForceAll = entries.filter((e) => (e.status ?? "inForce") === "inForce");
+    const distance = (e: DatedEntryLike<T>) =>
+      date < e.validFrom
+        ? dayDistance(date, e.validFrom)
+        : e.validTo !== null
+          ? dayDistance(e.validTo, date)
+          : 0;
+    const nearest = inForceAll.slice().sort((a, b) => distance(a) - distance(b))[0];
+    if (nearest) {
+      const r = toResolved(family, nearest, meta);
+      r.provenance.assumedForDate = date;
+      return r;
+    }
+  }
   if (candidates.length === 0) {
     const hint = proposed.length > 0 ? " A proposal (not in force) exists for this date." : "";
     throw new RegulationLookupError(
@@ -97,7 +119,10 @@ export function selectEntry<T>(
       date,
     );
   }
-  const entry = candidates[0]!;
+  return toResolved(family, candidates[0]!, meta);
+}
+
+function toResolved<T>(family: string, entry: DatedEntryLike<T>, meta: PackMeta): Resolved<T> {
   return {
     value: entry.value,
     provenance: {
@@ -112,6 +137,10 @@ export function selectEntry<T>(
       note: entry.note,
     },
   };
+}
+
+function dayDistance(a: string, b: string): number {
+  return Math.abs(Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
 }
 
 /** Confidence levels that must be flagged to the user (never shown to end customers as verified). */

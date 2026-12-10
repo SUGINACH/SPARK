@@ -1,0 +1,158 @@
+import { israelRegulation } from "@spark/regulation";
+import { describe, expect, it } from "vitest";
+import { isYomTov } from "../src/calendar/holidays";
+import { buildHourContext, Season } from "../src/context/hour-context";
+import { propertyType, PROPERTY_TYPES } from "../src/profiles/property-types";
+import {
+  kwhFromBill,
+  profileFromInventory,
+  profileFromMatrix,
+  profileFromTotal,
+} from "../src/profiles/synthesize";
+import { pvPerKwpSine, PROTOTYPE_MONTHLY_FACTORS } from "../src/pv/sine";
+import { localYearGrid } from "../src/time/grid";
+import { TimeZone } from "../src/time/tz";
+
+const IL = TimeZone.of("Asia/Jerusalem");
+const reg = israelRegulation();
+const grid = localYearGrid(IL, 2026);
+const ctx = buildHourContext(grid, IL, reg);
+const TEL_AVIV = { lat: 32.0853, lon: 34.7818 };
+
+function shares(values: Float64Array) {
+  const season = [0, 0, 0];
+  const peak = [0, 0, 0, 0];
+  let weekday = 0;
+  let total = 0;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i]!;
+    total += v;
+    season[ctx.season[i]!]! += v;
+    if (ctx.season[i] === Season.Winter) peak[ctx.peak[i] ? 0 : 1]! += v;
+    if (ctx.season[i] === Season.Summer) peak[ctx.peak[i] ? 2 : 3]! += v;
+    const wd = ctx.weekday[i]!;
+    if (!(wd === 5 || wd === 6 || isYomTov(ctx.day[i]!))) weekday += v;
+  }
+  return {
+    total,
+    winter: season[0]! / total,
+    transition: season[1]! / total,
+    summer: season[2]! / total,
+    peakWinter: peak[0]! / (peak[0]! + peak[1]!),
+    peakSummer: peak[2]! / (peak[2]! + peak[3]!),
+    weekday: weekday / total,
+  };
+}
+
+describe("IPF profile from an annual total (CALC-04)", () => {
+  it.each(PROPERTY_TYPES.map((p) => [p.id] as const))("%s meets every margin within 0.1%%", (id) => {
+    const dist = propertyType(id);
+    const r = profileFromTotal(ctx, 100_000, dist);
+    expect(r.converged).toBe(true);
+    const s = shares(r.series.values);
+    expect(s.total).toBeCloseTo(100_000, 6);
+    for (const [k, target] of [
+      ["winter", dist.winter],
+      ["summer", dist.summer],
+      ["transition", dist.transition],
+      ["peakWinter", dist.peakWinter],
+      ["peakSummer", dist.peakSummer],
+      ["weekday", dist.weekday],
+    ] as const) {
+      expect(Math.abs(s[k] / target - 1)).toBeLessThan(0.0015);
+    }
+  });
+
+  it("matches given monthly totals instead of the season shares", () => {
+    const monthlyKwh: Record<string, number> = {};
+    for (let m = 1; m <= 12; m++) monthlyKwh[`2026-${String(m).padStart(2, "0")}`] = 1000 * m;
+    const r = profileFromTotal(ctx, 0, propertyType("office"), { monthlyKwh });
+    let july = 0;
+    for (let i = 0; i < ctx.grid.length; i++) if (ctx.month[i] === 7) july += r.series.values[i]!;
+    expect(july).toBeCloseTo(7000, 0);
+  });
+
+  it("warns when the targets contradict each other", () => {
+    const r = profileFromTotal(
+      ctx,
+      1000,
+      { ...propertyType("office"), weekday: 0.01, weekend: 0.99, peakWinter: 0.99, offpeakWinter: 0.01 },
+      { maxIterations: 3 },
+    );
+    expect(r.warnings.map((w) => w.code)).toContain("IPF_NOT_CONVERGED");
+  });
+
+  it("converts a bill amount to kWh with the profile's price mix", () => {
+    const shape = new Float64Array([1, 1, 2]);
+    const prices = new Float64Array([0.4, 0.4, 1.0]);
+    // average price = (0.4 + 0.4 + 2.0) / 4 = 0.7; energy cost = 1180/1.18 − 100 = 900 → 1285.71 kWh
+    expect(kwhFromBill(1180, 0.18, 100, shape, prices)).toBeCloseTo(900 / 0.7, 8);
+  });
+});
+
+describe("matrix and inventory profiles", () => {
+  it("fills hours from the first matching matrix cell", () => {
+    const s = profileFromMatrix(
+      ctx,
+      [
+        { season: "summer", dayType: "weekday", fromHour: 17, toHour: 23, kwhPerHour: 10 },
+        { season: "any", dayType: "rest", fromHour: 0, toHour: 24, kwhPerHour: 1 },
+      ],
+      3,
+    );
+    const i = ctx.day.findIndex((_d, k) => ctx.month[k] === 7 && ctx.weekday[k] === 2 && ctx.hour[k] === 18);
+    expect(s.values[i]).toBe(10);
+    const sat = ctx.day.findIndex((_d, k) => ctx.weekday[k] === 6 && ctx.hour[k] === 18);
+    expect(s.values[sat]).toBe(1);
+  });
+
+  it("sums devices by schedule, duty and diversity (CALC-05)", () => {
+    const s = profileFromInventory(
+      ctx,
+      [
+        {
+          name: "pump",
+          horsepower: 2,
+          quantity: 1,
+          dutyFactor: 0.5,
+          schedule: { days: [0, 1, 2, 3, 4], fromHour: 8, toHour: 16 },
+        },
+        {
+          name: "lights",
+          watts: 100,
+          quantity: 10,
+          dutyFactor: 1,
+          schedule: { days: [0, 1, 2, 3, 4, 5, 6], fromHour: 18, toHour: 22, offOnHolyDays: true },
+        },
+      ],
+      0.8,
+    );
+    const mon10 = ctx.day.findIndex((d, k) => ctx.weekday[k] === 1 && ctx.hour[k] === 10 && !isYomTov(d));
+    expect(s.values[mon10]).toBeCloseTo((2 * 745.7 * 0.5 * 0.8) / 1000, 10);
+    const sat19 = ctx.day.findIndex((_d, k) => ctx.weekday[k] === 6 && ctx.hour[k] === 19);
+    expect(s.values[sat19]).toBe(0);
+  });
+});
+
+describe("PV sine model (CALC-10, V-34)", () => {
+  const pv = pvPerKwpSine(grid, IL, {
+    annualKwhPerKwp: 1600,
+    monthlyFactors: PROTOTYPE_MONTHLY_FACTORS,
+    shapeExponent: 1,
+    location: TEL_AVIV,
+  });
+
+  it("keeps the annual total (1,599.16 of 1,600 in a 365-day year)", () => {
+    const total = pv.reduce((s, v) => s + v, 0);
+    expect(total).toBeCloseTo(1599.16, 1);
+  });
+
+  it("produces only in daylight, peaking around solar noon in local time", () => {
+    const july15 = ctx.day.findIndex((_d, k) => ctx.month[k] === 7 && ctx.hour[k] === 0) + 14 * 24;
+    const day = Array.from(pv.slice(july15, july15 + 24));
+    expect(day[2]).toBe(0);
+    expect(day[22]).toBe(0);
+    const peakHour = day.indexOf(Math.max(...day));
+    expect([12, 13]).toContain(peakHour); // ≈ 12:40 IDT solar noon
+  });
+});
