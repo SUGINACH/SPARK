@@ -317,7 +317,17 @@ test("the catalog keeps items, a dated price list and prices", async ({ page }, 
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "ייצוא ל-Excel" }).click();
-  expect((await download).suggestedFilename()).toBe("קטלוג ומחירון.xlsx");
+  const exported = await download;
+  expect(exported.suggestedFilename()).toBe("קטלוג ומחירון.xlsx");
+
+  // the exported workbook reads back with nothing to change
+  await page.getByRole("button", { name: "ייבוא מ-Excel" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/קובץ Excel/).setInputFiles((await exported.path())!);
+  await dialog.getByRole("button", { name: "בדיקת הקובץ" }).click();
+  await expect(dialog.getByText("אין מה לשנות: הקטלוג כבר תואם לקובץ.")).toBeVisible();
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "ביטול" }).click();
 
   // a design priced from the catalog: the panels set its size and the roof check runs
   const lists = await callApi<{ items: { id: string; name: string }[] }>(

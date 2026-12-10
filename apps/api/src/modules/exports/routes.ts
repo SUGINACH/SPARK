@@ -116,6 +116,8 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
         const cost = canSeeCost(principal);
         const sheets = catalogWorkbook(he, {
           costVisible: cost,
+          // every category, so the same workbook is the template the import reads back
+          template: true,
           list: list
             ? {
                 name: list.name,

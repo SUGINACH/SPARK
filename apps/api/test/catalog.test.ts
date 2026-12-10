@@ -213,7 +213,10 @@ describe("catalog", () => {
     const names = [...strFromU8(files["xl/workbook.xml"]!).matchAll(/<sheet name="([^"]+)"/g)].map(
       (m) => m[1],
     );
-    expect(names).toEqual(["פאנלים", "ממירים", "סוללות", "שירותים", "מחירונים"]);
+    // every category, those without items too: the workbook is also the import template
+    expect(names.slice(0, 3)).toEqual(["פאנלים", "ממירים", "סוללות"]);
+    expect(names).toHaveLength(9);
+    expect(names.at(-1)).toBe("מחירונים");
     const panels = strFromU8(files["xl/worksheets/sheet1.xml"]!);
     expect(panels).toContain("P-450");
     expect(panels).toContain(">עלות (₪, לפני מע&quot;מ)<");

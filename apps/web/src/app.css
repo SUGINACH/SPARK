@@ -624,3 +624,14 @@
   font-size: var(--sp-step--1);
   font-weight: 500;
 }
+
+/* ---- Catalog import (CAT-07) ---- */
+
+.import-report {
+  display: grid;
+  gap: var(--sp-space-3);
+  min-inline-size: 0;
+}
+.import-report p {
+  margin: 0;
+}

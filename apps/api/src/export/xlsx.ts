@@ -211,8 +211,12 @@ function sheetXml(spec: SheetSpec): BuiltSheet {
   const filter = (spec.filter ?? true) && hasData;
   const filterRange = filter ? `A${headerRow}:${last}${lastRow}` : null;
 
+  // a column's number format is also its default, so what is typed into it later reads the same way
   const cols = spec.columns
-    .map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? 14}" customWidth="1"/>`)
+    .map((c, i) => {
+      const style = c.style && c.style !== "text" ? ` style="${STYLE_INDEX[c.style]}"` : "";
+      return `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? 14}"${style} customWidth="1"/>`;
+    })
     .join("");
   const cf = hasData
     ? (spec.colorScale ?? [])

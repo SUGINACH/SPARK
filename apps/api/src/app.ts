@@ -17,6 +17,7 @@ import { registerDesignRoutes } from "./modules/designs/routes";
 import { registerEngineRoutes } from "./modules/engine/routes";
 import { registerLoadProfileRoutes } from "./modules/load-profiles/routes";
 import { registerPortalRoutes } from "./modules/proposals/portal";
+import { registerCatalogImportRoutes } from "./modules/catalog/import-routes";
 import { registerCatalogRoutes } from "./modules/catalog/routes";
 import { registerExportRoutes } from "./modules/exports/routes";
 import { registerTeamRoutes } from "./modules/team/routes";
@@ -157,6 +158,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerTeamRoutes(app, deps, registry);
   registerExportRoutes(app, deps, registry);
   registerCatalogRoutes(app, deps, registry);
+  registerCatalogImportRoutes(app, deps, registry);
   registerSizingRoutes(app, deps, registry);
 
   const openapi = buildOpenApi(registry);

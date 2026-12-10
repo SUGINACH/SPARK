@@ -1,6 +1,7 @@
 import { CatalogCategory, panelFootprintM2, type PanelSpecs } from "@spark/domain";
 import type { MessageKey, Translator } from "@spark/i18n";
-import type { Cell, Column, SheetSpec, StyleName } from "./xlsx";
+import { GENERAL, RULES, SPECS, type Spec } from "./catalog-columns";
+import type { Cell, Column, SheetSpec } from "./xlsx";
 
 interface Item {
   category: string;
@@ -22,62 +23,17 @@ interface List {
   items: number;
 }
 
-type Spec = {
-  key: string;
-  label: MessageKey;
-  style?: StyleName;
-  kind?: "percent" | "list" | "type" | "bool";
-};
-
-const SPECS: Partial<Record<string, Spec[]>> = {
-  panel: [
-    { key: "powerW", label: "spec.powerW", style: "int" },
-    { key: "lengthMm", label: "spec.lengthMm", style: "int" },
-    { key: "widthMm", label: "spec.widthMm", style: "int" },
-    { key: "footprintM2", label: "spec.footprintM2", style: "dec2" },
-    { key: "efficiency", label: "spec.efficiency", style: "pct" },
-    { key: "degradationFirstYear", label: "spec.degradationFirstYear", style: "pct" },
-    { key: "degradationAnnual", label: "spec.degradationAnnual", style: "pct" },
-    { key: "warrantyYears", label: "spec.warrantyYears", style: "int" },
-  ],
-  inverter: [
-    { key: "type", label: "spec.type", kind: "type" },
-    { key: "acKw", label: "spec.acKw", style: "dec1" },
-    { key: "dcMinV", label: "spec.dcMinV", style: "int" },
-    { key: "dcMaxV", label: "spec.dcMaxV", style: "int" },
-    { key: "mpptCount", label: "spec.mpptCount", style: "int" },
-    { key: "maxDcAcRatio", label: "spec.maxDcAcRatio", style: "dec2" },
-    { key: "phases", label: "spec.phases", style: "int" },
-    { key: "batteryGroups", label: "spec.batteryGroups", kind: "list" },
-    { key: "warrantyYears", label: "spec.warrantyYears", style: "int" },
-  ],
-  battery: [
-    { key: "nominalKwh", label: "spec.nominalKwh", style: "dec1" },
-    { key: "depthOfDischarge", label: "spec.depthOfDischarge", style: "pct" },
-    { key: "roundTripEfficiency", label: "spec.roundTripEfficiency", style: "pct" },
-    { key: "cRate", label: "spec.cRate", style: "dec2" },
-    { key: "voltageV", label: "spec.voltageV", style: "int" },
-    { key: "warrantyYears", label: "spec.warrantyYears", style: "int" },
-    { key: "warrantyCycles", label: "spec.warrantyCycles", style: "int" },
-    { key: "warrantyCapacityShare", label: "spec.warrantyCapacityShare", style: "pct" },
-    { key: "degradationAnnual", label: "spec.degradationAnnual", style: "pct" },
-  ],
-};
-const GENERAL: Spec[] = [{ key: "description", label: "spec.description" }];
-const RULES: Partial<Record<string, Spec[]>> = {
-  inverter: [{ key: "maxParallel", label: "rule.maxParallel", style: "int" }],
-  battery: [
-    { key: "compatGroup", label: "rule.compatGroup" },
-    { key: "maxParallel", label: "rule.maxParallel", style: "int" },
-    { key: "maxPerInverter", label: "rule.maxPerInverter", style: "int" },
-    { key: "bmsIncluded", label: "rule.bmsIncluded", kind: "bool" },
-  ],
-};
-
 /** The catalog workbook (CAT-07): a sheet per category with its specs and the prices of one version. */
 export function catalogWorkbook(
   t: Translator,
-  d: { items: Item[]; list: (List & { id?: string }) | null; lists: List[]; costVisible: boolean },
+  d: {
+    items: Item[];
+    list: (List & { id?: string }) | null;
+    lists: List[];
+    costVisible: boolean;
+    /** Every category, even without items: a template to fill in and import. */
+    template?: boolean;
+  },
 ): SheetSpec[] {
   const value = (s: Spec, v: unknown): Cell => {
     if (v === undefined || v === null || v === "") return null;
@@ -92,7 +48,7 @@ export function catalogWorkbook(
   const sheets: SheetSpec[] = [];
   for (const category of CatalogCategory.options) {
     const items = d.items.filter((i) => i.category === category);
-    if (items.length === 0) continue;
+    if (items.length === 0 && !d.template) continue;
     const specs = SPECS[category] ?? GENERAL;
     const rules = RULES[category] ?? [];
     const columns: Column[] = [

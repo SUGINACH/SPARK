@@ -428,6 +428,24 @@ export interface ProposalVersionDto {
   /** The whole discount off the price list (the bill of quantities' and the proposal's); null before it was kept. */
   effectiveDiscountPct: number | null;
 }
+/** What a catalog import would do, or did (CAT-07). */
+export interface CatalogImportReport {
+  applied: boolean;
+  created: number;
+  updated: number;
+  unchanged: number;
+  prices: number;
+  sheets: { name: string; category: string | null; rows: number }[];
+  issues: {
+    sheet: string;
+    row: number | null;
+    column: string | null;
+    code: "NO_HEADER" | "REQUIRED" | "INVALID" | "DUPLICATE_IN_FILE" | "CATEGORY_MISMATCH" | "DUPLICATE_SKU";
+  }[];
+  ignoredColumns: string[];
+  lines: { sheet: string; row: number; action: "create" | "update" | "unchanged"; name: string }[];
+}
+
 /** A background job (B-07); for now, sizing runs (F-09). */
 export interface JobDto {
   id: string;
@@ -620,6 +638,9 @@ export function createApiClient(options: ClientOptions) {
       removePrice: (priceListId: string, itemId: string) =>
         request<void>("DELETE", `/v1/catalog/price-lists/${priceListId}/prices/${itemId}`),
       exportXlsx: (priceListId?: string) => requestBlob(`/v1/catalog/export.xlsx${qs({ priceListId })}`),
+      /** The workbook as base64; `apply: false` checks and reports only. */
+      import: (body: { file: string; priceListId?: string | null; apply: boolean }) =>
+        request<CatalogImportReport>("POST", "/v1/catalog/import", body),
     },
     customers: {
       list: (q?: { q?: string; limit?: number; offset?: number }) =>

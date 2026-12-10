@@ -29,6 +29,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
+import { CatalogImport } from "./catalog-import";
 
 type Kind = "number" | "int" | "percent" | "text" | "list" | "select" | "textarea";
 interface FieldDef {
@@ -170,6 +171,7 @@ export function CatalogPage() {
   const [editing, setEditing] = useState<CatalogItemDto | "new" | null>(null);
   const [pricing, setPricing] = useState<CatalogItemDto | null>(null);
   const [newList, setNewList] = useState(false);
+  const [importing, setImporting] = useState(false);
   const lists = useQuery({ queryKey: ["price-lists"], queryFn: api.catalog.priceLists });
   const items = useQuery({
     queryKey: ["catalog", category, q, showInactive, priceListId],
@@ -220,6 +222,11 @@ export function CatalogPage() {
             <Button variant="secondary" busy={xlsx.isPending} onClick={() => xlsx.mutate()}>
               {t.t("export.xlsx")}
             </Button>
+            {canWrite ? (
+              <Button variant="secondary" onClick={() => setImporting(true)}>
+                {t.t("catalog.import")}
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -404,6 +411,19 @@ export function CatalogPage() {
               toast.show(removed ? t.t("catalog.priceRemoved") : t.t("catalog.priceSaved"));
             }}
             onClose={() => setPricing(null)}
+          />
+        ) : null}
+      </Dialog>
+      <Dialog open={importing} title={t.t("catalog.importTitle")} onClose={() => setImporting(false)}>
+        {importing ? (
+          <CatalogImport
+            lists={lists.data?.items ?? []}
+            defaultListId={priceListId ?? list?.id ?? null}
+            onCancel={() => setImporting(false)}
+            onDone={async () => {
+              setImporting(false);
+              await refresh();
+            }}
           />
         ) : null}
       </Dialog>
