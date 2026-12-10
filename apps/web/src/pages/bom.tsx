@@ -8,12 +8,14 @@ import {
   type BomItemFacts,
   type BomProblem,
   type CatalogCategory,
+  type Combination,
   type PricedBom,
 } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import { Alert, Button, SelectField, TableScroll, TextField } from "@spark/ui";
 import { useId, useState } from "react";
 import { useApp } from "../lib/context";
+import { SuggestCombinations, type CombinationDefaults } from "./combinations";
 
 type T = ReturnType<typeof useApp>["t"];
 
@@ -291,6 +293,7 @@ export function BomEditor({
   costVisible,
   problems,
   errors,
+  defaults,
 }: {
   draft: BomDraft;
   onChange: (next: BomDraft) => void;
@@ -304,8 +307,11 @@ export function BomEditor({
   problems: readonly BomProblem[];
   /** Field errors by path ("bom.lines.2.quantity", "bom.discountPct", "bom"). */
   errors: Record<string, string>;
+  /** Starting targets for "suggest combinations". */
+  defaults: CombinationDefaults;
 }) {
   const { t } = useApp();
+  const [announce, setAnnounce] = useState("");
   const setLine = (key: string, patch: Partial<BomDraftLine>) =>
     onChange({
       ...draft,
@@ -313,6 +319,28 @@ export function BomEditor({
     });
   const remove = (key: string) => onChange({ ...draft, lines: draft.lines.filter((l) => l.key !== key) });
   const add = (line: BomDraftLine) => onChange({ ...draft, lines: [...draft.lines, line] });
+  /** A suggested combination replaces the panels, inverters and batteries; other lines stay. */
+  const useCombination = (c: Combination) => {
+    const main = new Set(["panel", "inverter", "battery"]);
+    const keep = draft.lines.filter(
+      (l) => l.kind === "custom" || !main.has(facts.get(l.itemId)?.category ?? ""),
+    );
+    const parts = [c.panel, c.inverter, c.storageInverter, c.battery].flatMap((p) =>
+      p
+        ? [
+            {
+              key: lineKey(),
+              kind: "item" as const,
+              itemId: p.itemId,
+              quantity: String(p.count),
+              discount: "",
+            },
+          ]
+        : [],
+    );
+    onChange({ ...draft, lines: [...parts, ...keep] });
+    setAnnounce(t.t("combo.used"));
+  };
 
   // priced lines in draft order: problems remove a line from the pricing, so match them by index
   const failed = new Set(problems.filter((p) => p.code !== "ITEM_INACTIVE").map((p) => p.line));
@@ -442,8 +470,12 @@ export function BomEditor({
       )}
       {errors.bom ? <p className="sp-field__error">{errors.bom}</p> : null}
 
+      <p className="sp-visually-hidden" aria-live="polite">
+        {announce}
+      </p>
       <AddItem items={items} onAdd={add} />
       <AddCustom costVisible={costVisible} onAdd={add} />
+      <SuggestCombinations facts={facts} defaults={defaults} onUse={useCombination} />
 
       {draft.lines.length > 0 ? (
         <div className="bom-summary">

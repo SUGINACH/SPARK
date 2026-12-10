@@ -563,3 +563,21 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- Suggested combinations (DES-03) ---- */
+
+.combo {
+  display: grid;
+  gap: var(--sp-space-3);
+  min-inline-size: 0;
+}
+.combo > * {
+  min-inline-size: 0;
+}
+.combo p {
+  margin: 0;
+}
+.combo-part {
+  display: block;
+  white-space: nowrap;
+}

@@ -162,6 +162,30 @@ describe("design form with a bill of quantities", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("suggests combinations from the catalog and puts the chosen one in the bill of quantities", async () => {
+    const { user } = setup();
+    await addItem(user, "installation");
+    await user.click(screen.getByRole("button", { name: "הצעת שילובים" }));
+    const panel = screen.getByRole("group", { name: "הצעת שילובים מהקטלוג" });
+    // the site's roof is filled in; 100 m² hold 44 panels of 2.25 m²
+    expect((within(panel).getByLabelText(/שטח גג/) as HTMLInputElement).value).toBe("100");
+    await user.type(within(panel).getByLabelText(/הספק סולארי/), "18");
+    await user.click(within(panel).getByRole("button", { name: "חיפוש שילובים" }));
+    expect(within(panel).getByText(/נמצאו/)).toBeTruthy();
+    // 18 kWp: 40 panels of 450 W; the 30 kW inverter allows 1.2, so one is enough
+    const table = within(panel).getByRole("region", { name: "טבלה: הצעת שילובים מהקטלוג" });
+    expect(within(table).getAllByText(/P-450/).length).toBeGreaterThan(0);
+    await user.click(within(table).getByRole("button", { name: /^שימוש בשילוב \D*1\D*$/ }));
+    const kwp = screen.getByLabelText(/הספק פאנלים/) as HTMLInputElement;
+    expect(kwp.value).toBe("18");
+    const bom = screen.getByRole("region", { name: "טבלה: כתב כמויות" });
+    expect((within(bom).getByLabelText(/כמות: .*P-450/) as HTMLInputElement).value).toBe("40");
+    expect((within(bom).getByLabelText(/כמות: .*H-30/) as HTMLInputElement).value).toBe("1");
+    // the installation line stays, and now follows 18 kWp
+    expect(within(bom).getByText(/לפי הספק המערכת/).textContent).toMatch(/18/);
+    expect(screen.getByText(/השילוב נכנס לכתב הכמויות/)).toBeTruthy();
+  });
+
   it("can switch to amounts typed by hand", async () => {
     const { onSubmit, user } = setup();
     await user.click(screen.getByLabelText("סכומים ידניים"));

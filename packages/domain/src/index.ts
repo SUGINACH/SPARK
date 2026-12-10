@@ -4,6 +4,7 @@ import { Id, Share } from "./primitives";
 
 export * from "./primitives";
 export * from "./catalog";
+export * from "./combinations";
 
 /**
  * Domain schemas shared by the API (validation, OpenAPI) and the clients (forms, types).

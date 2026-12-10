@@ -414,6 +414,11 @@ export function DesignForm({
               costVisible={catalog.costVisible}
               problems={priced.problems}
               errors={errors}
+              defaults={{
+                kwp: priced.system.kwp || null,
+                roofAreaM2,
+                storageKwh: priced.system.batteryKwh || null,
+              }}
             />
           </>
         ) : (

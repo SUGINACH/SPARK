@@ -320,6 +320,19 @@ test("the catalog keeps items, a dated price list and prices", async ({ page }, 
   expect((await download).suggestedFilename()).toBe("קטלוג ומחירון.xlsx");
 
   // a design priced from the catalog: the panels set its size and the roof check runs
+  const lists = await callApi<{ items: { id: string; name: string }[] }>(
+    page,
+    "GET",
+    "/v1/catalog/price-lists",
+  );
+  const listId = lists.items.find((l) => l.name === "מחירון בדיקה")!.id;
+  const inverter = await callApi<{ id: string }>(page, "POST", "/v1/catalog/items", {
+    category: "inverter",
+    manufacturer: "יצרן בדוי",
+    model: "G-20",
+    specs: { type: "grid", acKw: 20, mpptCount: 2, phases: 3, maxDcAcRatio: 1.3 },
+  });
+  await callApi(page, "PUT", `/v1/catalog/price-lists/${listId}/prices/${inverter.id}`, { saleIls: 9_000 });
   const customer = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
     kind: "business",
     name: "עסק לבדיקת כתב כמויות (בדוי)",
@@ -338,12 +351,25 @@ test("the catalog keeps items, a dated price list and prices", async ({ page }, 
   await page.getByRole("link", { name: "תכנון חדש" }).click();
   await expect(page.getByLabel("כתב כמויות מהקטלוג")).toBeChecked();
   const add = page.getByRole("group", { name: "הוספת פריט מהקטלוג" });
+  await add.getByLabel("קטגוריה").selectOption("panel");
   await add.getByLabel("כמות").fill("40");
   await add.getByRole("button", { name: "הוספה" }).click();
   await expect(page.getByLabel(/הספק פאנלים/)).toHaveValue("18.2");
-  await page.getByLabel(/הנחה באחוזים: .*P-455/).fill("5");
   await expect(page.getByText(/הפאנלים צריכים/)).toBeVisible();
   await expect(page.getByText(/יש פאנלים בכתב הכמויות, אבל אין ממיר/)).toBeVisible();
+
+  // a combination that fits the 60 m² roof, from the catalog's rules
+  await page.getByRole("button", { name: "הצעת שילובים" }).click();
+  const combos = page.getByRole("group", { name: "הצעת שילובים מהקטלוג" });
+  await expect(combos.getByLabel(/שטח גג/)).toHaveValue("60");
+  await combos.getByLabel(/הספק סולארי/).fill("10");
+  await combos.getByRole("button", { name: "חיפוש שילובים" }).click();
+  await expect(combos.getByText(/נמצאו/)).toBeVisible();
+  await expectAccessible(page);
+  await combos.getByRole("button", { name: /^שימוש בשילוב \D*1\D*$/ }).click();
+  // 22 panels of 455 W on one 20 kW inverter
+  await expect(page.getByLabel(/הספק פאנלים/)).toHaveValue("10.01");
+  await expect(page.getByText("הבדיקות שנתוני הקטלוג מאפשרים לא מצאו בעיה.")).toBeVisible();
   await page.getByLabel(/צריכה שנתית/).fill("40000");
   await page.getByLabel("סוג הנכס").selectOption("office");
   await expectAccessible(page);
@@ -351,8 +377,9 @@ test("the catalog keeps items, a dated price list and prices", async ({ page }, 
   await page.waitForURL(/\/designs\/[0-9a-f-]{36}$/);
   const bom = page.getByRole("region", { name: "טבלה: כתב כמויות" });
   await expect(bom.getByText("יצרן בדוי P-455")).toBeVisible();
-  // 40 × 520 less 5%, before VAT
-  await expect(page.getByText("19,760").first()).toBeVisible();
+  await expect(bom.getByText("יצרן בדוי G-20")).toBeVisible();
+  // 22 × 520 + 9,000, before VAT
+  await expect(page.getByText("20,440").first()).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
