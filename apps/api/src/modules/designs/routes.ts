@@ -1,4 +1,10 @@
-import { DesignInput, type CompanySettings, type DesignInputParsed, type DesignSummary } from "@spark/domain";
+import {
+  DesignInput,
+  DesignRequest,
+  type CompanySettings,
+  type DesignInputParsed,
+  type DesignSummary,
+} from "@spark/domain";
 import { designSensitivity, ENGINE_VERSION, type SensitivityMetrics } from "@spark/engine";
 import { israelRegulation } from "@spark/regulation";
 import { desc, eq } from "drizzle-orm";
@@ -9,7 +15,9 @@ import { customers, designs, loadProfiles, projects, proposalVersions, sites } f
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { todayInIsrael } from "../../util/today";
+import { canSeeCost } from "../catalog/routes";
 import { loadCompanySettings } from "../settings/routes";
+import { bomDto, componentsFromBom, inputDto, resolveBom, type StoredBom } from "./bom";
 import {
   evaluateProjectDesign,
   prepareProjectDesign,
@@ -110,34 +118,59 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
       tag: "Designs",
       permission: "projects:write",
       params: IdParams,
-      body: DesignInput,
+      body: DesignRequest,
       successStatus: 201,
     },
     async ({ params, body, principal, req, tx }) =>
       tx(async (t) => {
-        if (body.system.batteryKwh === 0 && body.capexExVat.storage > 0) {
+        const { project, customer, site } = await loadProjectContext(t, params.id);
+        const today = todayInIsrael();
+        // a bill of quantities sets the investment, and its panels and batteries set the system's size
+        let bom: StoredBom | null = null;
+        let input: DesignInputParsed;
+        if (body.bom) {
+          const resolved = await resolveBom(
+            t,
+            body.bom,
+            { kwp: body.system.kwp, batteryKwh: body.system.batteryKwh },
+            { roofAreaM2: site?.roofAreaM2 ?? null },
+            { canSeeCost: canSeeCost(principal), today },
+          );
+          bom = resolved.stored;
+          const { system, byGroup } = bom.priced;
+          input = {
+            ...body,
+            system: { ...body.system, kwp: system.kwp, batteryKwh: system.batteryKwh },
+            capexExVat: { ...byGroup },
+            bom: resolved.input,
+          };
+        } else {
+          input = { ...body, capexExVat: body.capexExVat!, bom: null };
+        }
+        if (input.system.batteryKwh === 0 && input.capexExVat.storage > 0) {
           throw new HttpError(
             400,
             "STORAGE_COST_WITHOUT_BATTERY",
             "A design without storage cannot carry a storage cost.",
           );
         }
-        const { project, customer, site } = await loadProjectContext(t, params.id);
         const settings: CompanySettings = await loadCompanySettings(t, principal.tenantId);
-        const meter = await meterFor(t, body, project.id);
-        const evaluated = evaluateProjectDesign(body, {
-          ...designContext(customer, site, settings, todayInIsrael()),
+        const meter = await meterFor(t, input, project.id);
+        const evaluated = evaluateProjectDesign(input, {
+          ...designContext(customer, site, settings, today),
           ...(meter ? { meter } : {}),
+          components: componentsFromBom(bom),
         });
         const [row] = await t
           .insert(designs)
           .values({
             tenantId: principal.tenantId,
             projectId: project.id,
-            name: body.name,
-            input: body,
+            name: input.name,
+            input,
             summary: evaluated.summary,
             result: evaluated.result,
+            bom,
             engineVersion: evaluated.result.engineVersion,
             regulationVersion: evaluated.result.regulationPack.version,
             createdBy: principal.userId,
@@ -145,9 +178,10 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
           .returning();
         await audit(t, principal, req.id, "create", "design", row!.id, {
           projectId: { from: null, to: project.id },
-          name: { from: null, to: body.name },
-          kwp: { from: null, to: body.system.kwp },
-          batteryKwh: { from: null, to: body.system.batteryKwh },
+          name: { from: null, to: input.name },
+          kwp: { from: null, to: input.system.kwp },
+          batteryKwh: { from: null, to: input.system.batteryKwh },
+          ...(bom ? { bomNetIls: { from: null, to: bom.priced.netIls } } : {}),
         });
         return designListDto(row!);
       }),
@@ -183,14 +217,16 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
       permission: "projects:read",
       params: IdParams,
     },
-    async ({ params, tx }) =>
+    async ({ params, principal, tx }) =>
       tx(async (t) => {
         const d = await loadDesign(t, params.id);
         const { project, customer } = await loadProjectContext(t, d.projectId);
+        const cost = canSeeCost(principal);
         return {
           ...designListDto(d),
-          input: d.input,
+          input: inputDto(DesignInput.parse(d.input), cost),
           result: d.result,
+          bom: d.bom ? bomDto(d.bom as StoredBom, cost) : null,
           projectTitle: project.title,
           customerName: customer.name,
           customerKind: customer.kind,
@@ -220,6 +256,7 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
         const prepared = prepareProjectDesign(input, {
           ...designContext(customer, site, settings, todayInIsrael(d.createdAt)),
           ...(meter ? { meter } : {}),
+          components: componentsFromBom(d.bom as StoredBom | null),
         });
         const r = designSensitivity(prepared.engine);
         const summary = d.summary as DesignSummary;

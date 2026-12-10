@@ -76,6 +76,8 @@ export interface ProposalData {
     annualPvKwh: number;
     selfConsumptionShare: number | null;
     holyBackup: boolean;
+    /** Main components from the design's bill of quantities (panels, inverters, batteries); empty without one. */
+    equipment?: { description: string; quantity: number; warrantyYears: number | null }[];
   };
   pricing: {
     lines: { description: string; amountExVat: number }[];

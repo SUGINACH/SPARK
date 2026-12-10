@@ -24,6 +24,10 @@ const LABELS = {
   annualPv: "ייצור שנתי צפוי, שנה ראשונה",
   selfConsumption: "שימוש עצמי בייצור",
   holyBackup: "גיבוי לשבת וחג",
+  equipment: "רכיבים עיקריים",
+  component: "רכיב",
+  quantity: "כמות",
+  warranty: "אחריות יצרן",
   yes: "כן",
   item: "פריט",
   amount: 'סכום (₪, לפני מע"מ)',
@@ -296,7 +300,16 @@ function renderSection(
           : []),
         ...(d.system.holyBackup ? [row(LABELS.holyBackup, LABELS.yes)] : []),
       ];
-      return `<section><h2>${merge(s.heading)}</h2><table><tbody>${rows.join("")}</tbody></table></section>`;
+      const equipment = d.system.equipment ?? [];
+      const parts = equipment.length
+        ? `<h3>${escapeHtml(LABELS.equipment)}</h3><table><thead><tr><th scope="col">${escapeHtml(LABELS.component)}</th><th scope="col" class="num">${escapeHtml(LABELS.quantity)}</th><th scope="col" class="num">${escapeHtml(LABELS.warranty)}</th></tr></thead><tbody>${equipment
+            .map(
+              (e) =>
+                `<tr><td><bdi>${escapeHtml(e.description)}</bdi></td><td class="num">${escapeHtml(he.number(e.quantity, 0))}</td><td class="num">${e.warrantyYears === null ? "" : escapeHtml(`${he.number(e.warrantyYears, 0)} ${LABELS.years}`)}</td></tr>`,
+            )
+            .join("")}</tbody></table>`
+        : "";
+      return `<section><h2>${merge(s.heading)}</h2><table><tbody>${rows.join("")}</tbody></table>${parts}</section>`;
     }
     case "pricing": {
       const p = d.pricing;

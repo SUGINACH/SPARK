@@ -1,9 +1,20 @@
-import type { LoadProfileDto } from "@spark/api-client";
-import { DesignInput, MeteringModel, PropertyType } from "@spark/domain";
+import type { CatalogItemDto, LoadProfileDto, PriceListDto } from "@spark/api-client";
+import {
+  bomChecks,
+  DesignRequest,
+  MeteringModel,
+  priceBom,
+  PropertyType,
+  type BomInputParsed,
+  type DesignInput,
+} from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import { Alert, Button, Checkbox, SelectField, TextField } from "@spark/ui";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { errorMessage, fieldErrors, useApp } from "../lib/context";
+import { BomEditor, itemFacts, lineKey, type BomDraft, type BomDraftLine } from "./bom";
+
+type CostMode = "bom" | "manual";
 
 type Draft = {
   name: string;
@@ -17,6 +28,8 @@ type Draft = {
   fitTrack: "staircase" | "accelerated";
   urbanPremium: boolean;
   holyBackup: boolean;
+  costMode: CostMode;
+  bom: BomDraft;
   capexPv: string;
   capexStorage: string;
   capexOther: string;
@@ -26,16 +39,66 @@ type Draft = {
   loanYears: string;
 };
 
+/** The catalog the bill of quantities is priced from, as the page loaded it. */
+export interface DesignCatalog {
+  items: CatalogItemDto[];
+  costVisible: boolean;
+  priceLists: PriceListDto[];
+  /** The version the items are priced in (null when the company has none). */
+  priceListId: string | null;
+  onPriceListChange: (id: string) => void;
+}
+
 const str = (v: number | undefined | null) => (v === undefined || v === null ? "" : String(v));
 /** Accepts "1,250.5" and "1250.5"; empty → undefined. */
 const num = (v: string): number | undefined => {
-  const t = v.replace(/[,\s₪]/g, "");
+  const t = v.replace(/[,\s₪%]/g, "");
   if (t === "") return undefined;
   const n = Number(t);
   return Number.isFinite(n) ? n : Number.NaN;
 };
+const pct = (v: string) => {
+  const n = num(v);
+  return n === undefined ? undefined : n / 100;
+};
+/** Percent as typed back from a share (0.05 → "5"), without float noise. */
+const pctText = (share: number | undefined | null) =>
+  share ? String(Math.round(share * 100 * 1e6) / 1e6) : "";
 
-function draftFrom(initial: DesignInput | undefined, name: string, profiles: LoadProfileDto[]): Draft {
+function bomDraftFrom(initial: DesignInput | undefined): BomDraft {
+  const b = initial?.bom;
+  if (!b) return { lines: [], discount: "" };
+  return {
+    discount: pctText(b.discountPct),
+    lines: b.lines.map((l): BomDraftLine =>
+      l.kind === "item"
+        ? {
+            key: lineKey(),
+            kind: "item",
+            itemId: l.itemId,
+            quantity: str(l.quantity),
+            discount: pctText(l.discountPct),
+          }
+        : {
+            key: lineKey(),
+            kind: "custom",
+            description: l.description,
+            unit: l.unit ?? "unit",
+            capexGroup: l.capexGroup,
+            quantity: str(l.quantity),
+            unitPrice: str(l.unitPriceIls),
+            unitCost: str(l.unitCostIls),
+          },
+    ),
+  };
+}
+
+function draftFrom(
+  initial: DesignInput | undefined,
+  name: string,
+  profiles: LoadProfileDto[],
+  catalogUsable: boolean,
+): Draft {
   const load = initial?.load;
   return {
     name,
@@ -48,6 +111,9 @@ function draftFrom(initial: DesignInput | undefined, name: string, profiles: Loa
     fitTrack: initial?.fitTrack ?? "staircase",
     urbanPremium: initial?.urbanPremium ?? false,
     holyBackup: initial?.holyBackup ?? false,
+    // a copy keeps the way its source was priced; a new design starts from the catalog when it has prices
+    costMode: initial ? (initial.bom ? "bom" : "manual") : catalogUsable ? "bom" : "manual",
+    bom: bomDraftFrom(initial),
     capexPv: str(initial?.capexExVat.pv),
     capexStorage: str(initial?.capexExVat.storage ?? 0),
     capexOther: str(initial?.capexExVat.other ?? 0),
@@ -58,11 +124,45 @@ function draftFrom(initial: DesignInput | undefined, name: string, profiles: Loa
   };
 }
 
-/** Design inputs. The server evaluates the design; the form only checks the shape (same schema as the API). */
+/** The bill of quantities as the schema takes it; with `lenient`, what cannot be read is left out (preview). */
+function bomCandidate(b: BomDraft, priceListId: string | null, lenient: boolean) {
+  const n = (v: string) => {
+    const x = num(v);
+    return lenient && x !== undefined && !(x > 0) ? undefined : x;
+  };
+  const share = (v: string) => {
+    const x = pct(v);
+    return lenient ? (x !== undefined && x >= 0 && x <= 1 ? x : 0) : (x ?? 0);
+  };
+  return {
+    priceListId,
+    discountPct: lenient ? Math.min(0.9, share(b.discount)) : share(b.discount),
+    lines: b.lines.map((l) =>
+      l.kind === "item"
+        ? { kind: "item" as const, itemId: l.itemId, quantity: n(l.quantity), discountPct: share(l.discount) }
+        : {
+            kind: "custom" as const,
+            description: l.description,
+            unit: l.unit,
+            capexGroup: l.capexGroup,
+            quantity: n(l.quantity),
+            unitPriceIls: lenient ? Math.max(0, num(l.unitPrice) || 0) : num(l.unitPrice),
+            unitCostIls: num(l.unitCost) ?? null,
+          },
+    ),
+  };
+}
+
+/**
+ * Design inputs. The investment is priced from a bill of quantities (DES-02) or entered as amounts. The server
+ * evaluates the design and prices the bill of quantities again; the form previews it with the same function.
+ */
 export function DesignForm({
   initial,
   defaultName,
   profiles = [],
+  catalog,
+  roofAreaM2 = null,
   onSubmit,
   onCancel,
 }: {
@@ -70,43 +170,63 @@ export function DesignForm({
   defaultName: string;
   /** Meter files saved on the project. */
   profiles?: LoadProfileDto[];
-  onSubmit: (input: DesignInput) => Promise<void>;
+  /** The catalog for a bill of quantities; without it the investment is entered as amounts. */
+  catalog?: DesignCatalog;
+  /** The site's roof area, for the roof check. */
+  roofAreaM2?: number | null;
+  onSubmit: (input: DesignRequest) => Promise<void>;
   onCancel: () => void;
 }) {
   const { t } = useApp();
-  const [d, setD] = useState<Draft>(() => draftFrom(initial, defaultName, profiles));
+  const usable = !!catalog && catalog.items.some((i) => i.active && i.price);
+  const [d, setD] = useState<Draft>(() => draftFrom(initial, defaultName, profiles, usable));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
+  const bomMode = d.costMode === "bom" && !!catalog;
+  const facts = useMemo(() => itemFacts(catalog?.items ?? []), [catalog?.items]);
+  const priceListId = catalog?.priceListId ?? null;
+  const priced = useMemo(
+    () =>
+      priceBom(bomCandidate(d.bom, priceListId, true) as BomInputParsed, facts, {
+        kwp: Math.max(0, num(d.kwp) || 0),
+        batteryKwh: Math.max(0, num(d.batteryKwh) || 0),
+      }),
+    [d.bom, facts, d.kwp, d.batteryKwh, priceListId],
+  );
+  const checks = useMemo(() => bomChecks(priced, facts, { roofAreaM2 }), [priced, facts, roofAreaM2]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const pct = (v: string) => {
-      const n = num(v);
-      return n === undefined ? undefined : n / 100;
-    };
     // without a battery the storage fields are hidden, and what they still hold must not be sent
-    const battery = num(d.batteryKwh) ?? 0;
-    const candidate = {
+    const battery = bomMode ? priced.system.batteryKwh : (num(d.batteryKwh) ?? 0);
+    const kwp = bomMode ? priced.system.kwp : num(d.kwp);
+    const common = {
       name: d.name,
       load:
         d.source === "annual"
           ? { kind: "annual", annualKwh: num(d.annualKwh), propertyType: d.propertyType || undefined }
           : { kind: "meter", profileId: d.source, propertyType: d.propertyType || undefined },
-      system: { kwp: num(d.kwp), batteryKwh: battery },
+      system: { kwp, batteryKwh: battery },
       metering: d.metering,
       fitTrack: d.fitTrack,
       urbanPremium: d.urbanPremium,
       holyBackup: d.holyBackup && battery > 0,
-      capexExVat: {
-        pv: num(d.capexPv),
-        storage: battery > 0 ? (num(d.capexStorage) ?? 0) : 0,
-        other: num(d.capexOther) ?? 0,
-      },
       loan: d.loan ? { fraction: pct(d.loanFraction), rate: pct(d.loanRate), years: num(d.loanYears) } : null,
     };
-    const parsed = DesignInput.safeParse(candidate);
+    const candidate = bomMode
+      ? { ...common, bom: bomCandidate(d.bom, catalog!.priceListId, false) }
+      : {
+          ...common,
+          capexExVat: {
+            pv: num(d.capexPv),
+            storage: battery > 0 ? (num(d.capexStorage) ?? 0) : 0,
+            other: num(d.capexOther) ?? 0,
+          },
+        };
+    const parsed = DesignRequest.safeParse(candidate);
     const next: Record<string, string> = {};
     if (!parsed.success) {
       for (const i of parsed.error.issues) {
@@ -116,14 +236,22 @@ export function DesignForm({
             ? t.t("errors.required")
             : t.t("errors.invalid");
       }
+      if (bomMode && d.bom.lines.length === 0) next.bom = t.t("bom.required");
+    } else if (bomMode) {
+      if (priced.problems.length > 0) next.bom = t.t("errors.code.BOM_INVALID");
+      if (parsed.data.system.kwp + parsed.data.system.batteryKwh <= 0)
+        next["system.kwp"] = t.t("errors.required");
     } else if (
-      (parsed.data.system.kwp > 0 && parsed.data.capexExVat.pv <= 0) ||
+      (parsed.data.system.kwp > 0 && (parsed.data.capexExVat?.pv ?? 0) <= 0) ||
       parsed.data.system.kwp + parsed.data.system.batteryKwh <= 0
     ) {
       next["capexExVat.pv"] = t.t("errors.required");
     }
     setErrors(next);
-    if (!parsed.success || Object.keys(next).length > 0) return;
+    if (!parsed.success || Object.keys(next).length > 0) {
+      setFailure(t.t("errors.validation"));
+      return;
+    }
     setBusy(true);
     setFailure(null);
     try {
@@ -136,7 +264,9 @@ export function DesignForm({
     }
   }
 
-  const hasBattery = (num(d.batteryKwh) ?? 0) > 0;
+  const hasBattery = (bomMode ? priced.system.batteryKwh : (num(d.batteryKwh) ?? 0)) > 0;
+  const fromPanels = bomMode && priced.system.kwpFromPanels;
+  const fromBatteries = bomMode && priced.system.kwhFromBatteries;
   return (
     <form className="sp-form" onSubmit={submit} noValidate>
       <TextField
@@ -184,7 +314,9 @@ export function DesignForm({
       <div className="sp-form__row">
         <TextField
           label={t.t("designs.kwp")}
-          value={d.kwp}
+          hint={fromPanels ? t.t("designs.fromPanels") : undefined}
+          value={fromPanels ? String(priced.system.kwp) : d.kwp}
+          readOnly={fromPanels}
           onChange={(e) => set("kwp", e.target.value)}
           error={errors["system.kwp"]}
           inputMode="decimal"
@@ -192,8 +324,9 @@ export function DesignForm({
         />
         <TextField
           label={t.t("designs.batteryKwh")}
-          hint={t.t("designs.batteryHint")}
-          value={d.batteryKwh}
+          hint={fromBatteries ? t.t("designs.fromBatteries") : t.t("designs.batteryHint")}
+          value={fromBatteries ? String(priced.system.batteryKwh) : d.batteryKwh}
+          readOnly={fromBatteries}
           onChange={(e) => set("batteryKwh", e.target.value)}
           error={errors["system.batteryKwh"]}
           inputMode="decimal"
@@ -233,35 +366,92 @@ export function DesignForm({
           onChange={(e) => set("holyBackup", e.target.checked)}
         />
       ) : null}
-      <div className="sp-form__row">
-        <TextField
-          label={t.t("designs.capexPv")}
-          value={d.capexPv}
-          onChange={(e) => set("capexPv", e.target.value)}
-          error={errors["capexExVat.pv"]}
-          inputMode="decimal"
-          dir="ltr"
-        />
-        {hasBattery ? (
-          <TextField
-            label={t.t("designs.capexStorage")}
-            value={d.capexStorage}
-            onChange={(e) => set("capexStorage", e.target.value)}
-            error={errors["capexExVat.storage"]}
-            inputMode="decimal"
-            dir="ltr"
-          />
+
+      <fieldset className="settings-group design-costs">
+        <legend>{t.t("designs.costs")}</legend>
+        {catalog ? (
+          <div className="choice-row" role="radiogroup" aria-label={t.t("designs.costMode")}>
+            {(["bom", "manual"] as const).map((m) => (
+              <label key={m} className="choice">
+                <input
+                  type="radio"
+                  name="costMode"
+                  value={m}
+                  checked={d.costMode === m}
+                  onChange={() => set("costMode", m)}
+                />
+                {t.t(`designs.costMode.${m}`)}
+              </label>
+            ))}
+          </div>
         ) : null}
-      </div>
-      <TextField
-        label={t.t("designs.capexOther")}
-        optionalLabel={t.t("common.optional")}
-        value={d.capexOther}
-        onChange={(e) => set("capexOther", e.target.value)}
-        error={errors["capexExVat.other"]}
-        inputMode="decimal"
-        dir="ltr"
-      />
+        {bomMode ? (
+          <>
+            {catalog.priceLists.length > 0 && catalog.priceListId ? (
+              <SelectField
+                label={t.t("catalog.priceList")}
+                value={catalog.priceListId}
+                onChange={(e) => catalog.onPriceListChange(e.target.value)}
+                options={catalog.priceLists.map((l) => ({
+                  value: l.id,
+                  label: `${t.t("catalog.priceListOption", {
+                    name: l.name,
+                    date: t.date(`${l.validFrom}T12:00:00Z`),
+                  })}${l.current ? ` (${t.t("catalog.current")})` : ""}`,
+                }))}
+              />
+            ) : (
+              <Alert tone="info" title={t.t("bom.noPriceList")} />
+            )}
+            {!usable && catalog.priceListId ? <Alert tone="info" title={t.t("designs.noCatalog")} /> : null}
+            <BomEditor
+              draft={d.bom}
+              onChange={(b) => set("bom", b)}
+              items={catalog.items}
+              facts={facts}
+              priced={priced}
+              checks={checks}
+              costVisible={catalog.costVisible}
+              problems={priced.problems}
+              errors={errors}
+            />
+          </>
+        ) : (
+          <>
+            {catalog && !usable ? <p className="sp-muted">{t.t("designs.noCatalog")}</p> : null}
+            <div className="sp-form__row">
+              <TextField
+                label={t.t("designs.capexPv")}
+                value={d.capexPv}
+                onChange={(e) => set("capexPv", e.target.value)}
+                error={errors["capexExVat.pv"]}
+                inputMode="decimal"
+                dir="ltr"
+              />
+              {hasBattery ? (
+                <TextField
+                  label={t.t("designs.capexStorage")}
+                  value={d.capexStorage}
+                  onChange={(e) => set("capexStorage", e.target.value)}
+                  error={errors["capexExVat.storage"]}
+                  inputMode="decimal"
+                  dir="ltr"
+                />
+              ) : null}
+            </div>
+            <TextField
+              label={t.t("designs.capexOther")}
+              optionalLabel={t.t("common.optional")}
+              value={d.capexOther}
+              onChange={(e) => set("capexOther", e.target.value)}
+              error={errors["capexExVat.other"]}
+              inputMode="decimal"
+              dir="ltr"
+            />
+          </>
+        )}
+      </fieldset>
+
       <Checkbox
         label={t.t("designs.loan")}
         checked={d.loan}

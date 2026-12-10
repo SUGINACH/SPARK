@@ -445,3 +445,121 @@
     margin-block-end: var(--sp-space-5);
   }
 }
+
+/* ---- Design editor and bill of quantities (DES-02) ---- */
+
+.design-editor {
+  max-inline-size: 72rem;
+}
+.design-costs {
+  display: grid;
+  gap: var(--sp-space-4);
+  /* a fieldset is as wide as its widest content by default; the table scrolls inside it instead */
+  min-inline-size: 0;
+}
+.design-editor .sp-form > *,
+.design-costs > *,
+.bom > * {
+  min-inline-size: 0;
+}
+.sp-input[readonly] {
+  background: var(--sp-paper);
+  border-style: dashed;
+}
+.design-costs > .sp-field {
+  max-inline-size: 32rem;
+}
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-space-2) var(--sp-space-5);
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-space-2);
+  min-block-size: var(--sp-target);
+  cursor: pointer;
+}
+.choice input {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  accent-color: var(--sp-accent);
+}
+.bom {
+  display: grid;
+  gap: var(--sp-space-4);
+}
+.bom > .sp-button {
+  justify-self: start;
+}
+.bom-table th[scope="row"] {
+  font-weight: 500;
+  min-inline-size: 12rem;
+}
+.bom-table td {
+  vertical-align: top;
+}
+.bom-table__category,
+.bom-table__note {
+  display: block;
+  color: var(--sp-muted);
+  font-size: var(--sp-step--1);
+  font-weight: 400;
+}
+.bom-table__input {
+  inline-size: 6.5rem;
+}
+.bom-table__input--narrow {
+  inline-size: 4.5rem;
+}
+.bom-table .sp-field__error {
+  display: block;
+}
+.bom-add {
+  display: grid;
+  gap: var(--sp-space-3);
+}
+.bom-add h4,
+.bom-facts h4 {
+  margin: 0;
+  font-size: var(--sp-step-0);
+}
+.bom-add__row {
+  display: grid;
+  gap: var(--sp-space-3);
+  grid-template-columns: minmax(10rem, 1fr) minmax(16rem, 2fr) minmax(6rem, 0.6fr) auto;
+  align-items: end;
+}
+.bom-summary {
+  display: grid;
+  gap: var(--sp-space-5);
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  align-items: start;
+  margin-block-start: var(--sp-space-4);
+}
+.bom-totals {
+  display: grid;
+  gap: var(--sp-space-3);
+}
+.bom-totals__net dt,
+.bom-totals__net dd {
+  color: var(--sp-ink);
+  font-weight: 700;
+}
+.bom-facts,
+.bom-checks {
+  display: grid;
+  gap: var(--sp-space-2);
+}
+.bom-checks p {
+  margin: 0;
+}
+.bom-note {
+  font-size: var(--sp-step--1);
+}
+@media (max-width: 767px) {
+  .bom-add__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -53,6 +53,8 @@ export function versionDto(v: VersionRow) {
     input: v.input,
     pricing: snap.data.pricing,
     summary: snap.summary,
+    /** The whole discount off the price list (the bill of quantities' and the proposal's); null without one. */
+    effectiveDiscountPct: snap.effectiveDiscountPct ?? null,
   };
 }
 
@@ -309,7 +311,11 @@ export function registerProposalRoutes(app: FastifyInstance, deps: AppDeps, regi
         const cur = await currentVersion(t, p);
         if (cur.status !== "draft") throw invalidState(cur.status, "submitted");
         const settings = await loadCompanySettings(t, principal.tenantId);
-        const discount = (cur.input as { discountPct?: number }).discountPct ?? 0;
+        // the whole discount off the price list, when the design has a bill of quantities
+        const discount =
+          (cur.snapshot as VersionSnapshot).effectiveDiscountPct ??
+          (cur.input as { discountPct?: number }).discountPct ??
+          0;
         const needsApproval = discount > settings.proposals.discountApprovalThreshold;
         const status: ProposalStatus = needsApproval ? "pendingApproval" : "approved";
         const [v] = await t

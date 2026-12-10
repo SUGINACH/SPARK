@@ -16,6 +16,7 @@ import { meterWorkbook } from "../../export/meter-workbook";
 import { attachment, buildXlsx, XLSX_TYPE } from "../../export/xlsx";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { loadDesign, loadProjectContext } from "../designs/routes";
+import type { StoredBom } from "../designs/bom";
 import type { StoredDesignResult } from "../designs/evaluate";
 import { holyBackupFor, loadProfile, type ProfileQuality } from "../load-profiles/routes";
 
@@ -61,6 +62,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
           summary: d.summary as DesignSummary,
           result: d.result as StoredDesignResult,
           meterName,
+          bom: d.bom ? { stored: d.bom as StoredBom, costVisible: canSeeCost(principal) } : null,
         });
         await audit(t, principal, req.id, "export", "design", d.id, null);
         return { bytes: buildXlsx(sheets), name: fileName(d.name, "xlsx") };

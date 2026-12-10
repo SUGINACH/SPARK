@@ -105,6 +105,24 @@ describe("proposal templates", () => {
     expect(signed).toContain("abababababababab");
   });
 
+  it("lists the main components of a bill of quantities, isolated and escaped", () => {
+    const withEquipment: ProposalData = {
+      ...sample,
+      system: {
+        ...sample.system,
+        equipment: [
+          { description: "Maker <PV-550>", quantity: 182, warrantyYears: 25 },
+          { description: "Maker HY-50", quantity: 2, warrantyYears: null },
+        ],
+      },
+    };
+    const html = renderProposal(defaultTemplate("standard")!, withEquipment).html;
+    expect(html).toContain("רכיבים עיקריים");
+    expect(html).toContain("<bdi>Maker &lt;PV-550&gt;</bdi>");
+    expect(html).toContain("25 שנים");
+    expect(renderProposal(defaultTemplate("standard")!, sample).html).not.toContain("רכיבים עיקריים");
+  });
+
   it("drops conditional content when it does not apply", () => {
     const noBattery: ProposalData = {
       ...sample,

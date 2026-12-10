@@ -1,5 +1,6 @@
 import type { DesignInputParsed, DesignSummary } from "@spark/domain";
 import type { Translator, MessageKey } from "@spark/i18n";
+import type { StoredBom } from "../modules/designs/bom";
 import type { StoredDesignResult } from "../modules/designs/evaluate";
 import type { Cell, SheetSpec } from "./xlsx";
 
@@ -48,6 +49,98 @@ export interface DesignForExport {
   summary: DesignSummary;
   result: StoredDesignResult;
   meterName: string | null;
+  /** The bill of quantities; cost and margin columns only when the reader may see them. */
+  bom: { stored: StoredBom; costVisible: boolean } | null;
+}
+
+/** A check in words; names are plain here (the workbook drops directional marks anyway). */
+export function checkText(
+  t: Translator,
+  c: { code: string; params: Record<string, string | number> },
+): string {
+  return t.t(`check.${c.code}` as MessageKey, c.params);
+}
+
+/** The bill of quantities sheet (DES-02): every line, then the totals, the checks under the title. */
+function bomSheet(t: Translator, name: string, b: StoredBom, costVisible: boolean): SheetSpec {
+  const p = b.priced;
+  const label = (k: MessageKey): Cell => ({ v: t.t(k), s: "label" });
+  const lineRows = p.lines.map((l): Cell[] => [
+    l.category ? t.t(`catalog.category.${l.category}` as MessageKey) : t.t("bom.customTag"),
+    l.description,
+    l.sku,
+    t.t(`catalog.unit.${l.unit}` as MessageKey),
+    l.count === null ? null : { v: l.count, s: "dec2" },
+    { v: l.quantity, s: "dec2" },
+    { v: l.unitPriceIls, s: "ils2" },
+    l.discountPct > 0 ? { v: l.discountPct, s: "pct" } : null,
+    { v: l.netIls, s: "ils2" },
+    ...(costVisible
+      ? [
+          l.costIls === null ? null : ({ v: l.costIls, s: "ils2" } as Cell),
+          l.costIls === null ? null : ({ v: l.netIls - l.costIls, s: "ils2" } as Cell),
+        ]
+      : []),
+  ]);
+  const total = (k: MessageKey, v: number | null, style: "ils2" | "pct" = "ils2"): Cell[] => [
+    null,
+    label(k),
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    v === null ? null : { v, s: style },
+  ];
+  const totals: Cell[][] = [
+    [],
+    total("bom.listTotal", p.listIls),
+    ...(p.linesNetIls < p.listIls ? [total("bom.lineDiscounts", -(p.listIls - p.linesNetIls))] : []),
+    ...(p.discountPct > 0 ? [total("bom.discountAllAmount", -p.discountIls)] : []),
+    total("bom.net", p.netIls),
+    ...(["pv", "storage", "other"] as const)
+      .filter((g) => p.byGroup[g] > 0)
+      .map((g) => total(`bom.group.${g}`, p.byGroup[g])),
+    ...(costVisible && p.costIls !== null ? [total("bom.cost", p.costIls)] : []),
+    ...(costVisible && p.marginIls !== null ? [total("bom.margin", p.marginIls)] : []),
+  ];
+  const notes = [
+    ...(b.priceList
+      ? [t.t("bom.priceListUsed", { name: b.priceList.name, date: dateOf(t, b.priceList.validFrom) })]
+      : []),
+    ...(costVisible && p.marginIls === null && p.linesWithoutCost > 0
+      ? [t.t("bom.marginMissing", { n: String(p.linesWithoutCost) })]
+      : []),
+    ...(b.checks.length > 0
+      ? [`${t.t("bom.checks")}: ${b.checks.map((c) => checkText(t, c)).join(" ")}`]
+      : [t.t("bom.checksOk")]),
+    t.t("bom.checksNote"),
+  ];
+  return {
+    name: t.t("export.bom"),
+    title: `${name}: ${t.t("export.bom")}`,
+    notes,
+    columns: [
+      { header: t.t("catalog.category"), width: 16 },
+      { header: t.t("bom.col.item"), width: 36 },
+      { header: t.t("catalog.sku"), width: 14 },
+      { header: t.t("catalog.unit"), width: 12 },
+      { header: t.t("bom.col.count"), width: 10 },
+      { header: t.t("bom.col.billed"), width: 12 },
+      { header: t.t("bom.col.unitPrice"), width: 14 },
+      { header: t.t("bom.col.discount"), width: 10 },
+      { header: t.t("bom.col.amount"), width: 16 },
+      ...(costVisible
+        ? [
+            { header: t.t("bom.col.cost"), width: 16 },
+            { header: t.t("bom.col.margin"), width: 16 },
+          ]
+        : []),
+    ],
+    rows: [...lineRows, ...totals],
+    filter: false,
+  };
 }
 
 /** The design workbook (F-07): summary with inputs and assumptions, the cash flow, the energy and the rules. */
@@ -200,6 +293,7 @@ export function designWorkbook(t: Translator, d: DesignForExport): SheetSpec[] {
       rows: summaryRows,
       filter: false,
     },
+    ...(d.bom ? [bomSheet(t, d.name, d.bom.stored, d.bom.costVisible)] : []),
     {
       name: t.t("export.cashflow"),
       title: `${d.name}: ${t.t("designs.cashflow")}`,

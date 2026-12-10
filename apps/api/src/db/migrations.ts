@@ -556,6 +556,11 @@ grant select, insert, update on catalog_items, price_lists to app_user;
 grant select, insert, update, delete on prices to app_user;
 `;
 
+/** A design's bill of quantities, priced when the design was made (DES-02). */
+const m0008 = String.raw`
+alter table designs add column bom jsonb;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -564,6 +569,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0005_portal_lookup_policy", sql: m0005 },
   { id: "0006_team", sql: m0006 },
   { id: "0007_catalog", sql: m0007 },
+  { id: "0008_design_bom", sql: m0008 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */

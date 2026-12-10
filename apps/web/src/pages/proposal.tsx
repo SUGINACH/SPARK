@@ -117,6 +117,10 @@ export function ProposalPage() {
             ...(v.pricing.discountPct > 0
               ? [{ label: t.t("proposals.discount"), value: t.percent(v.pricing.discountPct, 1) }]
               : []),
+            // with a bill of quantities, its own discounts count too
+            ...(v.effectiveDiscountPct !== null && v.effectiveDiscountPct > v.pricing.discountPct + 1e-9
+              ? [{ label: t.t("proposals.effectiveDiscount"), value: t.percent(v.effectiveDiscountPct, 1) }]
+              : []),
             { label: t.t("proposals.validUntil"), value: t.date(`${v.validUntil}T12:00:00Z`) },
             { label: t.t("designs.npv"), value: t.ils(v.summary.npvIls) },
             {

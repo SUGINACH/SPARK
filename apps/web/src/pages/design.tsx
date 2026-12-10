@@ -18,7 +18,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
-import { DesignForm } from "./design-form";
+import { BomView } from "./bom";
 import { SensitivitySection } from "./sensitivity";
 
 const TONE = {
@@ -35,15 +35,9 @@ export function DesignPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [copying, setCopying] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const design = useQuery({ queryKey: ["design", id], queryFn: () => api.designs.get(id) });
   const projectId = design.data?.projectId;
-  const profiles = useQuery({
-    queryKey: ["load-profiles", projectId],
-    queryFn: () => api.loadProfiles.list(projectId!),
-    enabled: !!projectId,
-  });
   const xlsx = useMutation({
     mutationFn: async () =>
       saveBlob(await api.designs.exportXlsx(id), safeFileName(design.data?.name ?? "", "xlsx")),
@@ -68,9 +62,12 @@ export function DesignPage() {
         lead={t.t("designs.forProject", { project: d.projectTitle, customer: d.customerName })}
         action={
           <div className="sp-cluster">
-            <Button variant="secondary" onClick={() => setCopying(true)}>
+            <Link
+              className="sp-button sp-button--secondary"
+              to={`/projects/${d.projectId}/designs/new?from=${d.id}`}
+            >
               {t.t("designs.copy")}
-            </Button>
+            </Link>
             <Button variant="secondary" busy={xlsx.isPending} onClick={() => xlsx.mutate()}>
               {t.t("export.xlsx")}
             </Button>
@@ -92,21 +89,6 @@ export function DesignPage() {
 
       <Results d={d} />
 
-      <Dialog open={copying} title={t.t("designs.copy")} onClose={() => setCopying(false)}>
-        <DesignForm
-          profiles={profiles.data?.items ?? []}
-          initial={d.input}
-          defaultName={`${d.name} (2)`}
-          onCancel={() => setCopying(false)}
-          onSubmit={async (input) => {
-            const created = await api.designs.create(d.projectId, input);
-            await qc.invalidateQueries({ queryKey: ["designs", d.projectId] });
-            setCopying(false);
-            toast.show(t.t("designs.created"));
-            navigate(`/designs/${created.id}`);
-          }}
-        />
-      </Dialog>
       <Dialog open={deleting} title={t.t("designs.delete")} onClose={() => setDeleting(false)}>
         <p>{t.t("designs.deleteConfirm")}</p>
         {remove.error ? <Alert title={errorMessage(t, remove.error)} /> : null}
@@ -174,6 +156,12 @@ function Results({ d }: { d: DesignDetail }) {
           ]}
         />
       </Section>
+
+      {d.bom ? (
+        <Section title={t.t("designs.bom")}>
+          <BomView bom={d.bom} />
+        </Section>
+      ) : null}
 
       <Section title={t.t("designs.cashflow")}>
         <CashflowChart

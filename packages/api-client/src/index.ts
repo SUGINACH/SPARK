@@ -8,8 +8,12 @@ import type {
   CompanySettings,
   ContactInput,
   CustomerInput,
+  BomCheck,
   DesignInput,
+  DesignRequest,
   DesignSummary,
+  PricedBom,
+  PricedBomLine,
   InvitationInput,
   LoadProfileInput,
   MemberPatch,
@@ -290,6 +294,20 @@ export interface DesignDetail extends DesignDto {
     /** The company assumptions the design was evaluated with (absent on designs saved before they were kept). */
     settings?: CompanySettings;
   };
+  /** The bill of quantities as priced when the design was made, or null (DES-02). */
+  bom: DesignBomDto | null;
+}
+
+/** A priced bill of quantities; cost and margin are null (and absent per line) without `catalog:cost`. */
+export interface DesignBomDto {
+  priceList: { id: string; name: string; validFrom: string } | null;
+  checks: BomCheck[];
+  costVisible: boolean;
+  priced: Omit<PricedBom, "lines" | "linesWithoutCost"> & {
+    lines: (Omit<PricedBomLine, "unitCostIls" | "costIls"> &
+      Partial<Pick<PricedBomLine, "unitCostIls" | "costIls">>)[];
+    linesWithoutCost: number | null;
+  };
 }
 
 export type SensitivityVariable =
@@ -405,6 +423,8 @@ export interface ProposalVersionDto {
   input: ProposalInput;
   pricing: ProposalPricing;
   summary: DesignSummary;
+  /** The whole discount off the price list (the bill of quantities' and the proposal's); null before it was kept. */
+  effectiveDiscountPct: number | null;
 }
 export interface ProposalDto {
   id: string;
@@ -619,7 +639,7 @@ export function createApiClient(options: ClientOptions) {
     designs: {
       list: (projectId: string) =>
         request<{ items: DesignDto[] }>("GET", `/v1/projects/${projectId}/designs`),
-      create: (projectId: string, input: DesignInput) =>
+      create: (projectId: string, input: DesignRequest) =>
         request<DesignDto>("POST", `/v1/projects/${projectId}/designs`, input),
       get: (id: string) => request<DesignDetail>("GET", `/v1/designs/${id}`),
       sensitivity: (id: string) => request<DesignSensitivity>("GET", `/v1/designs/${id}/sensitivity`),

@@ -9,6 +9,7 @@ import { proposalEvents, proposals, proposalVersions, tenants } from "../../db/s
 import { HttpError, notFound } from "../../http/errors";
 import { sha256 } from "../../util/hash";
 import { todayInIsrael } from "../../util/today";
+import { componentsFromBom, type StoredBom } from "../designs/bom";
 import { evaluateProjectDesign, type StoredDesignResult } from "../designs/evaluate";
 import { designContext, loadDesign, loadProjectContext, meterFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
@@ -28,6 +29,44 @@ export interface VersionSnapshot {
   templateId: string;
   /** Economics at the proposal's price (the design's when there is no discount). */
   summary: DesignSummary;
+  /**
+   * The whole discount off the price list: the bill of quantities' discounts and the proposal's together.
+   * It decides whether the version needs approval. Absent in versions made before bills of quantities.
+   */
+  effectiveDiscountPct?: number;
+}
+
+/** The main components of a bill of quantities, for the proposal: panels, inverters, then batteries. */
+export function equipmentOf(b: StoredBom | null): NonNullable<ProposalData["system"]["equipment"]> {
+  if (!b) return [];
+  const order = ["panel", "inverter", "battery"] as const;
+  const units = new Map<string, number>();
+  for (const l of b.priced.lines) {
+    if (l.itemId && l.count !== null && order.includes(l.category as (typeof order)[number])) {
+      units.set(l.itemId, (units.get(l.itemId) ?? 0) + l.count);
+    }
+  }
+  return order.flatMap((category) =>
+    [...units].flatMap(([id, quantity]) => {
+      const item = b.items[id];
+      if (!item || item.category !== category) return [];
+      const w = item.specs.warrantyYears;
+      return [
+        {
+          description: `${item.manufacturer} ${item.model}`,
+          quantity,
+          warrantyYears: typeof w === "number" ? w : null,
+        },
+      ];
+    }),
+  );
+}
+
+/** The discount off the price list once the proposal's discount is added to the bill of quantities' own. */
+export function effectiveDiscount(b: StoredBom | null, proposalDiscount: number): number {
+  if (!b || b.priced.listIls <= 0) return proposalDiscount;
+  const share = 1 - (b.priced.netIls * (1 - proposalDiscount)) / b.priced.listIls;
+  return Math.round(share * 1e6) / 1e6;
 }
 
 export function addDays(isoDate: string, days: number): string {
@@ -129,6 +168,7 @@ export async function buildVersion(
 
   const designInput = DesignInput.parse(design.input);
   const stored = design.result as StoredDesignResult;
+  const bom = (design.bom as StoredBom | null) ?? null;
   let summary = design.summary as DesignSummary;
   let result = stored;
   if (input.discountPct > 0) {
@@ -147,6 +187,7 @@ export async function buildVersion(
         ...designContext(customer, site, stored.settings ?? settings, todayInIsrael(design.createdAt)),
         ...(meter ? { meter } : {}),
         replacementBaseExVat: { pv: designInput.capexExVat.pv, storage: designInput.capexExVat.storage },
+        components: componentsFromBom(bom),
       },
     );
     summary = evaluated.summary;
@@ -206,6 +247,7 @@ export async function buildVersion(
       annualPvKwh: summary.annualPvKwh,
       selfConsumptionShare: summary.selfConsumptionShare,
       holyBackup: designInput.holyBackup,
+      equipment: equipmentOf(bom),
     },
     pricing: {
       lines,
@@ -236,12 +278,13 @@ export async function buildVersion(
     versions: { engine: design.engineVersion, regulation: design.regulationVersion },
   };
   const html = renderProposal(template, data).html;
+  const effectiveDiscountPct = effectiveDiscount(bom, input.discountPct);
   return {
-    snapshot: { data, templateId: template.id, summary },
+    snapshot: { data, templateId: template.id, summary, effectiveDiscountPct },
     html,
     sha: sha256(html),
     validUntil,
-    needsApproval: input.discountPct > settings.proposals.discountApprovalThreshold,
+    needsApproval: effectiveDiscountPct > settings.proposals.discountApprovalThreshold,
   };
 }
 

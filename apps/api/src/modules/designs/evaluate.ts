@@ -23,6 +23,7 @@ import {
   type HourlySeries,
 } from "@spark/engine";
 import { israelLocalities, israelRegulation } from "@spark/regulation";
+import type { BomComponents } from "./bom";
 
 /** Something the server decided on the user's behalf; shown with the result (codes are translated in the UI). */
 export interface Assumption {
@@ -37,7 +38,10 @@ export interface Assumption {
     | "TARIFF_DEFAULT"
     | "EXISTING_PV_SAME_YIELD"
     | "BASE_YEAR"
-    | "OPEX_NOT_SET";
+    | "OPEX_NOT_SET"
+    | "BATTERY_FROM_CATALOG"
+    | "BATTERY_POWER"
+    | "PANELS_FROM_CATALOG";
   params?: Record<string, string | number>;
 }
 
@@ -66,6 +70,8 @@ export interface DesignContext {
    * discount lowers today's price, not the price of an inverter in year 14).
    */
   replacementBaseExVat?: { pv: number; storage: number };
+  /** What the components in the design's bill of quantities set instead of the company's assumptions. */
+  components?: BomComponents;
 }
 
 export interface StoredDesignResult extends DesignResult {
@@ -216,17 +222,34 @@ export function prepareProjectDesign(input: DesignInputParsed, c: DesignContext)
   }
 
   const kwh = input.system.batteryKwh;
-  const battery =
-    kwh > 0
-      ? {
-          nominalKwh: kwh,
-          depthOfDischarge: s.battery.depthOfDischarge,
-          chargeEfficiency: s.battery.chargeEfficiency,
-          dischargeEfficiency: s.battery.dischargeEfficiency,
-          cRate: s.battery.cRate,
-          inverterKw: input.system.batteryInverterKw ?? kwh * s.battery.cRate,
-        }
-      : null;
+  // the batteries and panels listed in the bill of quantities, where the catalog has their data
+  const listedBattery = kwh > 0 ? c.components?.battery : undefined;
+  const listedPanels = input.system.kwp > 0 ? c.components?.panels : undefined;
+  let battery: EngineDesignInput["system"]["battery"] = null;
+  if (kwh > 0) {
+    const cRate = listedBattery?.cRate ?? s.battery.cRate;
+    // one efficiency each way from the round trip, when the catalog gives it
+    const oneWay = listedBattery?.roundTripEfficiency ? Math.sqrt(listedBattery.roundTripEfficiency) : null;
+    const byRate = kwh * cRate;
+    const inverterKw =
+      input.system.batteryInverterKw ??
+      (listedBattery?.storageInverterKw ? Math.min(byRate, listedBattery.storageInverterKw) : byRate);
+    battery = {
+      nominalKwh: kwh,
+      depthOfDischarge: listedBattery?.depthOfDischarge ?? s.battery.depthOfDischarge,
+      chargeEfficiency: oneWay ?? s.battery.chargeEfficiency,
+      dischargeEfficiency: oneWay ?? s.battery.dischargeEfficiency,
+      cRate,
+      inverterKw,
+    };
+    if (listedBattery) {
+      assumptions.push({ code: "BATTERY_FROM_CATALOG", params: { models: listedBattery.models.join(", ") } });
+      assumptions.push({ code: "BATTERY_POWER", params: { kw: Math.round(inverterKw * 10) / 10 } });
+    }
+  }
+  if (listedPanels && listedPanels.degradationAnnual !== null) {
+    assumptions.push({ code: "PANELS_FROM_CATALOG", params: { models: listedPanels.models.join(", ") } });
+  }
 
   const base = c.replacementBaseExVat ?? { pv: input.capexExVat.pv, storage: input.capexExVat.storage };
   const replacements: { year: number; costExVat: number; label: string }[] = [];
@@ -271,7 +294,10 @@ export function prepareProjectDesign(input: DesignInputParsed, c: DesignContext)
     connectionRequestDate: input.connectionRequestDate ?? c.today,
     fit: { track: input.fitTrack },
     urbanPremium: { eligible: input.urbanPremium },
-    degradation: { pvAnnual: s.production.pvDegradationAnnual, batteryAnnual: s.battery.degradationAnnual },
+    degradation: {
+      pvAnnual: listedPanels?.degradationAnnual ?? s.production.pvDegradationAnnual,
+      batteryAnnual: listedBattery?.degradationAnnual ?? s.battery.degradationAnnual,
+    },
     finance: {
       horizonYears: f.horizonYears,
       firstYear,

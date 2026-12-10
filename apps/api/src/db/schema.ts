@@ -143,6 +143,8 @@ export const designs = pgTable("designs", {
   input: jsonb("input").notNull(),
   summary: jsonb("summary").notNull(),
   result: jsonb("result").notNull(),
+  /** The bill of quantities as priced when the design was made (`StoredBom`), or null. */
+  bom: jsonb("bom"),
   engineVersion: text("engine_version").notNull(),
   regulationVersion: text("regulation_version").notNull(),
   createdBy: uuid("created_by"),

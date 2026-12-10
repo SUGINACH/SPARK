@@ -23,7 +23,6 @@ import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
 import { MAX_COMPARED } from "../lib/limits";
 import { readTextFile } from "../lib/time";
-import { DesignForm } from "./design-form";
 import { STATUS_TONE } from "./proposal";
 import { ProposalForm } from "./proposal-form";
 
@@ -264,16 +263,9 @@ function OwnerField({ projectId, ownerUserId }: { projectId: string; ownerUserId
 
 function Designs({ projectId }: { projectId: string }) {
   const { api, t } = useApp();
-  const toast = useToast();
-  const qc = useQueryClient();
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const list = useQuery({ queryKey: ["designs", projectId], queryFn: () => api.designs.list(projectId) });
-  const profiles = useQuery({
-    queryKey: ["load-profiles", projectId],
-    queryFn: () => api.loadProfiles.list(projectId),
-  });
   const items = list.data?.items ?? [];
   // only designs still listed count (one may have been deleted since it was ticked)
   const chosen = picked.filter((id) => items.some((d) => d.id === id));
@@ -283,9 +275,9 @@ function Designs({ projectId }: { projectId: string }) {
     <Section
       title={t.t("designs.title")}
       action={
-        <Button variant="secondary" onClick={() => setCreating(true)}>
+        <Link className="sp-button sp-button--secondary" to={`/projects/${projectId}/designs/new`}>
           {t.t("designs.new")}
-        </Button>
+        </Link>
       }
     >
       {list.isLoading ? <Loading label={t.t("common.loading")} /> : null}
@@ -369,21 +361,6 @@ function Designs({ projectId }: { projectId: string }) {
           </span>
         </div>
       ) : null}
-      <Dialog open={creating} title={t.t("designs.new")} onClose={() => setCreating(false)}>
-        <DesignForm
-          profiles={profiles.data?.items ?? []}
-          // a string parameter: a saved name must not carry the directional marks used around numbers
-          defaultName={t.t("designs.defaultName", { n: String(items.length + 1) })}
-          onCancel={() => setCreating(false)}
-          onSubmit={async (input) => {
-            const created = await api.designs.create(projectId, input);
-            await qc.invalidateQueries({ queryKey: ["designs", projectId] });
-            setCreating(false);
-            toast.show(t.t("designs.created"));
-            navigate(`/designs/${created.id}`);
-          }}
-        />
-      </Dialog>
     </Section>
   );
 }

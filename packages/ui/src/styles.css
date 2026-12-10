@@ -359,6 +359,8 @@ a {
 
 /* ---------- Tables ---------- */
 .sp-table-wrap {
+  /* contains absolutely positioned content (visually hidden labels), which would otherwise widen the page */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--sp-line);
   border-radius: var(--sp-radius-panel);

@@ -70,8 +70,10 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await page.getByRole("link", { name: "חזרה לפרויקט" }).click();
   await expect(profiles.getByText("main-meter")).toBeVisible();
 
-  // a design on the measured year, evaluated by the server
-  await page.getByRole("button", { name: "תכנון חדש" }).click();
+  // a design on the measured year, evaluated by the server; no catalog yet, so the costs are typed
+  await page.getByRole("link", { name: "תכנון חדש" }).click();
+  await page.waitForURL(/\/designs\/new$/);
+  await expect(page.getByLabel("סכומים ידניים")).toBeChecked();
   await expect(page.getByLabel("מקור הצריכה")).toHaveValue(/[0-9a-f-]{36}/);
   await page.getByLabel("סוג הנכס (להשלמת שעות חסרות)").selectOption("yeshiva_dormitory");
   await page.getByLabel(/הספק פאנלים/).fill("100");
@@ -101,7 +103,8 @@ test("a customer, a site and a project move through the pipeline", async ({ page
 
   // a second design from this one, without storage
   const firstDesign = page.url();
-  await page.getByRole("button", { name: "חלופה חדשה על בסיס זו" }).click();
+  await page.getByRole("link", { name: "חלופה חדשה על בסיס זו" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "חלופה חדשה על בסיס חלופה 1" })).toBeVisible();
   await page.getByLabel(/קיבולת אגירה/).fill("0");
   await page.getByRole("button", { name: "חישוב ושמירה" }).click();
   await page.waitForURL((u) => /\/designs\/[0-9a-f-]{36}$/.test(u.pathname) && u.href !== firstDesign);
@@ -315,6 +318,42 @@ test("the catalog keeps items, a dated price list and prices", async ({ page }, 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "ייצוא ל-Excel" }).click();
   expect((await download).suggestedFilename()).toBe("קטלוג ומחירון.xlsx");
+
+  // a design priced from the catalog: the panels set its size and the roof check runs
+  const customer = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "business",
+    name: "עסק לבדיקת כתב כמויות (בדוי)",
+    vatReclaim: true,
+  });
+  const site = await callApi<{ id: string }>(page, "POST", `/v1/customers/${customer.id}/sites`, {
+    name: "גג",
+    roofAreaM2: 60,
+  });
+  const project = await callApi<{ id: string }>(page, "POST", "/v1/projects", {
+    customerId: customer.id,
+    siteId: site.id,
+    title: "מערכת מהקטלוג",
+  });
+  await page.goto(`/projects/${project.id}`);
+  await page.getByRole("link", { name: "תכנון חדש" }).click();
+  await expect(page.getByLabel("כתב כמויות מהקטלוג")).toBeChecked();
+  const add = page.getByRole("group", { name: "הוספת פריט מהקטלוג" });
+  await add.getByLabel("כמות").fill("40");
+  await add.getByRole("button", { name: "הוספה" }).click();
+  await expect(page.getByLabel(/הספק פאנלים/)).toHaveValue("18.2");
+  await page.getByLabel(/הנחה באחוזים: .*P-455/).fill("5");
+  await expect(page.getByText(/הפאנלים צריכים/)).toBeVisible();
+  await expect(page.getByText(/יש פאנלים בכתב הכמויות, אבל אין ממיר/)).toBeVisible();
+  await page.getByLabel(/צריכה שנתית/).fill("40000");
+  await page.getByLabel("סוג הנכס").selectOption("office");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "חישוב ושמירה" }).click();
+  await page.waitForURL(/\/designs\/[0-9a-f-]{36}$/);
+  const bom = page.getByRole("region", { name: "טבלה: כתב כמויות" });
+  await expect(bom.getByText("יצרן בדוי P-455")).toBeVisible();
+  // 40 × 520 less 5%, before VAT
+  await expect(page.getByText("19,760").first()).toBeVisible();
+  await expectAccessible(page);
   expect(problems).toEqual([]);
 });
 
