@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+# Native shells
+apps/desktop/src-tauri/target/
+apps/mobile/android/.gradle/
+apps/mobile/ios/App/Pods/
+# Local data files must never be committed (customer data, IEC exports)
+*.local.csv
+*.local.xlsx
+/tmp/

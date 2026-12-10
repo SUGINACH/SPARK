@@ -1,0 +1,765 @@
+{
+ "$comment": "Ported from the prototype (cities.js, branch unified-server). Coordinates are approximate (a few km; 0.1 deg ~ 0.4 min of sunset time). urbanPremiumEligible is unknown until loaded from the official list.",
+ "source": "prototype:cities.js",
+ "coordinatesAccuracy": "approximate",
+ "localities": [
+  {
+   "name": "תל אביב-יפו",
+   "lat": 32.0853,
+   "lon": 34.7818,
+   "aliases": [
+    "תל אביב",
+    "יפו",
+    "תא"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "ירושלים",
+   "lat": 31.7683,
+   "lon": 35.2137,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "חיפה",
+   "lat": 32.794,
+   "lon": 34.9896,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "ראשון לציון",
+   "lat": 31.973,
+   "lon": 34.7925,
+   "aliases": [
+    "ראשלצ"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "פתח תקווה",
+   "lat": 32.084,
+   "lon": 34.8878,
+   "aliases": [
+    "פתח תקוה",
+    "פת"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אשדוד",
+   "lat": 31.8044,
+   "lon": 34.6553,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "נתניה",
+   "lat": 32.3215,
+   "lon": 34.8532,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "באר שבע",
+   "lat": 31.2518,
+   "lon": 34.7913,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "בני ברק",
+   "lat": 32.0834,
+   "lon": 34.833,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "חולון",
+   "lat": 32.0158,
+   "lon": 34.7874,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "רמת גן",
+   "lat": 32.0684,
+   "lon": 34.8248,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אשקלון",
+   "lat": 31.6688,
+   "lon": 34.5743,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "רחובות",
+   "lat": 31.8928,
+   "lon": 34.8113,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "בת ים",
+   "lat": 32.0231,
+   "lon": 34.7503,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "הרצליה",
+   "lat": 32.1663,
+   "lon": 34.8436,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "כפר סבא",
+   "lat": 32.175,
+   "lon": 34.9066,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "חדרה",
+   "lat": 32.434,
+   "lon": 34.9196,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מודיעין-מכבים-רעות",
+   "lat": 31.8969,
+   "lon": 35.0104,
+   "aliases": [
+    "מודיעין",
+    "מודיעין מכבים רעות"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "לוד",
+   "lat": 31.9467,
+   "lon": 34.8903,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "רמלה",
+   "lat": 31.929,
+   "lon": 34.873,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "נצרת",
+   "lat": 32.6996,
+   "lon": 35.3035,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "עכו",
+   "lat": 32.9281,
+   "lon": 35.082,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "רעננה",
+   "lat": 32.1848,
+   "lon": 34.8713,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "הוד השרון",
+   "lat": 32.15,
+   "lon": 34.889,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "בית שמש",
+   "lat": 31.747,
+   "lon": 34.9881,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אילת",
+   "lat": 29.5577,
+   "lon": 34.9519,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "טבריה",
+   "lat": 32.7959,
+   "lon": 35.53,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "צפת",
+   "lat": 32.9646,
+   "lon": 35.496,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "כרמיאל",
+   "lat": 32.919,
+   "lon": 35.29,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "עפולה",
+   "lat": 32.6078,
+   "lon": 35.2897,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "נתיבות",
+   "lat": 31.42,
+   "lon": 34.588,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "שדרות",
+   "lat": 31.525,
+   "lon": 34.596,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "דימונה",
+   "lat": 31.07,
+   "lon": 35.033,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "ערד",
+   "lat": 31.2589,
+   "lon": 35.2128,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית שמונה",
+   "lat": 33.2078,
+   "lon": 35.57,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "נהריה",
+   "lat": 33.0058,
+   "lon": 35.0942,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית גת",
+   "lat": 31.61,
+   "lon": 34.764,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "יבנה",
+   "lat": 31.878,
+   "lon": 34.739,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "גבעתיים",
+   "lat": 32.0722,
+   "lon": 34.812,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית אונו",
+   "lat": 32.063,
+   "lon": 34.855,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אור יהודה",
+   "lat": 32.03,
+   "lon": 34.851,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "ראש העין",
+   "lat": 32.0956,
+   "lon": 34.9566,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "נס ציונה",
+   "lat": 31.93,
+   "lon": 34.798,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית אתא",
+   "lat": 32.8,
+   "lon": 35.1,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית ביאליק",
+   "lat": 32.83,
+   "lon": 35.08,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית מוצקין",
+   "lat": 32.835,
+   "lon": 35.077,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית ים",
+   "lat": 32.85,
+   "lon": 35.069,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "נשר",
+   "lat": 32.77,
+   "lon": 35.04,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "טירת כרמל",
+   "lat": 32.76,
+   "lon": 34.97,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "זכרון יעקב",
+   "lat": 32.57,
+   "lon": 34.95,
+   "aliases": [
+    "זיכרון יעקב"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "פרדס חנה-כרכור",
+   "lat": 32.47,
+   "lon": 34.97,
+   "aliases": [
+    "פרדס חנה",
+    "כרכור"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קיסריה",
+   "lat": 32.5,
+   "lon": 34.9,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "יקנעם",
+   "lat": 32.66,
+   "lon": 35.11,
+   "aliases": [
+    "יקנעם עילית"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מגדל העמק",
+   "lat": 32.68,
+   "lon": 35.24,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "בית שאן",
+   "lat": 32.5,
+   "lon": 35.5,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מעלות-תרשיחא",
+   "lat": 33.017,
+   "lon": 35.27,
+   "aliases": [
+    "מעלות",
+    "תרשיחא"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "סחנין",
+   "lat": 32.865,
+   "lon": 35.3,
+   "aliases": [
+    "סכנין"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אום אל-פחם",
+   "lat": 32.519,
+   "lon": 35.153,
+   "aliases": [
+    "אום אל פחם"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "טייבה",
+   "lat": 32.266,
+   "lon": 35.01,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "טירה",
+   "lat": 32.233,
+   "lon": 34.95,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קלנסווה",
+   "lat": 32.28,
+   "lon": 34.98,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "כפר קאסם",
+   "lat": 32.115,
+   "lon": 34.977,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "רהט",
+   "lat": 31.393,
+   "lon": 34.754,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אופקים",
+   "lat": 31.315,
+   "lon": 34.62,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "ירוחם",
+   "lat": 30.989,
+   "lon": 34.93,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מצפה רמון",
+   "lat": 30.61,
+   "lon": 34.8,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מעלה אדומים",
+   "lat": 31.777,
+   "lon": 35.299,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אריאל",
+   "lat": 32.105,
+   "lon": 35.17,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מודיעין עילית",
+   "lat": 31.93,
+   "lon": 35.04,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "ביתר עילית",
+   "lat": 31.697,
+   "lon": 35.12,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אלעד",
+   "lat": 32.052,
+   "lon": 34.951,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית מלאכי",
+   "lat": 31.73,
+   "lon": 34.745,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "גדרה",
+   "lat": 31.81,
+   "lon": 34.777,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "כפר יונה",
+   "lat": 32.317,
+   "lon": 34.935,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אבן יהודה",
+   "lat": 32.27,
+   "lon": 34.89,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "תל מונד",
+   "lat": 32.25,
+   "lon": 34.92,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "שוהם",
+   "lat": 31.997,
+   "lon": 34.945,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "סביון",
+   "lat": 32.05,
+   "lon": 34.87,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "רמת השרון",
+   "lat": 32.146,
+   "lon": 34.839,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית טבעון",
+   "lat": 32.72,
+   "lon": 35.12,
+   "aliases": [
+    "טבעון"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "נוף הגליל",
+   "lat": 32.7,
+   "lon": 35.32,
+   "aliases": [
+    "נצרת עילית"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "ראש פינה",
+   "lat": 32.97,
+   "lon": 35.543,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קצרין",
+   "lat": 32.99,
+   "lon": 35.69,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מטולה",
+   "lat": 33.28,
+   "lon": 35.58,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "שלומי",
+   "lat": 33.075,
+   "lon": 35.145,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "יהוד-מונוסון",
+   "lat": 32.033,
+   "lon": 34.892,
+   "aliases": [
+    "יהוד"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קריית עקרון",
+   "lat": 31.857,
+   "lon": 34.821,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "באר יעקב",
+   "lat": 31.942,
+   "lon": 34.835,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מזכרת בתיה",
+   "lat": 31.853,
+   "lon": 34.845,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "גן יבנה",
+   "lat": 31.787,
+   "lon": 34.705,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "להבים",
+   "lat": 31.37,
+   "lon": 34.81,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "עומר",
+   "lat": 31.265,
+   "lon": 34.85,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מיתר",
+   "lat": 31.33,
+   "lon": 34.93,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "קדימה-צורן",
+   "lat": 32.28,
+   "lon": 34.915,
+   "aliases": [
+    "קדימה",
+    "צורן"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אור עקיבא",
+   "lat": 32.505,
+   "lon": 34.92,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "חריש",
+   "lat": 32.46,
+   "lon": 35.05,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "גבעת שמואל",
+   "lat": 32.078,
+   "lon": 34.853,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "אזור",
+   "lat": 32.023,
+   "lon": 34.8,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "גני תקווה",
+   "lat": 32.06,
+   "lon": 34.873,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "דליית אל-כרמל",
+   "lat": 32.693,
+   "lon": 35.05,
+   "aliases": [
+    "דאלית אל כרמל"
+   ],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "עוספיא",
+   "lat": 32.72,
+   "lon": 35.07,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "מבשרת ציון",
+   "lat": 31.801,
+   "lon": 35.15,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  },
+  {
+   "name": "גבעת זאב",
+   "lat": 31.86,
+   "lon": 35.17,
+   "aliases": [],
+   "urbanPremiumEligible": null
+  }
+ ]
+}

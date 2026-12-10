@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+**/dist
+**/coverage
+**/.turbo
+**/node_modules
+# Product documents are hand-formatted (RTL wrappers, tables)
+docs/
+*.md
+tools/golden/fixtures/
+packages/regulation/packs/

@@ -1,0 +1,74 @@
+// @ts-check
+import js from "@eslint/js";
+import globals from "globals";
+import tseslint from "typescript-eslint";
+
+/**
+ * Client bundles must never include the full engine (docs/product/02 §5.3, ADR-0003).
+ * Client apps may import only @spark/engine-lite.
+ */
+const clientRestrictedImports = {
+  "no-restricted-imports": [
+    "error",
+    {
+      paths: [
+        {
+          name: "@spark/engine",
+          message: "The full engine is server-only (ADR-0003). Use @spark/engine-lite or the API.",
+        },
+      ],
+      patterns: [
+        {
+          group: ["@spark/engine/*"],
+          message: "The full engine is server-only (ADR-0003).",
+        },
+      ],
+    },
+  ],
+};
+
+export default tseslint.config(
+  {
+    ignores: [
+      "**/dist/**",
+      "**/coverage/**",
+      "**/node_modules/**",
+      "**/.turbo/**",
+      "docs/product/verification/**",
+      "**/src-tauri/target/**",
+      "**/android/**",
+      "**/ios/**",
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: "module",
+      globals: { ...globals.node },
+    },
+    rules: {
+      // Lesson from the prototype: undefined globals broke pages at runtime.
+      "no-undef": "off", // handled by TypeScript for .ts files; enabled for .js below
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "no-console": ["error", { allow: ["warn", "error"] }],
+      eqeqeq: ["error", "always"],
+      "prefer-const": "error",
+    },
+  },
+  {
+    files: ["**/*.js", "**/*.mjs", "**/*.cjs"],
+    rules: { "no-undef": "error", "no-console": "off" },
+  },
+  {
+    files: ["scripts/**", "tools/**"],
+    rules: { "no-console": "off" },
+  },
+  {
+    files: ["apps/web/**", "apps/desktop/**", "apps/mobile/**", "packages/ui/**", "packages/engine-lite/**"],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: clientRestrictedImports,
+  },
+);
