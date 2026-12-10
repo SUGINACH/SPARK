@@ -4,7 +4,9 @@ import type {
   CustomerInput,
   DesignInput,
   DesignSummary,
+  InvitationInput,
   LoadProfileInput,
+  MemberPatch,
   Permission,
   PortalSignInput,
   ProjectInput,
@@ -53,6 +55,65 @@ export interface Me {
   roles: Role[];
   permissions: Permission[];
   subject: string;
+}
+
+export interface TeamMember {
+  userId: string;
+  email: string;
+  displayName: string | null;
+  roles: Role[];
+  active: boolean;
+  joinedAt: string;
+  disabledAt: string | null;
+  /** The signed-in person. */
+  self: boolean;
+  /** Projects this member is responsible for. */
+  projects: number;
+}
+
+export type InvitationStatus = "open" | "accepted" | "revoked" | "expired";
+
+export interface InvitationDto {
+  id: string;
+  email: string;
+  roles: Role[];
+  status: InvitationStatus;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+}
+
+export interface Team {
+  members: TeamMember[];
+  invitations: InvitationDto[];
+}
+
+/** An active member, to assign work to. */
+export interface MemberOption {
+  userId: string;
+  email: string;
+  displayName: string | null;
+}
+
+export interface CompanyChoice {
+  tenantId: string;
+  name: string;
+  roles: Role[];
+}
+
+export interface InvitationPreview {
+  status: "open" | "used" | "revoked" | "expired";
+  company: string | null;
+  email: string | null;
+  roles: Role[];
+  expiresAt: string | null;
+}
+
+export interface InvitationAccepted {
+  tenantId: string;
+  company: string;
+  roles: Role[];
+  alreadyMember: boolean;
 }
 
 export interface CustomerDto extends CustomerInput {
@@ -360,7 +421,7 @@ export function createApiClient(options: ClientOptions) {
     const headers: Record<string, string> = {};
     if (session) {
       headers.authorization = `Bearer ${session.token}`;
-      headers["x-tenant-id"] = session.tenantId;
+      if (session.tenantId) headers["x-tenant-id"] = session.tenantId;
     }
     let res: Response;
     try {
@@ -389,7 +450,8 @@ export function createApiClient(options: ClientOptions) {
     if (body !== undefined) headers["content-type"] = "application/json";
     if (session) {
       headers.authorization = `Bearer ${session.token}`;
-      headers["x-tenant-id"] = session.tenantId;
+      // empty before the person has chosen or joined a company (identity-only endpoints)
+      if (session.tenantId) headers["x-tenant-id"] = session.tenantId;
     }
     let res: Response;
     try {
@@ -427,6 +489,29 @@ export function createApiClient(options: ClientOptions) {
 
   return {
     me: () => request<Me>("GET", "/v1/me"),
+    /** The companies the signed-in person can work in (no company needs to be chosen yet). */
+    companies: () => request<{ items: CompanyChoice[] }>("GET", "/v1/me/companies"),
+    team: {
+      get: () => request<Team>("GET", "/v1/team"),
+      invite: (input: InvitationInput) =>
+        request<{ invitation: InvitationDto; token: string }>("POST", "/v1/invitations", input),
+      revoke: (id: string) => request<InvitationDto>("POST", `/v1/invitations/${id}/revoke`),
+      update: (userId: string, patch: MemberPatch) =>
+        request<{ userId: string; roles: Role[]; active: boolean; disabledAt: string | null }>(
+          "PATCH",
+          `/v1/members/${userId}`,
+          patch,
+        ),
+      transfer: (userId: string, toUserId: string) =>
+        request<{ projects: number }>("POST", `/v1/members/${userId}/transfer`, { toUserId }),
+    },
+    members: {
+      list: () => request<{ items: MemberOption[] }>("GET", "/v1/members"),
+    },
+    invitations: {
+      preview: (token: string) => request<InvitationPreview>("POST", "/v1/invitations/preview", { token }),
+      accept: (token: string) => request<InvitationAccepted>("POST", "/v1/invitations/accept", { token }),
+    },
     customers: {
       list: (q?: { q?: string; limit?: number; offset?: number }) =>
         request<Page<CustomerDto>>("GET", `/v1/customers${qs({ ...q })}`),

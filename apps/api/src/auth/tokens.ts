@@ -10,6 +10,8 @@ export interface Identity {
   /** The identity provider's subject (users.external_id). */
   subject: string;
   email?: string;
+  /** The provider's `email_verified` claim, when it sends one. */
+  emailVerified?: boolean;
   name?: string;
 }
 
@@ -22,6 +24,7 @@ function identityOf(payload: JWTPayload): Identity {
   return {
     subject: payload.sub,
     ...(typeof payload.email === "string" ? { email: payload.email } : {}),
+    ...(typeof payload.email_verified === "boolean" ? { emailVerified: payload.email_verified } : {}),
     ...(typeof payload.name === "string" ? { name: payload.name } : {}),
   };
 }
@@ -55,6 +58,7 @@ export function oidcVerifier(options: { issuer: string; audience: string; jwksUr
 export async function mintDevToken(secret: string, identity: Identity, expiresIn = "1h"): Promise<string> {
   return new SignJWT({
     ...(identity.email ? { email: identity.email } : {}),
+    ...(identity.emailVerified !== undefined ? { email_verified: identity.emailVerified } : {}),
     ...(identity.name ? { name: identity.name } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })

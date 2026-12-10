@@ -1,7 +1,7 @@
 import { hasPermission, Role, type Permission } from "@spark/domain";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import type { TokenVerifier } from "../auth/tokens";
+import type { Identity, TokenVerifier } from "../auth/tokens";
 import type { PdfRenderer } from "../modules/proposals/pdf";
 import { withTenant, type Database, type Tx } from "../db/database";
 import { forbidden, HttpError, unauthorized } from "./errors";
@@ -63,6 +63,8 @@ export interface OpenApiOperation {
   successStatus: number;
   /** No bearer token or company header: authorised by a token in the path (customer portal). */
   public?: boolean;
+  /** A bearer token but no company header: the signed-in person before they choose a company. */
+  identityOnly?: boolean;
 }
 
 export class RouteRegistry {
@@ -85,15 +87,18 @@ function parseOrThrow<T>(schema: z.ZodType<T> | undefined, data: unknown, where:
 
 const TenantHeader = z.uuid();
 
-async function authenticate(req: FastifyRequest, deps: AppDeps): Promise<Principal> {
+async function verifyIdentity(req: FastifyRequest, deps: AppDeps): Promise<Identity> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) throw unauthorized();
-  let identity;
   try {
-    identity = await deps.verifier.verify(header.slice(7));
+    return await deps.verifier.verify(header.slice(7));
   } catch {
     throw unauthorized("Invalid or expired token.");
   }
+}
+
+async function authenticate(req: FastifyRequest, deps: AppDeps): Promise<Principal> {
+  const identity = await verifyIdentity(req, deps);
   const tenant = TenantHeader.safeParse(req.headers["x-tenant-id"]);
   if (!tenant.success)
     throw new HttpError(400, "TENANT_REQUIRED", "The X-Tenant-Id header (company id) is required.");
@@ -201,6 +206,55 @@ export function definePublicRoute<B = undefined, P = undefined>(
       const result = await handler({
         req,
         reply,
+        body: parseOrThrow(spec.body, req.body, "request body"),
+        params: parseOrThrow(spec.params, req.params, "path parameters"),
+      });
+      reply.code(spec.successStatus ?? 200);
+      return result ?? null;
+    },
+  });
+}
+
+export interface IdentityContext<B, P> {
+  req: FastifyRequest;
+  reply: FastifyReply;
+  identity: Identity;
+  body: B;
+  params: P;
+}
+
+/**
+ * A route for the signed-in person before a company is chosen (their companies, joining by invitation):
+ * a verified bearer token, no company header and no membership. The handler reaches company data only
+ * through the database functions made for it. Rate-limited like the portal.
+ */
+export function defineIdentityRoute<B = undefined, P = undefined>(
+  app: FastifyInstance,
+  deps: AppDeps,
+  registry: RouteRegistry,
+  spec: Omit<RouteSpec<B, undefined, P>, "permission" | "query"> & { rateLimitPerMinute?: number },
+  handler: (ctx: IdentityContext<B, P>) => Promise<unknown>,
+): void {
+  registry.operations.push({
+    method: spec.method.toLowerCase(),
+    path: spec.url.replace(/:(\w+)/g, "{$1}"),
+    summary: spec.summary,
+    tag: spec.tag,
+    ...(spec.body ? { body: z.toJSONSchema(spec.body, { io: "input", unrepresentable: "any" }) } : {}),
+    ...(spec.params ? { params: z.toJSONSchema(spec.params, { io: "input", unrepresentable: "any" }) } : {}),
+    successStatus: spec.successStatus ?? 200,
+    identityOnly: true,
+  });
+  app.route({
+    method: spec.method,
+    url: spec.url,
+    config: { rateLimit: { max: spec.rateLimitPerMinute ?? 30, timeWindow: "1 minute" } },
+    handler: async (req, reply) => {
+      const identity = await verifyIdentity(req, deps);
+      const result = await handler({
+        req,
+        reply,
+        identity,
         body: parseOrThrow(spec.body, req.body, "request body"),
         params: parseOrThrow(spec.params, req.params, "path parameters"),
       });

@@ -15,6 +15,7 @@ import { activities, customers, projects, sites } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { loadCustomer } from "../customers/routes";
+import { isActiveMember } from "../team/routes";
 
 type ProjectRow = typeof projects.$inferSelect;
 type ActivityRow = typeof activities.$inferSelect;
@@ -59,6 +60,14 @@ async function checkSite(tx: Tx, siteId: string | null | undefined, customerId: 
     .from(sites)
     .where(and(eq(sites.id, siteId), eq(sites.customerId, customerId)));
   if (!s) throw new HttpError(400, "INVALID_SITE", "The site does not belong to this customer.");
+}
+
+/** A project's owner must be an active member of the company. */
+async function checkOwner(t: Tx, ownerUserId: string | null | undefined): Promise<void> {
+  if (!ownerUserId) return;
+  if (!(await isActiveMember(t, ownerUserId))) {
+    throw new HttpError(400, "NOT_ACTIVE_MEMBER", "The project owner must be an active member.");
+  }
 }
 
 const ProjectListQuery = ListQuery.extend({
@@ -114,9 +123,12 @@ export function registerProjectRoutes(app: FastifyInstance, deps: AppDeps, regis
       tx(async (t) => {
         await loadCustomer(t, body.customerId);
         await checkSite(t, body.siteId, body.customerId);
+        // the person who opens a project is responsible for it until someone else is named (CRM-03)
+        const ownerUserId = body.ownerUserId ?? principal.userId;
+        await checkOwner(t, ownerUserId);
         const [row] = await t
           .insert(projects)
-          .values({ ...body, tenantId: principal.tenantId, stage: "lead" })
+          .values({ ...body, ownerUserId, tenantId: principal.tenantId, stage: "lead" })
           .returning();
         await audit(t, principal, req.id, "create", "project", row!.id, diff(null, projectDto(row!)));
         return projectDto(row!);
@@ -167,6 +179,7 @@ export function registerProjectRoutes(app: FastifyInstance, deps: AppDeps, regis
       tx(async (t) => {
         const before = await loadProject(t, params.id);
         await checkSite(t, body.siteId, before.customerId);
+        await checkOwner(t, body.ownerUserId);
         const [after] = await t.update(projects).set(body).where(eq(projects.id, params.id)).returning();
         await audit(
           t,

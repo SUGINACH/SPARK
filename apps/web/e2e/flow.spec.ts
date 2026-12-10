@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { callApi, expectAccessible, signIn, syntheticMeterCsv, watchProblems } from "./support";
+import { callApi, demoSession, expectAccessible, signIn, syntheticMeterCsv, watchProblems } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -213,6 +213,53 @@ test("company assumptions can be changed by an owner", async ({ page }, info) =>
   await brand.getByRole("button", { name: "שמירה" }).click();
   await expect(page.getByText("פרטי החברה נשמרו")).toBeVisible();
   await expectAccessible(page);
+  expect(problems).toEqual([]);
+});
+
+test("an owner invites a colleague, who joins by the link and can be deactivated", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  const { invitee } = demoSession();
+  await signIn(page);
+  await page.getByRole("link", { name: "הגדרות" }).first().click();
+  await page.getByRole("button", { name: "הזמנת משתמש" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel('דוא"ל').fill(invitee.email);
+  await dialog.getByLabel("מכירות").uncheck();
+  await dialog.getByLabel("מהנדס").check();
+  await dialog.getByRole("button", { name: "יצירת קישור" }).click();
+  const link = (await dialog.locator(".share-url").textContent())!.trim();
+  expect(link).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "סגירה" }).click();
+
+  const other = await browser.newContext({ locale: "he-IL", timezoneId: "Asia/Jerusalem" });
+  const colleague = await other.newPage();
+  await colleague.goto(link);
+  await colleague.getByLabel("אסימון כניסה").fill(invitee.token);
+  await colleague.getByRole("button", { name: "כניסה" }).click();
+  await expect(colleague.getByText(/מזמינה אותך להצטרף בתפקיד: מהנדס/)).toBeVisible();
+  await expectAccessible(colleague);
+  await colleague.getByRole("button", { name: "הצטרפות" }).click();
+  await colleague.waitForURL((u) => u.pathname === "/");
+  await colleague.getByRole("link", { name: "לקוחות" }).first().click();
+  await expect(colleague.getByRole("heading", { name: "לקוחות", level: 1 })).toBeVisible();
+
+  // the owner sees the new member and deactivates them; their next request is refused
+  await page.reload();
+  const team = page.getByRole("region", { name: "טבלה: צוות" });
+  const row = team.getByRole("row", { name: /מוזמנת בדויה/ });
+  await expect(row.getByText("מהנדס")).toBeVisible();
+  await row.getByRole("button", { name: "השבתה" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "השבתה" }).click();
+  await expect(row.getByText("מושבת")).toBeVisible();
+  await expectAccessible(page);
+  await colleague.reload();
+  await expect(colleague.getByText("אין לך הרשאה לפעולה הזו.").first()).toBeVisible();
+  await other.close();
   expect(problems).toEqual([]);
 });
 

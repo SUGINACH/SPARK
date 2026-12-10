@@ -354,12 +354,152 @@ revoke all on function app_resolve_portal_link(text) from public;
 grant execute on function app_resolve_portal_link(text) to app_user;
 `;
 
+const m0006 = String.raw`
+-- Team management (IAM-06): invitations by link, immediate deactivation, hand-over of a member's work.
+alter table memberships add column disabled_at timestamptz;
+alter table memberships add column disabled_by uuid references users(id);
+grant update (roles, disabled_at, disabled_by) on memberships to app_user;
+
+-- A deactivated member is refused from the next request on, whatever tokens they still hold.
+create or replace function app_resolve_membership(p_external_id text, p_tenant uuid)
+  returns table (user_id uuid, roles text[])
+  language sql stable security definer set search_path = public as $$
+    select u.id, m.roles from users u join memberships m on m.user_id = u.id
+    where u.external_id = p_external_id and m.tenant_id = p_tenant and m.disabled_at is null
+  $$;
+
+-- The companies a signed-in identity can work in (IAM-04), before a company is chosen.
+create function app_identity_companies(p_external_id text)
+  returns table (tenant_id uuid, name text, roles text[])
+  language sql stable security definer set search_path = public as $$
+    select t.id, t.name, m.roles from users u
+      join memberships m on m.user_id = u.id and m.disabled_at is null
+      join tenants t on t.id = m.tenant_id
+    where u.external_id = p_external_id
+    order by t.name
+  $$;
+revoke all on function app_identity_companies(text) from public;
+grant execute on function app_identity_companies(text) to app_user;
+
+-- An invitation is a link with a 256-bit token, kept only as its SHA-256; it names the email it is for.
+create table invitations (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  email text not null check (email = lower(email) and length(email) between 3 and 320),
+  roles text[] not null check (roles <@ array['owner','admin','sales','engineer','viewer']::text[] and cardinality(roles) > 0),
+  token_sha256 text not null unique check (token_sha256 ~ '^[0-9a-f]{64}$'),
+  invited_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  accepted_at timestamptz,
+  accepted_by uuid references users(id),
+  revoked_at timestamptz,
+  unique (tenant_id, id)
+);
+create index invitations_tenant on invitations (tenant_id, created_at desc);
+alter table invitations enable row level security;
+alter table invitations force row level security;
+create policy tenant_isolation on invitations using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+-- Before joining, a session sees exactly the invitation whose token hash it presents, and nothing else.
+create policy invitation_lookup on invitations for select
+  using (token_sha256 = nullif(current_setting('app.invitation_token', true), ''));
+grant select, insert on invitations to app_user;
+grant update (revoked_at) on invitations to app_user;
+
+-- What an invitation offers, for the page that asks the person to join.
+create function app_preview_invitation(p_token_sha256 text)
+  returns table (status text, company text, email text, roles text[], expires_at timestamptz)
+  language plpgsql volatile security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  inv invitations%rowtype;
+begin
+  perform set_config('app.invitation_token', p_token_sha256, true);
+  select * into inv from invitations i where i.token_sha256 = p_token_sha256;
+  if not found then
+    return query select 'not_found'::text, null::text, null::text, null::text[], null::timestamptz;
+    return;
+  end if;
+  return query
+    select case
+             when inv.revoked_at is not null then 'revoked'
+             when inv.accepted_at is not null then 'used'
+             when inv.expires_at <= now() then 'expired'
+             else 'open'
+           end,
+           t.name, inv.email, inv.roles, inv.expires_at
+    from tenants t where t.id = inv.tenant_id;
+end
+$$;
+revoke all on function app_preview_invitation(text) from public;
+grant execute on function app_preview_invitation(text) to app_user;
+
+-- Joining: the identity's verified email must be the invited one. Creates the user on first sign-in,
+-- restores a deactivated membership with the invited roles, and records the acceptance in the audit log.
+create function app_accept_invitation(p_token_sha256 text, p_external_id text, p_email text, p_name text)
+  returns table (status text, tenant_id uuid, company text, user_id uuid, roles text[])
+  language plpgsql volatile security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  inv invitations%rowtype;
+  uid uuid;
+  member memberships%rowtype;
+  company_name text;
+begin
+  perform set_config('app.invitation_token', p_token_sha256, true);
+  select * into inv from invitations i where i.token_sha256 = p_token_sha256;
+  if not found then
+    return query select 'not_found'::text, null::uuid, null::text, null::uuid, null::text[];
+    return;
+  end if;
+  select t.name into company_name from tenants t where t.id = inv.tenant_id;
+  if inv.revoked_at is not null or inv.accepted_at is not null or inv.expires_at <= now()
+     or p_email is null or lower(p_email) <> inv.email then
+    return query select case
+        when inv.revoked_at is not null then 'revoked'
+        when inv.accepted_at is not null then 'used'
+        when inv.expires_at <= now() then 'expired'
+        else 'email_mismatch'
+      end, inv.tenant_id, company_name, null::uuid, null::text[];
+    return;
+  end if;
+  -- from here on the company's own row-level policies apply to what is written
+  perform set_config('app.tenant_id', inv.tenant_id::text, true);
+  select u.id into uid from users u where u.external_id = p_external_id;
+  if uid is null then
+    insert into users (external_id, email, display_name)
+      values (p_external_id, inv.email, nullif(btrim(p_name), '')) returning id into uid;
+  end if;
+  select * into member from memberships m where m.tenant_id = inv.tenant_id and m.user_id = uid;
+  if found and member.disabled_at is null then
+    return query select 'already_member'::text, inv.tenant_id, company_name, uid, member.roles;
+    return;
+  end if;
+  if found then
+    update memberships m set roles = inv.roles, disabled_at = null, disabled_by = null
+      where m.tenant_id = inv.tenant_id and m.user_id = uid;
+  else
+    insert into memberships (tenant_id, user_id, roles) values (inv.tenant_id, uid, inv.roles);
+  end if;
+  update invitations i set accepted_at = now(), accepted_by = uid where i.id = inv.id;
+  insert into audit_log (tenant_id, actor_user_id, action, entity, entity_id, changes)
+    values (inv.tenant_id, uid, 'accept', 'invitation', inv.id,
+      jsonb_build_object('email', jsonb_build_object('from', null, 'to', inv.email),
+                         'roles', jsonb_build_object('from', null, 'to', to_jsonb(inv.roles))));
+  return query select 'accepted'::text, inv.tenant_id, company_name, uid, inv.roles;
+end
+$$;
+revoke all on function app_accept_invitation(text, text, text, text) from public;
+grant execute on function app_accept_invitation(text, text, text, text) to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
   { id: "0003_proposals", sql: m0003 },
   { id: "0004_load_profiles", sql: m0004 },
   { id: "0005_portal_lookup_policy", sql: m0005 },
+  { id: "0006_team", sql: m0006 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -376,4 +516,5 @@ export const TENANT_TABLES = [
   "proposal_links",
   "proposal_events",
   "load_profiles",
+  "invitations",
 ] as const;

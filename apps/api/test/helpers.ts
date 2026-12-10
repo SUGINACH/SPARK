@@ -1,6 +1,6 @@
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
 import { buildApp } from "../src/app";
-import { devVerifier, mintDevToken } from "../src/auth/tokens";
+import { devVerifier, mintDevToken, type Identity } from "../src/auth/tokens";
 import { migrate, type Database } from "../src/db/database";
 import { randomUUID } from "node:crypto";
 import { openPglite } from "../src/db/pglite";
@@ -26,6 +26,8 @@ export interface TestEnv {
   users: Record<string, string>;
   /** An HTTP client acting as `subject` in `tenantId`. */
   as(subject: string, tenantId: string): Promise<Client>;
+  /** An HTTP client for a signed-in identity without a company header (before choosing or joining one). */
+  identity(identity: Identity): Promise<Client>;
   close(): Promise<void>;
 }
 
@@ -115,6 +117,16 @@ export async function createTestEnv(options: { pdf?: PdfRenderer | null } = {}):
           url,
           ...(payload !== undefined ? { payload: payload as InjectOptions["payload"] } : {}),
           headers: { authorization: `Bearer ${token}`, "x-tenant-id": tenantId },
+        });
+    },
+    async identity(identity) {
+      const token = await mintDevToken(SECRET, identity);
+      return (method, url, payload?) =>
+        app.inject({
+          method,
+          url,
+          ...(payload !== undefined ? { payload: payload as InjectOptions["payload"] } : {}),
+          headers: { authorization: `Bearer ${token}` },
         });
     },
     async close() {

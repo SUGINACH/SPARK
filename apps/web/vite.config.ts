@@ -15,5 +15,5 @@ export default defineConfig({
   },
   // hidden source maps: produced for the bundle check and error reporting, never linked from the bundle
   build: { target: "es2022", sourcemap: "hidden" },
-  test: { environment: "jsdom", include: ["test/**/*.test.tsx"] },
+  test: { environment: "jsdom", include: ["test/**/*.test.tsx"], setupFiles: ["test/setup.ts"] },
 });

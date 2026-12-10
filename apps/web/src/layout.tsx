@@ -1,7 +1,7 @@
 import type { MessageKey } from "@spark/i18n";
 import { TariffRibbon } from "@spark/ui";
-import { useQuery } from "@tanstack/react-query";
-import { NavLink, Outlet } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { NavLink, Outlet, useNavigate } from "react-router";
 import { IconCustomers, IconHome, IconMeter, IconPipeline, IconSettings, IconSun } from "./components/icons";
 import { useApp } from "./lib/context";
 
@@ -41,6 +41,41 @@ function Ribbon() {
   );
 }
 
+/** The company to work in, for a person who belongs to more than one (IAM-04). */
+function CompanySwitch() {
+  const { api, t, session, signIn } = useApp();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const companies = useQuery({
+    queryKey: ["companies", session?.token],
+    queryFn: api.companies,
+    staleTime: 5 * 60_000,
+  });
+  const items = companies.data?.items ?? [];
+  if (!session || items.length < 2) return null;
+  return (
+    <label className="company-switch">
+      <span className="sp-visually-hidden">{t.t("company.switch")}</span>
+      <select
+        className="sp-input"
+        value={session.tenantId}
+        onChange={(e) => {
+          signIn({ token: session.token, tenantId: e.target.value });
+          // nothing cached for one company may show in another
+          qc.clear();
+          navigate("/");
+        }}
+      >
+        {items.map((c) => (
+          <option key={c.tenantId} value={c.tenantId}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function Shell() {
   const { t, signOut } = useApp();
   return (
@@ -67,6 +102,7 @@ export function Shell() {
       </nav>
       <header className="app-header">
         <Ribbon />
+        <CompanySwitch />
         <button type="button" className="sp-button sp-button--quiet" onClick={signOut}>
           {t.t("nav.signOut")}
         </button>

@@ -72,6 +72,7 @@ export function ProjectPage() {
         <Link to={`/customers/${p.customerId}`}>{p.customerName}</Link>
         {p.expectedValueIls ? <> {t.ils(p.expectedValueIls)}</> : null}
       </p>
+      <OwnerField projectId={p.id} ownerUserId={p.ownerUserId ?? null} />
 
       <Section title={t.t("projects.field.stage")}>
         <ol className="stages" aria-label={t.t("projects.field.stage")}>
@@ -213,6 +214,50 @@ function ActivityForm({ projectId, onAdded }: { projectId: string; onAdded: () =
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Who is responsible for the project (CRM-03): any active member; the creator by default. */
+function OwnerField({ projectId, ownerUserId }: { projectId: string; ownerUserId: string | null }) {
+  const { api, t } = useApp();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  const members = useQuery({ queryKey: ["members"], queryFn: api.members.list });
+  const save = useMutation({
+    mutationFn: (owner: string | null) => api.projects.update(projectId, { ownerUserId: owner }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["project", projectId] });
+      toast.show(t.t("projects.ownerSaved"));
+    },
+  });
+  const items = members.data?.items ?? [];
+  const label = (m: { displayName: string | null; email: string }) => m.displayName ?? m.email;
+  const current = items.find((m) => m.userId === ownerUserId);
+  if (!me.data?.permissions.includes("projects:write")) {
+    return (
+      <p className="project-owner">
+        {t.t("projects.owner")}: {current ? label(current) : t.t("projects.ownerNone")}
+      </p>
+    );
+  }
+  const options = [
+    { value: "", label: t.t("projects.ownerNone") },
+    ...items.map((m) => ({ value: m.userId, label: label(m) })),
+    // an owner who was deactivated stays visible until someone else is chosen
+    ...(ownerUserId && !current ? [{ value: ownerUserId, label: t.t("team.inactive") }] : []),
+  ];
+  return (
+    <div className="project-owner">
+      <SelectField
+        label={t.t("projects.owner")}
+        value={ownerUserId ?? ""}
+        disabled={save.isPending || members.isLoading}
+        onChange={(e) => save.mutate(e.target.value || null)}
+        options={options}
+      />
+      {save.error ? <Alert title={errorMessage(t, save.error)} /> : null}
+    </div>
   );
 }
 

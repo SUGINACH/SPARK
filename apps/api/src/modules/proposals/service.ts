@@ -4,16 +4,16 @@ import { createTranslator, type MessageKey } from "@spark/i18n";
 import { israelRegulation } from "@spark/regulation";
 import { defaultTemplate, renderProposal, type ProposalData, type SignatureMark } from "@spark/templates";
 import { desc, eq, sql } from "drizzle-orm";
-import { createHash } from "node:crypto";
 import type { Tx } from "../../db/database";
 import { proposalEvents, proposals, proposalVersions, tenants } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
+import { sha256 } from "../../util/hash";
 import { todayInIsrael } from "../../util/today";
 import { evaluateProjectDesign, type StoredDesignResult } from "../designs/evaluate";
 import { designContext, loadDesign, loadProjectContext, meterFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 
-export const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
+export { sha256 };
 
 const he = createTranslator("he");
 const agorot = (v: number) => Math.round(v * 100) / 100;

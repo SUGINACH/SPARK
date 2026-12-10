@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { buildApp } from "../app";
-import { devVerifier } from "../auth/tokens";
+import { devVerifier, mintDevToken } from "../auth/tokens";
 import { migrate } from "../db/database";
 import { openPglite } from "../db/pglite";
 import { chromiumPdf } from "../modules/proposals/pdf";
@@ -22,6 +22,15 @@ const secret = randomBytes(32).toString("hex");
 const database = await openPglite();
 await migrate(database);
 const session = await seedDemo(database, secret);
+// a second person, not yet in any company, to join by invitation in the browser tests
+const invitee = {
+  email: "invitee@example.test",
+  token: await mintDevToken(secret, {
+    subject: "e2e-invitee",
+    email: "invitee@example.test",
+    name: "מוזמנת בדויה",
+  }),
+};
 const chrome = process.env.PLAYWRIGHT_CHROME_PATH;
 const app = await buildApp({
   database,
@@ -31,7 +40,7 @@ const app = await buildApp({
   pdf: chromiumPdf(chrome ? { executablePath: chrome } : {}),
 });
 mkdirSync(dirname(sessionFile), { recursive: true });
-writeFileSync(sessionFile, JSON.stringify(session));
+writeFileSync(sessionFile, JSON.stringify({ ...session, invitee }));
 const close = async () => {
   rmSync(sessionFile, { force: true });
   await app.close();

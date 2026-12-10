@@ -5,8 +5,16 @@ import { fileURLToPath } from "node:url";
 
 const sessionFile = fileURLToPath(new URL("./.session.json", import.meta.url));
 
-export function demoSession(): { tenantId: string; token: string } {
-  return JSON.parse(readFileSync(sessionFile, "utf8")) as { tenantId: string; token: string };
+export function demoSession(): {
+  tenantId: string;
+  token: string;
+  invitee: { email: string; token: string };
+} {
+  return JSON.parse(readFileSync(sessionFile, "utf8")) as {
+    tenantId: string;
+    token: string;
+    invitee: { email: string; token: string };
+  };
 }
 
 /** Calls the API through the web server's proxy as the demo company's owner. */

@@ -5,17 +5,18 @@ import type { RouteRegistry } from "./route";
 export function buildOpenApi(registry: RouteRegistry): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const op of registry.operations) {
-    const parameters: unknown[] = op.public
-      ? []
-      : [
-          {
-            name: "X-Tenant-Id",
-            in: "header",
-            required: true,
-            schema: { type: "string", format: "uuid" },
-            description: "Company id",
-          },
-        ];
+    const parameters: unknown[] =
+      op.public || op.identityOnly
+        ? []
+        : [
+            {
+              name: "X-Tenant-Id",
+              in: "header",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+              description: "Company id",
+            },
+          ];
     for (const [where, schema] of [
       ["path", op.params],
       ["query", op.query],

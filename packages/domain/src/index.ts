@@ -20,6 +20,7 @@ export const Permission = z.enum([
   "settings:write",
   "proposals:write",
   "proposals:approve",
+  "users:manage",
 ]);
 export type Permission = z.infer<typeof Permission>;
 
@@ -34,6 +35,8 @@ export const ROLE_PERMISSIONS: Record<Permission, readonly Role[]> = {
   "settings:write": ["owner", "admin"],
   "proposals:write": ["owner", "admin", "sales"],
   "proposals:approve": ["owner", "admin"],
+  // admins manage the team, but only an owner can grant, remove or deactivate an owner (see the team routes)
+  "users:manage": ["owner", "admin"],
 };
 
 export function hasPermission(roles: readonly Role[], permission: Permission): boolean {
@@ -41,6 +44,34 @@ export function hasPermission(roles: readonly Role[], permission: Permission): b
 }
 
 const optionalText = (max: number) => z.string().trim().max(max).optional().nullable();
+
+/** A set of roles: at least one, each once, in the fixed order of `Role`. */
+const RoleSet = z
+  .array(Role)
+  .min(1)
+  .max(Role.options.length)
+  .transform((roles) => Role.options.filter((r) => roles.includes(r)));
+
+/** An invitation to join the company (IAM-06): the link works only for this email. */
+export const InvitationInput = z.object({
+  email: z
+    .email()
+    .max(320)
+    .transform((e) => e.toLowerCase()),
+  roles: RoleSet,
+});
+export type InvitationInput = z.input<typeof InvitationInput>;
+
+export const InvitationToken = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+
+/** A change to a member: new roles, or deactivation (immediate) and reactivation. */
+export const MemberPatch = z
+  .object({ roles: RoleSet.optional(), active: z.boolean().optional() })
+  .refine((p) => p.roles !== undefined || p.active !== undefined, { message: "nothing to change" });
+export type MemberPatch = z.input<typeof MemberPatch>;
+
+/** Hands a member's projects to another active member (a member who left, IAM-06). */
+export const MemberTransfer = z.object({ toUserId: z.uuid() });
 const Phone = z
   .string()
   .trim()

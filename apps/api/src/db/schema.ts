@@ -35,6 +35,22 @@ export const memberships = pgTable("memberships", {
   userId: uuid("user_id").notNull(),
   roles: text("roles").array().notNull(),
   createdAt: ts("created_at").notNull().defaultNow(),
+  disabledAt: ts("disabled_at"),
+  disabledBy: uuid("disabled_by"),
+});
+
+export const invitations = pgTable("invitations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  email: text("email").notNull(),
+  roles: text("roles").array().notNull(),
+  tokenSha256: text("token_sha256").notNull(),
+  invitedBy: uuid("invited_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  acceptedAt: ts("accepted_at"),
+  acceptedBy: uuid("accepted_by"),
+  revokedAt: ts("revoked_at"),
 });
 
 export const customers = pgTable("customers", {
@@ -208,6 +224,7 @@ export const schema = {
   tenants,
   users,
   memberships,
+  invitations,
   customers,
   contacts,
   sites,

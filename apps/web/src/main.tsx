@@ -12,13 +12,16 @@ import { LoginPage } from "./pages/login";
 
 function RequireSession({ children }: { children: ReactNode }) {
   const { session } = useApp();
-  return session ? children : <Navigate to="/login" replace />;
+  // a session without a company (signed in to accept an invitation) does not open the workspace
+  return session?.tenantId ? children : <Navigate to="/login" replace />;
 }
 
 const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   // the customer portal: no sign-in, the link token is the key
   { path: "/p/:token", lazy: async () => ({ Component: (await import("./pages/portal")).PortalPage }) },
+  // joining a company: signed in, before belonging to it
+  { path: "/invite/:token", lazy: async () => ({ Component: (await import("./pages/invite")).InvitePage }) },
   {
     element: (
       <RequireSession>

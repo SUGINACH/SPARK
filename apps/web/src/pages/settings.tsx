@@ -3,6 +3,7 @@ import { Alert, Badge, Loading, PageHeader, Section, TableScroll, type BadgeTone
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage, useApp } from "../lib/context";
 import { CompanyProfileSection, CompanySettingsSection } from "./company-settings";
+import { TeamSection } from "./team";
 
 interface Entry {
   validFrom: string;
@@ -92,6 +93,9 @@ export function SettingsPage() {
           </dl>
         ) : null}
       </Section>
+      {me.data?.permissions.includes("users:manage") ? (
+        <TeamSection isOwner={me.data.roles.includes("owner")} />
+      ) : null}
       <CompanyProfileSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <CompanySettingsSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <Section title={t.t("settings.regulation")}>
