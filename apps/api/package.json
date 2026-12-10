@@ -1,0 +1,40 @@
+{
+  "name": "@spark/api",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "SPARK API: modular monolith on Fastify, PostgreSQL with row-level security per tenant",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/server.mjs --packages=external --loader:.json=json --loader:.sql=text",
+    "start": "node dist/server.mjs",
+    "migrate": "tsx src/db/migrate-cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "seed:dev": "tsx src/dev/seed.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.1",
+    "@fastify/rate-limit": "11.3.0",
+    "@spark/domain": "workspace:*",
+    "@spark/engine": "workspace:*",
+    "@spark/engine-lite": "workspace:*",
+    "@spark/regulation": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "fastify": "5.12.8",
+    "fastify-plugin": "6.0.1",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@types/pg": "8.23.1",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

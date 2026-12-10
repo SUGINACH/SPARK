@@ -1,0 +1,131 @@
+import {
+  bigserial,
+  boolean,
+  doublePrecision,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+/** Typed mirror of the SQL migrations (src/db/migrations.ts is the source of truth). */
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+export const tenants = pgTable("tenants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  settings: jsonb("settings").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  externalId: text("external_id").notNull(),
+  email: text("email").notNull(),
+  displayName: text("display_name"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const memberships = pgTable("memberships", {
+  tenantId: uuid("tenant_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  roles: text("roles").array().notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const customers = pgTable("customers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  kind: text("kind").notNull(),
+  name: text("name").notNull(),
+  taxId: text("tax_id"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  locality: text("locality"),
+  vatReclaim: boolean("vat_reclaim").notNull(),
+  notes: text("notes"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+  deletedAt: ts("deleted_at"),
+});
+
+export const contacts = pgTable("contacts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  name: text("name").notNull(),
+  role: text("role"),
+  phone: text("phone"),
+  email: text("email"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const sites = pgTable("sites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  name: text("name").notNull(),
+  address: text("address"),
+  locality: text("locality"),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  roofAreaM2: doublePrecision("roof_area_m2"),
+  connectionAmps: integer("connection_amps"),
+  existingKwp: doublePrecision("existing_kwp").notNull(),
+  tariffPlan: jsonb("tariff_plan"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const projects = pgTable("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  siteId: uuid("site_id"),
+  title: text("title").notNull(),
+  stage: text("stage").notNull(),
+  ownerUserId: uuid("owner_user_id"),
+  expectedValueIls: doublePrecision("expected_value_ils"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const activities = pgTable("activities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  kind: text("kind").notNull(),
+  text: text("text").notNull(),
+  dueAt: ts("due_at"),
+  doneAt: ts("done_at"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  tenantId: uuid("tenant_id").notNull(),
+  occurredAt: ts("occurred_at").notNull().defaultNow(),
+  actorUserId: uuid("actor_user_id"),
+  requestId: text("request_id"),
+  action: text("action").notNull(),
+  entity: text("entity").notNull(),
+  entityId: uuid("entity_id"),
+  changes: jsonb("changes"),
+});
+
+export const schema = {
+  tenants,
+  users,
+  memberships,
+  customers,
+  contacts,
+  sites,
+  projects,
+  activities,
+  auditLog,
+};

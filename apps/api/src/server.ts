@@ -1,0 +1,47 @@
+import { buildApp } from "./app";
+import { devVerifier, oidcVerifier } from "./auth/tokens";
+import { loadConfig } from "./config";
+import { migrate, type Database } from "./db/database";
+import { openPostgres } from "./db/postgres";
+
+async function main(): Promise<void> {
+  const config = loadConfig();
+  let database: Database;
+  if (config.DATABASE_URL) {
+    database = openPostgres(config.DATABASE_URL, { assumeRole: config.DB_ASSUME_ROLE === "true" });
+  } else {
+    // Local development without PostgreSQL: in-process PGlite (dev dependency).
+    const { openPglite } = await import("./db/pglite");
+    database = await openPglite(".data/pglite");
+  }
+  if (config.RUN_MIGRATIONS === "true" || !config.DATABASE_URL) await migrate(database);
+  const verifier =
+    config.AUTH_MODE === "dev"
+      ? devVerifier(config.DEV_AUTH_SECRET!)
+      : oidcVerifier({
+          issuer: config.OIDC_ISSUER!,
+          audience: config.OIDC_AUDIENCE!,
+          jwksUrl: config.OIDC_JWKS_URL!,
+        });
+  const app = await buildApp({
+    database,
+    verifier,
+    logger: true,
+    corsOrigins: config.CORS_ORIGINS.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  });
+  const close = async () => {
+    await app.close();
+    await database.close();
+    process.exit(0);
+  };
+  process.on("SIGTERM", close);
+  process.on("SIGINT", close);
+  await app.listen({ port: config.PORT, host: config.HOST });
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

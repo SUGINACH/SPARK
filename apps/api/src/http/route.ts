@@ -1,0 +1,161 @@
+import { hasPermission, Role, type Permission } from "@spark/domain";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import type { TokenVerifier } from "../auth/tokens";
+import { withTenant, type Database, type Tx } from "../db/database";
+import { forbidden, HttpError, unauthorized } from "./errors";
+
+/**
+ * Route registration with Zod validation, authentication, tenant resolution, permission checks and an
+ * OpenAPI entry (B-09), in one place so no route can skip them.
+ */
+
+export interface Principal {
+  userId: string;
+  tenantId: string;
+  roles: Role[];
+  subject: string;
+}
+
+export interface AppDeps {
+  database: Database;
+  verifier: TokenVerifier;
+}
+
+export interface HandlerContext<B, Q, P> {
+  req: FastifyRequest;
+  reply: FastifyReply;
+  principal: Principal;
+  body: B;
+  query: Q;
+  params: P;
+  /** Runs `fn` in a transaction bound to the principal's tenant (row-level security). */
+  tx<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
+export interface RouteSpec<B, Q, P> {
+  method: "GET" | "POST" | "PATCH" | "DELETE";
+  url: string;
+  summary: string;
+  tag: string;
+  permission?: Permission;
+  body?: z.ZodType<B>;
+  query?: z.ZodType<Q>;
+  params?: z.ZodType<P>;
+  response?: z.ZodType;
+  successStatus?: number;
+  bodyLimit?: number;
+}
+
+export interface OpenApiOperation {
+  method: string;
+  path: string;
+  summary: string;
+  tag: string;
+  permission?: Permission;
+  body?: unknown;
+  query?: unknown;
+  params?: unknown;
+  response?: unknown;
+  successStatus: number;
+}
+
+export class RouteRegistry {
+  readonly operations: OpenApiOperation[] = [];
+}
+
+function parseOrThrow<T>(schema: z.ZodType<T> | undefined, data: unknown, where: string): T {
+  if (!schema) return undefined as T;
+  const r = schema.safeParse(data);
+  if (!r.success) {
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      `Invalid ${where}.`,
+      r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+    );
+  }
+  return r.data;
+}
+
+const TenantHeader = z.uuid();
+
+async function authenticate(req: FastifyRequest, deps: AppDeps): Promise<Principal> {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) throw unauthorized();
+  let identity;
+  try {
+    identity = await deps.verifier.verify(header.slice(7));
+  } catch {
+    throw unauthorized("Invalid or expired token.");
+  }
+  const tenant = TenantHeader.safeParse(req.headers["x-tenant-id"]);
+  if (!tenant.success)
+    throw new HttpError(400, "TENANT_REQUIRED", "The X-Tenant-Id header (company id) is required.");
+  const rows = await deps.database.queryRaw<{ user_id: string; roles: string[] }>(
+    "select user_id, roles from app_resolve_membership($1, $2)",
+    [identity.subject, tenant.data],
+  );
+  const m = rows[0];
+  if (!m) throw forbidden("You are not a member of this company.");
+  return {
+    userId: m.user_id,
+    tenantId: tenant.data,
+    roles: m.roles.filter((r): r is Role => Role.safeParse(r).success),
+    subject: identity.subject,
+  };
+}
+
+export function defineRoute<B = undefined, Q = undefined, P = undefined>(
+  app: FastifyInstance,
+  deps: AppDeps,
+  registry: RouteRegistry,
+  spec: RouteSpec<B, Q, P>,
+  handler: (ctx: HandlerContext<B, Q, P>) => Promise<unknown>,
+): void {
+  registry.operations.push({
+    method: spec.method.toLowerCase(),
+    path: spec.url.replace(/:(\w+)/g, "{$1}"),
+    summary: spec.summary,
+    tag: spec.tag,
+    ...(spec.permission ? { permission: spec.permission } : {}),
+    ...(spec.body ? { body: z.toJSONSchema(spec.body, { io: "input", unrepresentable: "any" }) } : {}),
+    ...(spec.query ? { query: z.toJSONSchema(spec.query, { io: "input", unrepresentable: "any" }) } : {}),
+    ...(spec.params ? { params: z.toJSONSchema(spec.params, { io: "input", unrepresentable: "any" }) } : {}),
+    ...(spec.response ? { response: z.toJSONSchema(spec.response, { unrepresentable: "any" }) } : {}),
+    successStatus: spec.successStatus ?? 200,
+  });
+  app.route({
+    method: spec.method,
+    url: spec.url,
+    ...(spec.bodyLimit ? { bodyLimit: spec.bodyLimit } : {}),
+    handler: async (req, reply) => {
+      const principal = await authenticate(req, deps);
+      if (spec.permission && !hasPermission(principal.roles, spec.permission)) throw forbidden();
+      const ctx: HandlerContext<B, Q, P> = {
+        req,
+        reply,
+        principal,
+        body: parseOrThrow(spec.body, req.body, "request body"),
+        query: parseOrThrow(spec.query, req.query, "query"),
+        params: parseOrThrow(spec.params, req.params, "path parameters"),
+        tx: (fn) => withTenant(deps.database, principal.tenantId, fn),
+      };
+      const result = await handler(ctx);
+      reply.code(spec.successStatus ?? 200);
+      return result ?? null;
+    },
+  });
+}
+
+export type RouteFn = <B = undefined, Q = undefined, P = undefined>(
+  spec: RouteSpec<B, Q, P>,
+  handler: (ctx: HandlerContext<B, Q, P>) => Promise<unknown>,
+) => void;
+
+/** Binds defineRoute to an app, its dependencies and the OpenAPI registry. */
+export function routeFactory(app: FastifyInstance, deps: AppDeps, registry: RouteRegistry): RouteFn {
+  return (spec, handler) => defineRoute(app, deps, registry, spec, handler);
+}
+
+export const IdParams = z.object({ id: z.uuid() });

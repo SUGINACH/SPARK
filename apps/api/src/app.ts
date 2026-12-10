@@ -1,0 +1,124 @@
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import { EngineError, ENGINE_VERSION } from "@spark/engine";
+import { RegulationLookupError } from "@spark/regulation";
+import Fastify, { type FastifyInstance } from "fastify";
+import { randomUUID } from "node:crypto";
+import type { TokenVerifier } from "./auth/tokens";
+import type { Database } from "./db/database";
+import { HttpError } from "./http/errors";
+import { RouteRegistry, routeFactory, type AppDeps } from "./http/route";
+import { buildOpenApi } from "./http/openapi";
+import { registerAuditRoutes } from "./modules/audit/routes";
+import { registerCustomerRoutes } from "./modules/customers/routes";
+import { registerEngineRoutes } from "./modules/engine/routes";
+import { registerProjectRoutes } from "./modules/projects/routes";
+import { registerRegulationRoutes } from "./modules/regulation/routes";
+
+export interface AppOptions {
+  database: Database;
+  verifier: TokenVerifier;
+  corsOrigins?: string[];
+  logger?: boolean;
+  rateLimitPerMinute?: number;
+}
+
+const ENGINE_STATUS: Record<string, number> = {
+  INVALID_INPUT: 400,
+  AMBIGUOUS_NUMBER_FORMAT: 422,
+  UNRECOGNISED_FILE: 422,
+  NO_DATA: 422,
+  MISSING_PARAMETER: 422,
+  TARIFF_OUT_OF_RANGE: 422,
+  UNSUPPORTED_TIMEZONE: 422,
+};
+
+export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: options.logger
+      ? {
+          level: "info",
+          // Never log credentials or request bodies (customer data, NFR-10).
+          redact: ["req.headers.authorization", "req.headers.cookie"],
+        }
+      : false,
+    genReqId: (req) => {
+      const given = req.headers["x-request-id"];
+      return typeof given === "string" && /^[\w-]{8,64}$/.test(given) ? given : randomUUID();
+    },
+    bodyLimit: 1024 * 1024,
+  });
+
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(cors, { origin: options.corsOrigins ?? false, credentials: false });
+  await app.register(rateLimit, { max: options.rateLimitPerMinute ?? 600, timeWindow: "1 minute" });
+
+  app.addHook("onSend", async (req, reply) => {
+    reply.header("x-request-id", req.id);
+  });
+
+  app.setErrorHandler((error, req, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.status).send({
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.details ? { details: error.details } : {}),
+        },
+      });
+    }
+    if (error instanceof EngineError) {
+      return reply.code(ENGINE_STATUS[error.code] ?? 422).send({
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.details ? { details: error.details } : {}),
+        },
+      });
+    }
+    if (error instanceof RegulationLookupError) {
+      return reply.code(422).send({
+        error: {
+          code: `REGULATION_${error.code}`,
+          message: error.message,
+          details: { family: error.family, date: error.date },
+        },
+      });
+    }
+    const status = (error as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      return reply.code(status).send({
+        error: {
+          code: (error as { code?: string }).code ?? "BAD_REQUEST",
+          message: (error as Error).message,
+        },
+      });
+    }
+    req.log.error({ err: error }, "unhandled error");
+    return reply
+      .code(500)
+      .send({ error: { code: "INTERNAL", message: "Unexpected error. Reference: " + req.id } });
+  });
+
+  const deps: AppDeps = { database: options.database, verifier: options.verifier };
+  const registry = new RouteRegistry();
+
+  app.get("/health", async () => ({ status: "ok", engineVersion: ENGINE_VERSION }));
+
+  const route = routeFactory(app, deps, registry);
+  route(
+    { method: "GET", url: "/v1/me", summary: "The signed-in user, company and roles", tag: "Identity" },
+    async ({ principal }) => principal,
+  );
+
+  registerCustomerRoutes(app, deps, registry);
+  registerProjectRoutes(app, deps, registry);
+  registerAuditRoutes(app, deps, registry);
+  registerRegulationRoutes(app, deps, registry);
+  registerEngineRoutes(app, deps, registry);
+
+  const openapi = buildOpenApi(registry);
+  app.get("/openapi.json", async () => openapi);
+  return app;
+}
