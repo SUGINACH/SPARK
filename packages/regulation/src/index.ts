@@ -8,6 +8,7 @@ import { RegulationView } from "./view";
 export * from "./schema";
 export * from "./select";
 export { checkPackIntegrity } from "./integrity";
+export { weightedStaircaseRate, type StaircaseTier } from "./formulas";
 export { LocalityIndex, normalizeHebrew, type LocalityMatch } from "./localities";
 export { RegulationView } from "./view";
 

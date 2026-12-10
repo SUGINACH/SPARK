@@ -12,7 +12,8 @@
     "migrate": "tsx src/db/migrate-cli.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "seed:dev": "tsx src/dev/seed.ts"
+    "seed:dev": "tsx src/dev/seed.ts",
+    "e2e:server": "tsx src/dev/e2e-server.ts"
   },
   "dependencies": {
     "@fastify/cors": "11.4.3",

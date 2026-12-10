@@ -1,0 +1,191 @@
+import type { ContactInput, CustomerInput, ProjectInput, ProjectStage, Role, SiteInput } from "@spark/domain";
+
+/**
+ * Typed client for the SPARK API (used by web, desktop and mobile). Thin by design: one function per
+ * endpoint, errors as ApiError with the server's code. Will be generated from /openapi.json later (B-09).
+ */
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+  readonly requestId: string | null;
+
+  constructor(status: number, code: string, message: string, details: unknown, requestId: string | null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    this.requestId = requestId;
+  }
+}
+
+export interface Session {
+  token: string;
+  tenantId: string;
+}
+
+export interface ClientOptions {
+  baseUrl: string;
+  session: () => Session | null;
+  fetch?: typeof fetch;
+}
+
+export interface Me {
+  userId: string;
+  tenantId: string;
+  roles: Role[];
+  subject: string;
+}
+
+export interface CustomerDto extends CustomerInput {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ContactDto extends ContactInput {
+  id: string;
+  customerId: string;
+}
+export interface SiteDto extends Omit<SiteInput, "existingKwp"> {
+  id: string;
+  customerId: string;
+  existingKwp: number;
+}
+export interface CustomerDetail extends CustomerDto {
+  contacts: ContactDto[];
+  sites: SiteDto[];
+}
+export interface ProjectDto extends ProjectInput {
+  id: string;
+  stage: ProjectStage;
+  customerName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ActivityDto {
+  id: string;
+  projectId: string;
+  kind: "note" | "call" | "meeting" | "task" | "stageChange";
+  text: string;
+  dueAt: string | null;
+  doneAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+}
+export interface ProjectDetail extends ProjectDto {
+  activities: ActivityDto[];
+  nextStages: ProjectStage[];
+}
+export interface Page<T> {
+  items: T[];
+  limit: number;
+  offset: number;
+}
+export interface TouDay {
+  date: string;
+  hebrewDate: string;
+  currentHour: number | null;
+  season: "winter" | "transition" | "summer";
+  dayType: "weekday" | "friday" | "restDay";
+  peakHours: number[];
+  specialDays: string[];
+}
+
+export function createApiClient(options: ClientOptions) {
+  const doFetch = options.fetch ?? fetch;
+
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const session = options.session();
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    if (session) {
+      headers.authorization = `Bearer ${session.token}`;
+      headers["x-tenant-id"] = session.tenantId;
+    }
+    let res: Response;
+    try {
+      res = await doFetch(`${options.baseUrl}${path}`, {
+        method,
+        headers,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+    } catch (e) {
+      throw new ApiError(0, "NETWORK", (e as Error).message, undefined, null);
+    }
+    const requestId = res.headers.get("x-request-id");
+    if (res.status === 204) return undefined as T;
+    const text = await res.text();
+    const data = text ? (JSON.parse(text) as unknown) : null;
+    if (!res.ok) {
+      const err = (data as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
+      throw new ApiError(
+        res.status,
+        err?.code ?? "HTTP_" + res.status,
+        err?.message ?? res.statusText,
+        err?.details,
+        requestId,
+      );
+    }
+    return data as T;
+  }
+
+  const qs = (params: Record<string, string | number | undefined>) => {
+    const s = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") s.set(k, String(v));
+    const out = s.toString();
+    return out ? `?${out}` : "";
+  };
+
+  return {
+    me: () => request<Me>("GET", "/v1/me"),
+    customers: {
+      list: (q?: { q?: string; limit?: number; offset?: number }) =>
+        request<Page<CustomerDto>>("GET", `/v1/customers${qs({ ...q })}`),
+      get: (id: string) => request<CustomerDetail>("GET", `/v1/customers/${id}`),
+      create: (input: CustomerInput) => request<CustomerDto>("POST", "/v1/customers", input),
+      update: (id: string, patch: Partial<CustomerInput>) =>
+        request<CustomerDto>("PATCH", `/v1/customers/${id}`, patch),
+      remove: (id: string) => request<void>("DELETE", `/v1/customers/${id}`),
+      addContact: (id: string, input: ContactInput) =>
+        request<ContactDto>("POST", `/v1/customers/${id}/contacts`, input),
+      addSite: (id: string, input: Partial<SiteInput> & { name: string }) =>
+        request<SiteDto>("POST", `/v1/customers/${id}/sites`, input),
+    },
+    projects: {
+      list: (q?: { stage?: ProjectStage; customerId?: string; limit?: number; offset?: number }) =>
+        request<Page<ProjectDto>>("GET", `/v1/projects${qs({ ...q })}`),
+      get: (id: string) => request<ProjectDetail>("GET", `/v1/projects/${id}`),
+      create: (input: ProjectInput) => request<ProjectDto>("POST", "/v1/projects", input),
+      update: (id: string, patch: Partial<ProjectInput>) =>
+        request<ProjectDto>("PATCH", `/v1/projects/${id}`, patch),
+      moveStage: (id: string, stage: ProjectStage, note?: string) =>
+        request<ProjectDto>("POST", `/v1/projects/${id}/stage`, { stage, ...(note ? { note } : {}) }),
+      addActivity: (
+        id: string,
+        input: { kind: "note" | "call" | "meeting" | "task"; text: string; dueAt?: string | null },
+      ) => request<ActivityDto>("POST", `/v1/projects/${id}/activities`, input),
+      completeActivity: (activityId: string) =>
+        request<ActivityDto>("POST", `/v1/activities/${activityId}/done`),
+    },
+    analysis: {
+      meterFile: <T = unknown>(input: {
+        csv: string;
+        decimalFormat?: "dot" | "comma";
+        productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+      }) => request<T>("POST", "/v1/analysis/meter-file", input),
+    },
+    regulation: {
+      pack: <T = unknown>() => request<T>("GET", "/v1/regulation/packs/IL"),
+      touDay: (date?: string) => request<TouDay>("GET", `/v1/regulation/tou-day${qs({ date })}`),
+      localities: (q?: string) =>
+        request<{ items: { name: string; lat: number; lon: number }[] }>(
+          "GET",
+          `/v1/regulation/localities${qs({ q })}`,
+        ),
+    },
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

@@ -1,3 +1,5 @@
+// the formula only: the client bundle must not pull in the regulation pack or its schemas (ADR-0003)
+import { weightedStaircaseRate } from "@spark/regulation/formulas";
 import { z } from "zod";
 
 /**
@@ -28,8 +30,19 @@ export const QuickEstimateInput = z
     /** Largest system the regulation allows (kW), from the synced snapshot. */
     maxKwp: z.number().positive(),
     metering: z.enum(["fullSale", "selfConsumptionSurplus"]),
-    /** Feed-in rate (agorot/kWh) for the expected size, from the synced snapshot. */
-    feedInAgorot: z.number().min(0),
+    /** Feed-in rate (agorot/kWh); or give the staircase from the synced regulation snapshot. */
+    feedInAgorot: z.number().min(0).optional(),
+    staircase: z
+      .object({
+        tiers: z
+          .array(
+            z.object({ fromKw: z.number().min(0), toKw: z.number().positive(), rate: z.number().positive() }),
+          )
+          .min(1),
+        maxKw: z.number().positive(),
+        existingKwp: z.number().min(0).default(0),
+      })
+      .optional(),
     /** Share of production consumed on site under the surplus model (rough, e.g. the property type's daylight share). */
     selfConsumptionShare: z.number().min(0).max(1).default(0.3),
     /** Customer's average retail price excl. VAT (ILS/kWh), for self-consumption savings. */
@@ -55,6 +68,7 @@ export interface QuickEstimate {
   investmentIls: number;
   simplePaybackYears: number | null;
   limitedBy: "roof" | "consumption" | "regulation";
+  feedInAgorot: number;
 }
 
 const round1 = (x: number) => Math.floor(x * 10) / 10;
@@ -71,17 +85,31 @@ export function quickEstimate(raw: QuickEstimateInput): QuickEstimate {
     suggestedKwp = kwpByConsumption;
     limitedBy = "consumption";
   }
-  if (suggestedKwp > v.maxKwp) {
-    suggestedKwp = v.maxKwp;
+  const regulationMax = Math.min(
+    v.maxKwp,
+    v.staircase ? v.staircase.maxKw - v.staircase.existingKwp : Number.POSITIVE_INFINITY,
+  );
+  if (suggestedKwp > regulationMax) {
+    suggestedKwp = Math.max(0, regulationMax);
     limitedBy = "regulation";
   }
   const production = suggestedKwp * v.yieldKwhPerKwp;
+  const feedIn =
+    v.feedInAgorot ??
+    (suggestedKwp > 0
+      ? weightedStaircaseRate(
+          v.staircase!.existingKwp,
+          v.staircase!.existingKwp + suggestedKwp,
+          v.staircase!.tiers,
+          v.staircase!.maxKw,
+        )
+      : 0);
   const vatFactor = v.customerReclaimsVat ? 1 : 1 + v.vatRate;
   let annualValue: number;
-  if (v.metering === "fullSale") annualValue = (production * v.feedInAgorot) / 100;
+  if (v.metering === "fullSale") annualValue = (production * feedIn) / 100;
   else {
     const self = Math.min(production * v.selfConsumptionShare, annualKwh);
-    annualValue = self * v.retailPriceIlsExclVat * vatFactor + ((production - self) * v.feedInAgorot) / 100;
+    annualValue = self * v.retailPriceIlsExclVat * vatFactor + ((production - self) * feedIn) / 100;
   }
   const investment = suggestedKwp * v.costPerKwpExclVat * vatFactor;
   return {
@@ -95,5 +123,6 @@ export function quickEstimate(raw: QuickEstimateInput): QuickEstimate {
     investmentIls: investment,
     simplePaybackYears: annualValue > 0 ? investment / annualValue : null,
     limitedBy,
+    feedInAgorot: feedIn,
   };
 }

@@ -72,7 +72,7 @@ function parseOrThrow<T>(schema: z.ZodType<T> | undefined, data: unknown, where:
       400,
       "VALIDATION_ERROR",
       `Invalid ${where}.`,
-      r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      r.error.issues.map((i) => ({ path: i.path.join("."), code: i.code, message: i.message })),
     );
   }
   return r.data;

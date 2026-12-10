@@ -1,0 +1,271 @@
+/* Application shell. Desktop: navigation rail at the reading start (right), header with the tariff ribbon.
+   Phone: one column with a bottom tab bar (docs/product/02 §8.4). */
+
+.app {
+  min-block-size: 100dvh;
+  display: grid;
+  grid-template-columns: var(--sp-nav-width) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "nav header"
+    "nav main";
+}
+
+.app-nav {
+  grid-area: nav;
+  background: var(--sp-ink);
+  color: #fff;
+  padding: var(--sp-space-5) var(--sp-space-3);
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100dvh;
+}
+.app-brand {
+  font-weight: 700;
+  font-size: var(--sp-step-2);
+  letter-spacing: 0.04em;
+  padding-inline: var(--sp-space-3);
+  margin-block-end: var(--sp-space-6);
+}
+.app-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.app-nav__link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-space-3);
+  min-block-size: var(--sp-target);
+  padding-inline: var(--sp-space-3);
+  border-radius: var(--sp-radius-control);
+  color: #d5deea;
+  text-decoration: none;
+  font-weight: 500;
+  border-inline-start: 3px solid transparent;
+}
+.app-nav__link:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+.app-nav__link.is-active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border-inline-start-color: var(--sp-sun);
+}
+
+.app-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-space-5);
+  padding: var(--sp-space-3) var(--sp-space-6);
+  background: var(--sp-surface);
+  border-block-end: 1px solid var(--sp-line);
+}
+.app-header .sp-ribbon {
+  inline-size: min(30rem, 100%);
+}
+.app-ribbon-placeholder {
+  block-size: 2.6rem;
+}
+
+.app-main {
+  grid-area: main;
+  padding: var(--sp-space-6);
+  max-inline-size: 76rem;
+  inline-size: 100%;
+}
+.app-main:focus {
+  outline: none;
+}
+
+.app-centered {
+  min-block-size: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-space-5);
+}
+.app-centered .sp-panel {
+  inline-size: min(28rem, 100%);
+}
+
+/* Pipeline board */
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(13rem, 1fr);
+  gap: var(--sp-space-3);
+  overflow-x: auto;
+  padding-block-end: var(--sp-space-3);
+}
+.board__column {
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius-panel);
+  padding: var(--sp-space-3);
+  display: grid;
+  align-content: start;
+  gap: var(--sp-space-2);
+  min-block-size: 10rem;
+}
+.board__column h2 {
+  font-size: var(--sp-step-0);
+  display: flex;
+  justify-content: space-between;
+}
+.board__item {
+  display: block;
+  padding: var(--sp-space-3);
+  border-radius: var(--sp-radius-control);
+  background: var(--sp-paper);
+  text-decoration: none;
+  border-inline-start: 3px solid var(--sp-offpeak);
+}
+.board__item:hover {
+  background: var(--sp-offpeak-soft);
+}
+.board__item strong {
+  display: block;
+}
+
+/* Stage path (a real sequence, so it is numbered) */
+.stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-space-2);
+  counter-reset: stage;
+}
+.stages li {
+  counter-increment: stage;
+  padding: var(--sp-space-1) var(--sp-space-3);
+  border-radius: 999px;
+  border: 1px solid var(--sp-line);
+  color: var(--sp-muted);
+  font-size: var(--sp-step--1);
+}
+.stages li::before {
+  content: counter(stage) " ";
+  font-variant-numeric: tabular-nums;
+}
+.stages li.is-current {
+  background: var(--sp-ink);
+  border-color: var(--sp-ink);
+  color: #fff;
+  font-weight: 600;
+}
+.stages li.is-done {
+  color: var(--sp-ink);
+  border-color: var(--sp-line-strong);
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-space-3);
+}
+.timeline li {
+  display: grid;
+  gap: var(--sp-space-1);
+  padding-inline-start: var(--sp-space-4);
+  border-inline-start: 2px solid var(--sp-line);
+}
+.timeline li.is-task {
+  border-inline-start-color: var(--sp-sun);
+}
+
+.dropzone {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-space-3);
+  padding: var(--sp-space-6);
+  border: 2px dashed var(--sp-line-strong);
+  border-radius: var(--sp-radius-panel);
+  background: var(--sp-surface);
+}
+.dropzone.is-over {
+  border-color: var(--sp-ink);
+  background: var(--sp-offpeak-soft);
+}
+
+.validity {
+  white-space: nowrap;
+}
+
+.exceptions-calendar {
+  margin-block-start: var(--sp-space-4);
+}
+.exceptions-calendar > summary {
+  cursor: pointer;
+  padding-block: var(--sp-space-3);
+  font-weight: 600;
+  color: var(--sp-ink-2);
+}
+.exceptions-calendar > summary:focus-visible {
+  outline: 3px solid var(--sp-sun);
+  outline-offset: 2px;
+}
+
+.split {
+  display: grid;
+  gap: var(--sp-space-6);
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+}
+
+@media (max-width: 767px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "header"
+      "main"
+      "nav";
+  }
+  .app-nav {
+    position: sticky;
+    inset-block-end: 0;
+    inset-block-start: auto;
+    block-size: auto;
+    padding: 0;
+    z-index: 10;
+  }
+  .app-brand {
+    display: none;
+  }
+  .app-nav ul {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0;
+  }
+  .app-nav li:nth-child(n + 6) {
+    display: none; /* settings stays reachable from the home screen */
+  }
+  .app-nav__link {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.72rem;
+    border-inline-start: 0;
+    border-block-start: 3px solid transparent;
+    border-radius: 0;
+    padding-block: var(--sp-space-2);
+    justify-content: center;
+    text-align: center;
+  }
+  .app-nav__link.is-active {
+    border-block-start-color: var(--sp-sun);
+  }
+  .app-header {
+    padding: var(--sp-space-3) var(--sp-space-4);
+  }
+  .app-main {
+    padding: var(--sp-space-5) var(--sp-space-4);
+  }
+}

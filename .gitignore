@@ -21,3 +21,5 @@ apps/mobile/ios/App/Pods/
 
 # Local databases (PGlite)
 .data/
+test-results/
+playwright-report/

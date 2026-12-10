@@ -16,6 +16,11 @@ const clientRestrictedImports = {
           name: "@spark/engine",
           message: "The full engine is server-only (ADR-0003). Use @spark/engine-lite or the API.",
         },
+        {
+          name: "@spark/regulation",
+          message:
+            "The regulation pack is served by the API, not bundled (ADR-0003). Import @spark/regulation/formulas for formulas only.",
+        },
       ],
       patterns: [
         {

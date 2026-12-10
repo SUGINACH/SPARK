@@ -1,4 +1,15 @@
-import { israelLocalities, israelPack } from "@spark/regulation";
+import {
+  buildHourContext,
+  dayNamesHe,
+  daysFromIso,
+  formatHebrewDate,
+  hebrewFromDays,
+  isoFromDays,
+  localRangeGrid,
+  SEASON_IDS,
+  TimeZone,
+} from "@spark/engine";
+import { israelLocalities, israelPack, israelRegulation } from "@spark/regulation";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
@@ -18,6 +29,35 @@ export function registerRegulationRoutes(app: FastifyInstance, deps: AppDeps, re
       tag: "Regulation",
     },
     async () => israelPack(),
+  );
+
+  route(
+    {
+      method: "GET",
+      url: "/v1/regulation/tou-day",
+      summary: "Time-of-use classification of one local day (season, day type, peak hours, special days)",
+      tag: "Regulation",
+      query: z.object({ date: z.iso.date().optional() }),
+    },
+    async ({ query }) => {
+      const reg = israelRegulation();
+      const tz = TimeZone.of(reg.timezone);
+      const day = query.date ? daysFromIso(query.date) : tz.toLocal(Date.now()).dayNumber;
+      const ctx = buildHourContext(localRangeGrid(tz, day, day + 1), tz, reg, { assumeNearest: true });
+      const peakHours: number[] = [];
+      for (let i = 0; i < ctx.grid.length; i++)
+        if (ctx.peak[i] && !peakHours.includes(ctx.hour[i]!)) peakHours.push(ctx.hour[i]!);
+      return {
+        date: isoFromDays(day),
+        hebrewDate: formatHebrewDate(hebrewFromDays(day)),
+        currentHour: query.date ? null : tz.toLocal(Date.now()).hour,
+        season: SEASON_IDS[ctx.season[0]!],
+        dayType: (["weekday", "friday", "restDay"] as const)[ctx.dayType[0]!],
+        peakHours,
+        specialDays: dayNamesHe(day),
+        provenance: ctx.provenance,
+      };
+    },
   );
 
   route(

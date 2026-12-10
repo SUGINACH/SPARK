@@ -100,6 +100,8 @@ describe("projects and pipeline", () => {
     expect(detail.nextStages).toEqual(["design", "lost"]);
     const list = (await a("GET", "/v1/projects?stage=analysis")).json();
     expect(list.items.map((x: { id: string }) => x.id)).toContain(p.id);
+    expect(list.items.find((x: { id: string }) => x.id === p.id).customerName).toBe("לקוח פרויקט");
+    expect(detail.customerName).toBe("לקוח פרויקט");
   });
 
   it("rejects a site of another customer", async () => {

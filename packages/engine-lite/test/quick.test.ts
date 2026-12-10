@@ -50,6 +50,23 @@ describe("quick estimate (SIZ-09)", () => {
     expect(r.limitedBy).toBe("regulation");
   });
 
+  it("computes the weighted staircase rate for the suggested size", () => {
+    const { feedInAgorot: _f, ...rest } = base;
+    const r = quickEstimate({
+      ...rest,
+      roofAreaM2: 600,
+      staircase: {
+        tiers: [
+          { fromKw: 0, toKw: 15, rate: 48 },
+          { fromKw: 15, toKw: 100, rate: 37.31 },
+        ],
+        maxKw: 100,
+      },
+    });
+    expect(r.suggestedKwp).toBe(100);
+    expect(r.feedInAgorot).toBeCloseTo(38.9135, 4);
+  });
+
   it("requires consumption or a bill", () => {
     expect(() => quickEstimate({ ...base, annualKwh: undefined })).toThrow();
   });

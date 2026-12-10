@@ -1,4 +1,4 @@
-import type { FitStaircase } from "@spark/regulation";
+import { weightedStaircaseRate, type FitStaircase } from "@spark/regulation";
 import { EngineError } from "../errors";
 
 /**
@@ -8,9 +8,6 @@ import { EngineError } from "../errors";
  * Returns agorot/kWh. Above the regulation's maximum there is no tariff: an explained error, never zero.
  */
 export function staircaseRate(p0Kw: number, p1Kw: number, staircase: FitStaircase): number {
-  if (!(p1Kw > p0Kw) || p0Kw < 0) {
-    throw new EngineError("INVALID_INPUT", `Staircase needs 0 ≤ P0 < P1 (got P0=${p0Kw}, P1=${p1Kw}).`);
-  }
   if (p1Kw > staircase.maxKw + 1e-9) {
     throw new EngineError(
       "TARIFF_OUT_OF_RANGE",
@@ -18,12 +15,11 @@ export function staircaseRate(p0Kw: number, p1Kw: number, staircase: FitStaircas
       { maxKw: staircase.maxKw, p1Kw },
     );
   }
-  let weighted = 0;
-  for (const tier of staircase.tiers) {
-    const overlap = Math.min(p1Kw, tier.toKw) - Math.max(p0Kw, tier.fromKw);
-    if (overlap > 0) weighted += tier.rate * overlap;
+  try {
+    return weightedStaircaseRate(p0Kw, p1Kw, staircase.tiers, staircase.maxKw);
+  } catch (e) {
+    throw new EngineError("INVALID_INPUT", (e as Error).message);
   }
-  return weighted / (p1Kw - p0Kw);
 }
 
 export interface TrackPhase {

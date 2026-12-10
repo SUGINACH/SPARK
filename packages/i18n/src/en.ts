@@ -1,0 +1,30 @@
+import type { MessageKey } from "./he";
+
+/** English strings. Keys missing here fall back to Hebrew. */
+export const en: Partial<Record<MessageKey, string>> = {
+  "app.skipToContent": "Skip to content",
+  "nav.main": "Main navigation",
+  "nav.home": "Home",
+  "nav.customers": "Customers",
+  "nav.projects": "Projects",
+  "nav.analysis": "Consumption analysis",
+  "nav.estimate": "Quick estimate",
+  "nav.settings": "Settings",
+  "nav.signOut": "Sign out",
+  "ribbon.label": "Today's time-of-use tariff",
+  "ribbon.peak": "Peak",
+  "ribbon.offPeak": "Off-peak",
+  "ribbon.now": "Now",
+  "common.save": "Save",
+  "common.cancel": "Cancel",
+  "common.loading": "Loading…",
+  "common.retry": "Try again",
+  "errors.network": "Cannot reach the server. Check the connection and try again.",
+  "errors.unknown": "The action failed. Support reference: {ref}",
+  "customers.title": "Customers",
+  "customers.new": "New customer",
+  "projects.title": "Projects",
+  "analysis.title": "Consumption analysis",
+  "estimate.title": "Quick estimate",
+  "settings.title": "Settings",
+};

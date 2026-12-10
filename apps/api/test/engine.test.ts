@@ -124,6 +124,24 @@ describe("regulation and API description", () => {
     expect(loc.items[0].name).toBe("בני ברק");
   });
 
+  it("classifies a day's tariff hours", async () => {
+    const a = await env.as("viewer-a", env.tenantA);
+    const summer = (await a("GET", "/v1/regulation/tou-day?date=2026-07-15")).json();
+    expect(summer).toMatchObject({
+      season: "summer",
+      dayType: "weekday",
+      peakHours: [17, 18, 19, 20, 21, 22],
+    });
+    const yk = (await a("GET", "/v1/regulation/tou-day?date=2026-09-21")).json();
+    expect(yk).toMatchObject({
+      dayType: "restDay",
+      peakHours: [],
+      specialDays: ["יום כיפור"],
+      hebrewDate: "י' תשרי תשפ\"ז",
+    });
+    expect((await a("GET", "/v1/regulation/tou-day")).statusCode).toBe(200);
+  });
+
   it("publishes an OpenAPI document of every route", async () => {
     const r = await env.app.inject({ method: "GET", url: "/openapi.json" });
     const doc = r.json();

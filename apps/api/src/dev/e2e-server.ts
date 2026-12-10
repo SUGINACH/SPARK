@@ -1,0 +1,36 @@
+import { randomBytes } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { buildApp } from "../app";
+import { devVerifier } from "../auth/tokens";
+import { migrate } from "../db/database";
+import { openPglite } from "../db/pglite";
+import { seedDemo } from "./demo";
+
+/**
+ * End-to-end test server: a fresh in-memory database, the fictional demo company, and a one-off signing
+ * secret. Writes the company id and token to SPARK_E2E_SESSION_FILE for the browser tests to sign in with.
+ */
+const sessionFile = process.env.SPARK_E2E_SESSION_FILE;
+if (!sessionFile) {
+  console.error("Set SPARK_E2E_SESSION_FILE to the path the session should be written to.");
+  process.exit(1);
+}
+const port = Number(process.env.PORT ?? 8787);
+const secret = randomBytes(32).toString("hex");
+const database = await openPglite();
+await migrate(database);
+const session = await seedDemo(database, secret);
+const app = await buildApp({ database, verifier: devVerifier(secret), logger: false, corsOrigins: [] });
+mkdirSync(dirname(sessionFile), { recursive: true });
+writeFileSync(sessionFile, JSON.stringify(session));
+const close = async () => {
+  rmSync(sessionFile, { force: true });
+  await app.close();
+  await database.close();
+  process.exit(0);
+};
+process.on("SIGTERM", close);
+process.on("SIGINT", close);
+await app.listen({ port, host: "127.0.0.1" });
+console.warn(`e2e API listening on http://127.0.0.1:${port}`);

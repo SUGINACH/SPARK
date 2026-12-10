@@ -33,6 +33,33 @@ jobs:
         run: pnpm perf
       - run: pnpm format:check
       - run: pnpm licenses:check
+      - name: Client bundle carries no server-only code or data (ADR-0003)
+        run: |
+          pnpm --filter @spark/web build
+          pnpm bundle:check
+
+  e2e:
+    name: End-to-end (browser, accessibility)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @spark/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @spark/web e2e
+        env:
+          CI: "true"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
 
   golden:
     name: Reference fixtures are reproducible

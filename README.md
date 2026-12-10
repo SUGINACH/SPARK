@@ -37,7 +37,32 @@ docs/       product, adr, security, external
 
 ```bash
 pnpm install
-pnpm check
+pnpm check                      # lint, types, unit tests, formatting
+```
+
+</div>
+
+הרצה מקומית של השרת והאפליקציה, עם מסד PGlite בתוך התהליך וחברת הדגמה בדויה:
+
+<div dir="ltr">
+
+```bash
+export DEV_AUTH_SECRET="$(openssl rand -hex 32)"
+pnpm --filter @spark/api seed:dev          # prints a company id and a dev token
+AUTH_MODE=dev pnpm --filter @spark/api dev  # API on :8080
+pnpm --filter @spark/web dev                # web on :5173, proxies /api
+```
+
+</div>
+
+בדיקות דפדפן ונגישות (Playwright ו-axe), ובדיקה שקוד השרת לא נכנס לחבילת הלקוח:
+
+<div dir="ltr">
+
+```bash
+pnpm --filter @spark/web exec playwright install chromium
+pnpm --filter @spark/web e2e
+pnpm --filter @spark/web build && pnpm bundle:check
 ```
 
 </div>

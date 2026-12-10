@@ -13,7 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@spark/regulation": "workspace:*"
   },
   "devDependencies": {
     "typescript": "6.0.3",

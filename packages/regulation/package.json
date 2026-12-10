@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./formulas": "./src/formulas.ts",
     "./packs/il/pack.json": "./packs/il/pack.json",
     "./packs/il/localities.json": "./packs/il/localities.json"
   },

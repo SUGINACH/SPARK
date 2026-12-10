@@ -13,6 +13,8 @@ const ALLOWED = new Set([
   "CC0-1.0",
   "BlueOak-1.0.0",
   "Python-2.0",
+  // Fonts bundled into the client (SIL Open Font License permits bundling in commercial software)
+  "OFL-1.1",
 ]);
 const REVIEW = new Set(["MPL-2.0", "CC-BY-4.0", "LGPL-3.0", "LGPL-2.1"]);
 // Packages approved after review: name -> reason

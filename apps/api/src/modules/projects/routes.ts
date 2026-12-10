@@ -11,7 +11,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { audit, diff } from "../../audit/audit";
 import type { Tx } from "../../db/database";
-import { activities, projects, sites } from "../../db/schema";
+import { activities, customers, projects, sites } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { loadCustomer } from "../customers/routes";
@@ -85,13 +85,18 @@ export function registerProjectRoutes(app: FastifyInstance, deps: AppDeps, regis
         if (query.stage) conds.push(eq(projects.stage, query.stage));
         if (query.customerId) conds.push(eq(projects.customerId, query.customerId));
         const rows = await t
-          .select()
+          .select({ project: projects, customerName: customers.name })
           .from(projects)
+          .innerJoin(customers, eq(customers.id, projects.customerId))
           .where(conds.length ? and(...conds) : undefined)
           .orderBy(desc(projects.updatedAt))
           .limit(query.limit)
           .offset(query.offset);
-        return { items: rows.map(projectDto), limit: query.limit, offset: query.offset };
+        return {
+          items: rows.map((r) => ({ ...projectDto(r.project), customerName: r.customerName })),
+          limit: query.limit,
+          offset: query.offset,
+        };
       }),
   );
 
@@ -135,8 +140,13 @@ export function registerProjectRoutes(app: FastifyInstance, deps: AppDeps, regis
           .from(activities)
           .where(eq(activities.projectId, p.id))
           .orderBy(desc(activities.createdAt));
+        const [c] = await t
+          .select({ name: customers.name })
+          .from(customers)
+          .where(eq(customers.id, p.customerId));
         return {
           ...projectDto(p),
+          customerName: c?.name ?? null,
           activities: acts.map(activityDto),
           nextStages: STAGE_TRANSITIONS[p.stage as ProjectStage],
         };
