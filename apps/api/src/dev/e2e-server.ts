@@ -5,6 +5,7 @@ import { buildApp } from "../app";
 import { devVerifier } from "../auth/tokens";
 import { migrate } from "../db/database";
 import { openPglite } from "../db/pglite";
+import { chromiumPdf } from "../modules/proposals/pdf";
 import { seedDemo } from "./demo";
 
 /**
@@ -21,7 +22,14 @@ const secret = randomBytes(32).toString("hex");
 const database = await openPglite();
 await migrate(database);
 const session = await seedDemo(database, secret);
-const app = await buildApp({ database, verifier: devVerifier(secret), logger: false, corsOrigins: [] });
+const chrome = process.env.PLAYWRIGHT_CHROME_PATH;
+const app = await buildApp({
+  database,
+  verifier: devVerifier(secret),
+  logger: false,
+  corsOrigins: [],
+  pdf: chromiumPdf(chrome ? { executablePath: chrome } : {}),
+});
 mkdirSync(dirname(sessionFile), { recursive: true });
 writeFileSync(sessionFile, JSON.stringify(session));
 const close = async () => {

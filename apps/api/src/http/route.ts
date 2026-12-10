@@ -2,6 +2,7 @@ import { hasPermission, Role, type Permission } from "@spark/domain";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { TokenVerifier } from "../auth/tokens";
+import type { PdfRenderer } from "../modules/proposals/pdf";
 import { withTenant, type Database, type Tx } from "../db/database";
 import { forbidden, HttpError, unauthorized } from "./errors";
 
@@ -20,6 +21,8 @@ export interface Principal {
 export interface AppDeps {
   database: Database;
   verifier: TokenVerifier;
+  /** PDF rendering; null when no browser is available (PDF endpoints answer 503). */
+  pdf: PdfRenderer | null;
 }
 
 export interface HandlerContext<B, Q, P> {
@@ -58,6 +61,8 @@ export interface OpenApiOperation {
   params?: unknown;
   response?: unknown;
   successStatus: number;
+  /** No bearer token or company header: authorised by a token in the path (customer portal). */
+  public?: boolean;
 }
 
 export class RouteRegistry {
@@ -159,3 +164,48 @@ export function routeFactory(app: FastifyInstance, deps: AppDeps, registry: Rout
 }
 
 export const IdParams = z.object({ id: z.uuid() });
+
+export interface PublicContext<B, P> {
+  req: FastifyRequest;
+  reply: FastifyReply;
+  body: B;
+  params: P;
+}
+
+/**
+ * A route without a signed-in user (the customer portal). The handler must authorise the request itself,
+ * e.g. by resolving a link token; requests are rate-limited per address more strictly than the API.
+ */
+export function definePublicRoute<B = undefined, P = undefined>(
+  app: FastifyInstance,
+  registry: RouteRegistry,
+  spec: Omit<RouteSpec<B, undefined, P>, "permission" | "query"> & { rateLimitPerMinute?: number },
+  handler: (ctx: PublicContext<B, P>) => Promise<unknown>,
+): void {
+  registry.operations.push({
+    method: spec.method.toLowerCase(),
+    path: spec.url.replace(/:(\w+)/g, "{$1}"),
+    summary: spec.summary,
+    tag: spec.tag,
+    ...(spec.body ? { body: z.toJSONSchema(spec.body, { io: "input", unrepresentable: "any" }) } : {}),
+    ...(spec.params ? { params: z.toJSONSchema(spec.params, { io: "input", unrepresentable: "any" }) } : {}),
+    successStatus: spec.successStatus ?? 200,
+    public: true,
+  });
+  app.route({
+    method: spec.method,
+    url: spec.url,
+    ...(spec.bodyLimit ? { bodyLimit: spec.bodyLimit } : {}),
+    config: { rateLimit: { max: spec.rateLimitPerMinute ?? 60, timeWindow: "1 minute" } },
+    handler: async (req, reply) => {
+      const result = await handler({
+        req,
+        reply,
+        body: parseOrThrow(spec.body, req.body, "request body"),
+        params: parseOrThrow(spec.params, req.params, "path parameters"),
+      });
+      reply.code(spec.successStatus ?? 200);
+      return result ?? null;
+    },
+  });
+}

@@ -42,3 +42,18 @@ export async function audit(
     changes,
   });
 }
+
+/** An audit record for a change made without a signed-in user (e.g. a customer signing in the portal). */
+export async function auditSystem(
+  tx: Tx,
+  tenantId: string,
+  requestId: string,
+  action: string,
+  entity: string,
+  entityId: string | null,
+  changes: Record<string, unknown> | null,
+): Promise<void> {
+  await tx
+    .insert(auditLog)
+    .values({ tenantId, actorUserId: null, requestId, action, entity, entityId, changes });
+}

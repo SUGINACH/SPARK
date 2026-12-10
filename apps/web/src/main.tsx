@@ -17,6 +17,8 @@ function RequireSession({ children }: { children: ReactNode }) {
 
 const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
+  // the customer portal: no sign-in, the link token is the key
+  { path: "/p/:token", lazy: async () => ({ Component: (await import("./pages/portal")).PortalPage }) },
   {
     element: (
       <RequireSession>
@@ -41,6 +43,10 @@ const router = createBrowserRouter([
       {
         path: "projects/:id",
         lazy: async () => ({ Component: (await import("./pages/project")).ProjectPage }),
+      },
+      {
+        path: "proposals/:id",
+        lazy: async () => ({ Component: (await import("./pages/proposal")).ProposalPage }),
       },
       {
         path: "designs/:id",

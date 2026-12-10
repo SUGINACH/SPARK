@@ -17,6 +17,11 @@ const clientRestrictedImports = {
           message: "The full engine is server-only (ADR-0003). Use @spark/engine-lite or the API.",
         },
         {
+          name: "@spark/templates",
+          message:
+            "Proposal documents are rendered by the server (ADR-0003). Fetch the document from the API.",
+        },
+        {
           name: "@spark/regulation",
           message:
             "The regulation pack is served by the API, not bundled (ADR-0003). Import @spark/regulation/formulas for formulas only.",

@@ -21,6 +21,8 @@ const FORBIDDEN_SOURCES = [
   /packages\/regulation\/packs\//,
   /packages\/regulation\/src\/(?!formulas\.ts$)/,
   /apps\/api\//,
+  // proposal documents are rendered by the server (one source of truth for what is signed)
+  /packages\/templates\//,
   /node_modules\/(?:\.pnpm\/)?(?:drizzle-orm|fastify|pg|jose|@electric-sql)[@/]/,
 ];
 

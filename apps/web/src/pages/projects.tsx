@@ -26,7 +26,8 @@ export function ProjectsPage() {
       {list.error ? <Alert title={errorMessage(t, list.error)} /> : null}
       {list.data ? (
         <>
-          <div className="board">
+          {/* scrolls sideways on narrow screens: named and focusable so it can be scrolled with the keyboard */}
+          <div className="board" role="group" aria-label={t.t("projects.boardLabel")} tabIndex={0}>
             {OPEN.map((stage) => {
               const items = list.data.items.filter((p) => p.stage === stage);
               return (

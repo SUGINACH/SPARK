@@ -49,6 +49,11 @@ export interface DesignContext {
   settings: CompanySettings;
   /** Today in Israel (YYYY-MM-DD): the base year of the profile and the default request date. */
   today: string;
+  /**
+   * Investment the replacement costs are a share of, when it differs from the design's (a proposal's
+   * discount lowers today's price, not the price of an inverter in year 14).
+   */
+  replacementBaseExVat?: { pv: number; storage: number };
 }
 
 export interface StoredDesignResult extends DesignResult {
@@ -57,6 +62,8 @@ export interface StoredDesignResult extends DesignResult {
   firstYear: number;
   location: { lat: number; lon: number };
   profile: { converged: boolean; iterations: number; maxRelativeError: number };
+  /** The company assumptions used, so the design can be re-evaluated exactly (e.g. at a discount). */
+  settings: CompanySettings;
 }
 
 export interface EvaluatedDesign {
@@ -149,21 +156,22 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
         }
       : null;
 
+  const base = c.replacementBaseExVat ?? { pv: input.capexExVat.pv, storage: input.capexExVat.storage };
   const replacements: { year: number; costExVat: number; label: string }[] = [];
-  if (input.capexExVat.pv > 0 && f.inverterReplacementYear <= f.horizonYears) {
+  if (base.pv > 0 && f.inverterReplacementYear <= f.horizonYears) {
     replacements.push({
       year: f.inverterReplacementYear,
-      costExVat: input.capexExVat.pv * f.inverterReplacementShare,
+      costExVat: base.pv * f.inverterReplacementShare,
       label: "inverter",
     });
   }
   const batteryReplacementYears: number[] = [];
   if (battery && f.batteryReplacementYear <= f.horizonYears) {
     batteryReplacementYears.push(f.batteryReplacementYear);
-    if (input.capexExVat.storage > 0) {
+    if (base.storage > 0) {
       replacements.push({
         year: f.batteryReplacementYear,
-        costExVat: input.capexExVat.storage * f.batteryReplacementShare,
+        costExVat: base.storage * f.batteryReplacementShare,
         label: "battery",
       });
     }
@@ -250,6 +258,7 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
         iterations: synth.iterations,
         maxRelativeError: synth.maxRelativeError,
       },
+      settings: s,
     },
   };
 }

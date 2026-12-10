@@ -2,11 +2,11 @@ import { expect, test } from "@playwright/test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expectAccessible, signIn, syntheticMeterCsv, watchProblems } from "./support";
+import { callApi, expectAccessible, signIn, syntheticMeterCsv, watchProblems } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
-test("a customer, a site and a project move through the pipeline", async ({ page }, info) => {
+test("a customer, a site and a project move through the pipeline", async ({ page, browser }, info) => {
   test.skip(info.project.name !== "desktop", "the full CRM flow runs once, on desktop");
   const problems = watchProblems(page);
   await signIn(page);
@@ -64,10 +64,48 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   ).toBeVisible();
   await expect(page.getByText("ליד ← ניתוח")).toBeVisible();
 
+  // the project moves on to the proposal stage
+  await page.getByRole("button", { name: "העברה לתכנון" }).click();
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/תכנון/);
+  await page.getByRole("button", { name: "העברה להצעה" }).click();
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/הצעה/);
+
+  // a proposal from the design, submitted, shared and signed by the customer in the portal
+  await page.getByRole("button", { name: "הצעה חדשה" }).click();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "יצירת ההצעה" }).click();
+  await page.waitForURL(/\/proposals\/[0-9a-f-]{36}$/);
+  await expect(page.getByTitle("תצוגה של הצעת המחיר")).toBeVisible();
+  await page.getByRole("button", { name: "הגשת ההצעה" }).click();
+  await expect(page.getByText("מאושרת לשליחה").first()).toBeVisible();
+  await page.getByRole("button", { name: "יצירת קישור ללקוח" }).click();
+  const shareUrl = (await page.locator(".share-url").textContent())!.trim();
+  expect(shareUrl).toMatch(/\/p\/[A-Za-z0-9_-]{43}$/);
+  await expectAccessible(page);
+
+  const customer = await browser.newContext({ locale: "he-IL", timezoneId: "Asia/Jerusalem" });
+  const portal = await customer.newPage();
+  await portal.goto(shareUrl);
+  await expect(portal.getByRole("heading", { level: 1 })).toContainText("הצעת מחיר");
+  await expect(
+    portal.frameLocator('iframe[title="תצוגה של הצעת המחיר"]').getByText("ישיבת הדגמה (בדויה)").first(),
+  ).toBeVisible();
+  await expectAccessible(portal);
+  await portal.getByLabel("שם מלא").fill("חותם בדוי");
+  await portal.getByLabel("קראתי את ההצעה ואני מאשר/ת אותה").check();
+  await portal.getByRole("button", { name: "חתימה על ההצעה" }).click();
+  await expect(portal.getByText(/נחתמה על ידי חותם בדוי/)).toBeVisible();
+  await customer.close();
+
+  await page.reload();
+  await expect(page.getByText("נחתמה").first()).toBeVisible();
+  await expect(page.getByText("הלקוח חתם: חותם בדוי")).toBeVisible();
+  await page.getByRole("link", { name: 'מערכת 100 קוו"ט ואגירה לשבת' }).first().click();
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/נסגר/);
+
   await page.getByRole("link", { name: "פרויקטים" }).first().click();
-  const column = page.getByRole("region", { name: "ניתוח", exact: true });
-  await expect(column.getByText('מערכת 100 קוו"ט ואגירה לשבת')).toBeVisible();
-  await expect(column.getByText("ישיבת הדגמה (בדויה)")).toBeVisible();
+  await expect(page.getByText("נסגר: 1")).toBeVisible();
+  await expect(page.getByRole("region", { name: "הצעה", exact: true }).getByText("אין")).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
@@ -130,6 +168,39 @@ test("the shell works on a phone", async ({ page }, info) => {
   await expect(page.getByRole("heading", { level: 1, name: "פרויקטים" })).toBeVisible();
   await expectAccessible(page);
   await page.goto("/settings");
+  await expectAccessible(page);
+  expect(problems).toEqual([]);
+});
+
+test("the customer portal works on a phone", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "phone layout");
+  const problems = watchProblems(page);
+  const c = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "individual",
+    name: "לקוח פרטי בדוי",
+    vatReclaim: false,
+    locality: "חיפה",
+  });
+  const p = await callApi<{ id: string }>(page, "POST", "/v1/projects", {
+    customerId: c.id,
+    title: "גג ביתי",
+  });
+  const d = await callApi<{ id: string }>(page, "POST", `/v1/projects/${p.id}/designs`, {
+    name: "חלופה 1",
+    load: { kind: "annual", annualKwh: 8000, propertyType: "private_home" },
+    system: { kwp: 10 },
+    metering: "fullSale",
+    capexExVat: { pv: 35000 },
+  });
+  const proposal = await callApi<{ id: string }>(page, "POST", `/v1/projects/${p.id}/proposals`, {
+    designId: d.id,
+    templateId: "short",
+  });
+  await callApi(page, "POST", `/v1/proposals/${proposal.id}/submit`);
+  const link = await callApi<{ path: string }>(page, "POST", `/v1/proposals/${proposal.id}/links`);
+  await page.goto(link.path);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("הצעת מחיר");
+  await expect(page.getByRole("button", { name: "חתימה על ההצעה" })).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });

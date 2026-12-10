@@ -5,9 +5,25 @@ import { fileURLToPath } from "node:url";
 
 const sessionFile = fileURLToPath(new URL("./.session.json", import.meta.url));
 
+export function demoSession(): { tenantId: string; token: string } {
+  return JSON.parse(readFileSync(sessionFile, "utf8")) as { tenantId: string; token: string };
+}
+
+/** Calls the API through the web server's proxy as the demo company's owner. */
+export async function callApi<T>(page: Page, method: string, url: string, data?: unknown): Promise<T> {
+  const s = demoSession();
+  const r = await page.request.fetch(`/api${url}`, {
+    method,
+    ...(data !== undefined ? { data } : {}),
+    headers: { authorization: `Bearer ${s.token}`, "x-tenant-id": s.tenantId },
+  });
+  if (!r.ok()) throw new Error(`${method} ${url}: ${r.status()} ${await r.text()}`);
+  return (await r.json()) as T;
+}
+
 /** Signs in with the demo company's session written by the e2e API server. */
 export async function signIn(page: Page): Promise<void> {
-  const session = JSON.parse(readFileSync(sessionFile, "utf8")) as { tenantId: string; token: string };
+  const session = demoSession();
   await page.goto("/login");
   await page.getByLabel("מזהה חברה").fill(session.tenantId);
   await page.getByLabel("אסימון כניסה").fill(session.token);

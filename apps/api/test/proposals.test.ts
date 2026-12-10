@@ -1,0 +1,210 @@
+import { existsSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromiumPdf } from "../src/modules/proposals/pdf";
+import { sha256 } from "../src/modules/proposals/service";
+import { todayInIsrael } from "../src/util/today";
+import { createTestEnv, customer, type Client, type TestEnv } from "./helpers";
+
+const CHROME =
+  process.env.PLAYWRIGHT_CHROME_PATH ??
+  (existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined);
+
+let env: TestEnv;
+let owner: Client;
+let sales: Client;
+let projectId: string;
+let designId: string;
+
+/** A client with no credentials at all: the customer opening a link. */
+const visitor = (method: "GET" | "POST", url: string, payload?: unknown) =>
+  env.app.inject({
+    method,
+    url,
+    ...(payload !== undefined ? { payload: payload as object } : {}),
+    headers: { "user-agent": "test-browser" },
+  });
+
+beforeAll(async () => {
+  env = await createTestEnv({ pdf: CHROME ? chromiumPdf({ executablePath: CHROME }) : null });
+  owner = await env.as("owner-a", env.tenantA);
+  sales = await env.as("sales-a", env.tenantA);
+  const c = (
+    await owner("POST", "/v1/customers", { ...customer("מוסד <בדוי>"), kind: "nonProfit", vatReclaim: false })
+  ).json();
+  const site = (
+    await owner("POST", `/v1/customers/${c.id}/sites`, { name: "בניין", locality: "ירושלים" })
+  ).json();
+  projectId = (
+    await owner("POST", "/v1/projects", { customerId: c.id, siteId: site.id, title: "פרויקט בדוי" })
+  ).json().id;
+  for (const stage of ["analysis", "design", "proposal"])
+    await owner("POST", `/v1/projects/${projectId}/stage`, { stage });
+  designId = (
+    await owner("POST", `/v1/projects/${projectId}/designs`, {
+      name: "חלופה א",
+      load: { kind: "annual", annualKwh: 150_000, propertyType: "yeshiva_dormitory" },
+      system: { kwp: 100, batteryKwh: 200 },
+      metering: "selfConsumptionSurplus",
+      capexExVat: { pv: 260_000, storage: 300_000 },
+    })
+  ).json().id;
+});
+afterAll(async () => env.close());
+
+describe("proposals", () => {
+  let proposalId: string;
+  let token: string;
+
+  it("creates a numbered draft whose prices are the design's investment", async () => {
+    const r = await sales("POST", `/v1/projects/${projectId}/proposals`, { designId });
+    expect(r.statusCode).toBe(201);
+    const p = r.json();
+    proposalId = p.id;
+    expect(p.number).toBe(`${todayInIsrael().slice(0, 4)}-0001`);
+    expect(p.current).toMatchObject({ version: 1, status: "draft" });
+    expect(p.current.pricing.lines.map((l: { amountExVat: number }) => l.amountExVat)).toEqual([
+      260_000, 300_000,
+    ]);
+    expect(p.current.pricing.netExVat).toBe(560_000);
+    expect(p.current.pricing.totalInclVat).toBeCloseTo(560_000 * 1.18, 2);
+
+    const [row] = await env.database.queryRaw<{ html: string; html_sha256: string }>(
+      "select html, html_sha256 from proposal_versions where id = $1",
+      [p.current.id],
+    );
+    expect(sha256(row!.html)).toBe(row!.html_sha256);
+    expect(row!.html).toContain("מוסד &lt;בדוי&gt;");
+
+    const doc = (await sales("GET", `/v1/proposals/${p.id}/versions/${p.current.id}/document`)).json();
+    expect(doc.sha256).toBe(row!.html_sha256);
+    expect(doc.html).toContain("@font-face");
+  });
+
+  it("cannot be shared before it is submitted, and a discount needs approval", async () => {
+    expect((await sales("POST", `/v1/proposals/${proposalId}/links`)).statusCode).toBe(409);
+    const v2 = await sales("POST", `/v1/proposals/${proposalId}/versions`, { designId, discountPct: 0.05 });
+    expect(v2.statusCode).toBe(201);
+    const p = v2.json();
+    expect(p.current.version).toBe(2);
+    // the economics follow the discounted price (VAT included: the customer does not reclaim it)
+    expect(p.current.summary.investmentIls).toBeCloseTo(560_000 * 0.95 * 1.18, 0);
+    const submitted = (await sales("POST", `/v1/proposals/${proposalId}/submit`)).json();
+    expect(submitted.current.status).toBe("pendingApproval");
+    expect((await sales("POST", `/v1/proposals/${proposalId}/approve`)).statusCode).toBe(403);
+    const approved = (await owner("POST", `/v1/proposals/${proposalId}/approve`)).json();
+    expect(approved.current.status).toBe("approved");
+  });
+
+  it("shares a link that a customer can open without signing in", async () => {
+    const link = await sales("POST", `/v1/proposals/${proposalId}/links`);
+    expect(link.statusCode).toBe(201);
+    token = link.json().token;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const [stored] = await env.database.queryRaw<{ token_sha256: string }>(
+      "select token_sha256 from proposal_links where id = $1",
+      [link.json().id],
+    );
+    expect(stored!.token_sha256).toBe(sha256(token)); // only the hash is kept
+
+    const view = await visitor("GET", `/v1/portal/${token}`);
+    expect(view.statusCode).toBe(200);
+    expect(view.json()).toMatchObject({
+      number: expect.any(String),
+      version: 2,
+      status: "viewed",
+      expired: false,
+      signed: null,
+    });
+    expect(view.json().companyName).toBe("חברה א (בדויה)");
+    expect((await visitor("GET", `/v1/portal/${"x".repeat(43)}`)).statusCode).toBe(404);
+    expect((await visitor("GET", "/v1/portal/short")).statusCode).toBe(400);
+  });
+
+  it("records a signature with its evidence and wins the project", async () => {
+    expect((await visitor("POST", `/v1/portal/${token}/sign`, { name: "חותם בדוי" })).statusCode).toBe(400); // no consent
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const signed = await visitor("POST", `/v1/portal/${token}/sign`, {
+      name: "חותם בדוי",
+      consent: true,
+      signaturePng: png,
+    });
+    expect(signed.statusCode).toBe(200);
+    const detail = (await owner("GET", `/v1/proposals/${proposalId}`)).json();
+    expect(detail.current.status).toBe("signed");
+    const ev = detail.events.find((e: { kind: string }) => e.kind === "signed");
+    expect(ev).toMatchObject({ userAgent: "test-browser", documentSha256: detail.current.htmlSha256 });
+    expect(ev.ip).toBeTruthy();
+    expect(ev.details).toMatchObject({ name: "חותם בדוי", consent: true, signatureSha256: sha256(png) });
+    expect(ev.details.signaturePng).toBeUndefined();
+
+    const project = (await owner("GET", `/v1/projects/${projectId}`)).json();
+    expect(project.stage).toBe("won");
+
+    const doc = (
+      await owner("GET", `/v1/proposals/${proposalId}/versions/${detail.current.id}/document`)
+    ).json();
+    expect(doc.html).toContain("ההצעה אושרה ונחתמה על ידי חותם בדוי");
+    expect((await visitor("GET", `/v1/portal/${token}`)).json().signed.name).toBe("חותם בדוי");
+
+    expect(
+      (await visitor("POST", `/v1/portal/${token}/sign`, { name: "שוב", consent: true })).statusCode,
+    ).toBe(409);
+    expect((await visitor("POST", `/v1/portal/${token}/decline`, {})).statusCode).toBe(409);
+    expect((await sales("POST", `/v1/proposals/${proposalId}/versions`, { designId })).statusCode).toBe(409);
+  });
+
+  it("stops old links when a new version is made, and refuses expired proposals", async () => {
+    const p = (
+      await sales("POST", `/v1/projects/${projectId}/proposals`, { designId, templateId: "short" })
+    ).json();
+    expect(p.number).toMatch(/-0002$/);
+    await sales("POST", `/v1/proposals/${p.id}/submit`);
+    const old = (await sales("POST", `/v1/proposals/${p.id}/links`)).json().token;
+    expect((await visitor("GET", `/v1/portal/${old}`)).statusCode).toBe(200);
+    await sales("POST", `/v1/proposals/${p.id}/versions`, { designId, templateId: "short" });
+    expect((await visitor("GET", `/v1/portal/${old}`)).statusCode).toBe(404);
+
+    await sales("POST", `/v1/proposals/${p.id}/submit`);
+    const fresh = (await sales("POST", `/v1/proposals/${p.id}/links`)).json().token;
+    await env.database.queryRaw(
+      "update proposal_versions set valid_until = current_date - 1 where proposal_id = $1",
+      [p.id],
+    );
+    expect((await visitor("GET", `/v1/portal/${fresh}`)).json().expired).toBe(true);
+    expect(
+      (await visitor("POST", `/v1/portal/${fresh}/sign`, { name: "מאוחר מדי", consent: true })).statusCode,
+    ).toBe(410);
+    const declined = await visitor("POST", `/v1/portal/${fresh}/decline`, { reason: "יקר מדי" });
+    expect(declined.statusCode).toBe(200);
+  });
+
+  it("keeps proposals inside the company and enforces roles", async () => {
+    const b = await env.as("owner-b", env.tenantB);
+    expect((await b("GET", `/v1/proposals/${proposalId}`)).statusCode).toBe(404);
+    expect((await b("POST", `/v1/projects/${projectId}/proposals`, { designId })).statusCode).toBe(404);
+    const viewer = await env.as("viewer-a", env.tenantA);
+    expect((await viewer("GET", `/v1/proposals/${proposalId}`)).statusCode).toBe(200);
+    expect((await viewer("POST", `/v1/projects/${projectId}/proposals`, { designId })).statusCode).toBe(403);
+    const engineer = await env.as("engineer-a", env.tenantA);
+    expect((await engineer("POST", `/v1/projects/${projectId}/proposals`, { designId })).statusCode).toBe(
+      403,
+    );
+    // a design used by a proposal cannot be deleted
+    const del = await owner("DELETE", `/v1/designs/${designId}`);
+    expect(del.statusCode).toBe(409);
+    expect(del.json().error.code).toBe("DESIGN_IN_USE");
+  });
+
+  it.skipIf(!CHROME)(
+    "renders the document as an A4 PDF",
+    async () => {
+      const detail = (await owner("GET", `/v1/proposals/${proposalId}`)).json();
+      const r = await owner("GET", `/v1/proposals/${proposalId}/versions/${detail.current.id}/pdf`);
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-type"]).toContain("application/pdf");
+      expect(r.rawPayload.subarray(0, 5).toString()).toBe("%PDF-");
+      expect(r.rawPayload.length).toBeGreaterThan(20_000);
+    },
+    60_000,
+  );
+});

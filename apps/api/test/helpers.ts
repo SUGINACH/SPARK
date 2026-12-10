@@ -3,6 +3,7 @@ import { buildApp } from "../src/app";
 import { devVerifier, mintDevToken } from "../src/auth/tokens";
 import { migrate, type Database } from "../src/db/database";
 import { openPglite } from "../src/db/pglite";
+import type { PdfRenderer } from "../src/modules/proposals/pdf";
 
 export const SECRET = "test-only-secret-0123456789-0123456789";
 
@@ -24,7 +25,7 @@ export interface TestEnv {
 }
 
 /** Fresh in-process PostgreSQL with two fictional companies and users in different roles. */
-export async function createTestEnv(): Promise<TestEnv> {
+export async function createTestEnv(options: { pdf?: PdfRenderer | null } = {}): Promise<TestEnv> {
   const database = await openPglite();
   await migrate(database);
   const one = async (sql: string, params: unknown[] = []) =>
@@ -50,7 +51,12 @@ export async function createTestEnv(): Promise<TestEnv> {
   await member(tenantA, "viewer-a", ["viewer"]);
   await member(tenantB, "owner-b", ["owner"]);
 
-  const app = await buildApp({ database, verifier: devVerifier(SECRET), rateLimitPerMinute: 10_000 });
+  const app = await buildApp({
+    database,
+    verifier: devVerifier(SECRET),
+    rateLimitPerMinute: 10_000,
+    pdf: options.pdf ?? null,
+  });
   return {
     database,
     app,

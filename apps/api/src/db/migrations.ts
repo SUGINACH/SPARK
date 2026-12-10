@@ -207,9 +207,108 @@ create policy tenant_isolation on designs using (tenant_id = app_current_tenant(
 grant select, insert, delete on designs to app_user;
 `;
 
+const m0003 = String.raw`
+-- Proposals (Q-01..Q-10). A version freezes everything the customer sees: the snapshot of the data, the
+-- rendered document and its SHA-256. Signing is recorded in an append-only event log.
+create table proposals (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  project_id uuid not null,
+  number text not null,
+  current_version_id uuid,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, number),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+create index proposals_project on proposals (tenant_id, project_id, created_at desc);
+create trigger proposals_touch before update on proposals for each row execute function app_touch_updated_at();
+
+create table proposal_versions (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  proposal_id uuid not null,
+  version integer not null check (version >= 1),
+  design_id uuid not null,
+  template_id text not null,
+  input jsonb not null,
+  snapshot jsonb not null,
+  html text not null,
+  html_sha256 text not null check (html_sha256 ~ '^[0-9a-f]{64}$'),
+  status text not null default 'draft' check (status in ('draft','pendingApproval','approved','sent','viewed','signed','declined','superseded')),
+  valid_until date not null,
+  approved_by uuid references users(id),
+  approved_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (proposal_id, version),
+  foreign key (tenant_id, proposal_id) references proposals (tenant_id, id) on delete cascade,
+  -- a design that a proposal was made from cannot be deleted
+  foreign key (tenant_id, design_id) references designs (tenant_id, id)
+);
+create index proposal_versions_proposal on proposal_versions (tenant_id, proposal_id, version desc);
+
+-- Share links: only a hash of the token is stored; the token itself is shown once.
+create table proposal_links (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  proposal_id uuid not null,
+  token_sha256 text not null unique check (token_sha256 ~ '^[0-9a-f]{64}$'),
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, proposal_id) references proposals (tenant_id, id) on delete cascade
+);
+
+-- Evidence log (Q-08): append-only for the application.
+create table proposal_events (
+  id bigserial primary key,
+  tenant_id uuid not null,
+  proposal_id uuid not null,
+  version_id uuid,
+  kind text not null check (kind in ('created','versionCreated','submitted','approved','linkCreated','linkRevoked','viewed','signed','declined')),
+  occurred_at timestamptz not null default now(),
+  actor_user_id uuid,
+  ip text,
+  user_agent text,
+  document_sha256 text,
+  details jsonb,
+  foreign key (tenant_id, proposal_id) references proposals (tenant_id, id) on delete cascade
+);
+create index proposal_events_proposal on proposal_events (tenant_id, proposal_id, occurred_at);
+
+do $$ declare t text; begin
+  foreach t in array array['proposals','proposal_versions','proposal_links','proposal_events'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy tenant_isolation on %I using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant())', t);
+  end loop;
+end $$;
+
+-- A portal visitor has a token, not a company: resolve an active link without exposing anything else.
+create or replace function app_resolve_portal_link(p_token_sha256 text)
+  returns table (tenant_id uuid, proposal_id uuid, link_id uuid)
+  language sql stable security definer set search_path = public as $$
+    select l.tenant_id, l.proposal_id, l.id from proposal_links l
+    where l.token_sha256 = p_token_sha256 and l.revoked_at is null and l.expires_at > now()
+  $$;
+revoke all on function app_resolve_portal_link(text) from public;
+grant execute on function app_resolve_portal_link(text) to app_user;
+
+grant select, insert, update on proposals, proposal_versions, proposal_links to app_user;
+grant select, insert on proposal_events to app_user;
+grant usage on sequence proposal_events_id_seq to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
+  { id: "0003_proposals", sql: m0003 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -221,4 +320,8 @@ export const TENANT_TABLES = [
   "activities",
   "audit_log",
   "designs",
+  "proposals",
+  "proposal_versions",
+  "proposal_links",
+  "proposal_events",
 ] as const;

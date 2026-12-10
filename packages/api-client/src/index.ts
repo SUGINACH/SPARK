@@ -5,7 +5,10 @@ import type {
   DesignInput,
   DesignSummary,
   Permission,
+  PortalSignInput,
   ProjectInput,
+  ProposalInput,
+  ProposalStatus,
   ProjectStage,
   Role,
   SiteInput,
@@ -175,6 +178,73 @@ export interface DesignDetail extends DesignDto {
   };
 }
 
+export interface ProposalPricing {
+  lines: { description: string; amountExVat: number }[];
+  subtotalExVat: number;
+  discountPct: number;
+  discountExVat: number;
+  netExVat: number;
+  vatRate: number;
+  vatIls: number;
+  totalInclVat: number;
+}
+export interface ProposalVersionDto {
+  id: string;
+  version: number;
+  status: ProposalStatus;
+  designId: string;
+  templateId: string;
+  validUntil: string;
+  expired: boolean;
+  htmlSha256: string;
+  approvedAt: string | null;
+  createdAt: string;
+  input: ProposalInput;
+  pricing: ProposalPricing;
+  summary: DesignSummary;
+}
+export interface ProposalDto {
+  id: string;
+  projectId: string;
+  number: string;
+  createdAt: string;
+  current: ProposalVersionDto;
+}
+export interface ProposalEventDto {
+  id: number;
+  kind: string;
+  versionId: string | null;
+  occurredAt: string;
+  actorUserId: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  documentSha256: string | null;
+  details: Record<string, unknown>;
+}
+export interface ProposalDetail extends ProposalDto {
+  projectTitle: string | null;
+  customerName: string | null;
+  versions: ProposalVersionDto[];
+  links: { id: string; createdAt: string; expiresAt: string; revokedAt: string | null; active: boolean }[];
+  events: ProposalEventDto[];
+}
+export interface ProposalDocument {
+  html: string;
+  sha256: string;
+  signed: { name: string; at: string; documentSha256: string } | null;
+}
+export interface PortalProposal {
+  companyName: string;
+  number: string;
+  version: number;
+  status: ProposalStatus;
+  validUntil: string;
+  expired: boolean;
+  html: string;
+  documentSha256: string;
+  signed: { name: string; at: string } | null;
+}
+
 export interface Page<T> {
   items: T[];
   limit: number;
@@ -192,6 +262,34 @@ export interface TouDay {
 
 export function createApiClient(options: ClientOptions) {
   const doFetch = options.fetch ?? fetch;
+
+  async function requestBlob(path: string): Promise<Blob> {
+    const session = options.session();
+    const headers: Record<string, string> = {};
+    if (session) {
+      headers.authorization = `Bearer ${session.token}`;
+      headers["x-tenant-id"] = session.tenantId;
+    }
+    let res: Response;
+    try {
+      res = await doFetch(`${options.baseUrl}${path}`, { headers });
+    } catch (e) {
+      throw new ApiError(0, "NETWORK", (e as Error).message, undefined, null);
+    }
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as {
+        error?: { code?: string; message?: string };
+      } | null;
+      throw new ApiError(
+        res.status,
+        data?.error?.code ?? "HTTP_" + res.status,
+        data?.error?.message ?? res.statusText,
+        undefined,
+        res.headers.get("x-request-id"),
+      );
+    }
+    return res.blob();
+  }
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const session = options.session();
@@ -278,6 +376,39 @@ export function createApiClient(options: ClientOptions) {
         request<DesignDto>("POST", `/v1/projects/${projectId}/designs`, input),
       get: (id: string) => request<DesignDetail>("GET", `/v1/designs/${id}`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
+    },
+    proposals: {
+      list: (projectId: string) =>
+        request<{ items: ProposalDto[] }>("GET", `/v1/projects/${projectId}/proposals`),
+      create: (projectId: string, input: ProposalInput) =>
+        request<ProposalDto>("POST", `/v1/projects/${projectId}/proposals`, input),
+      get: (id: string) => request<ProposalDetail>("GET", `/v1/proposals/${id}`),
+      newVersion: (id: string, input: ProposalInput) =>
+        request<ProposalDto>("POST", `/v1/proposals/${id}/versions`, input),
+      submit: (id: string) => request<ProposalDto>("POST", `/v1/proposals/${id}/submit`),
+      approve: (id: string) => request<ProposalDto>("POST", `/v1/proposals/${id}/approve`),
+      createLink: (id: string) =>
+        request<{ id: string; token: string; path: string; expiresAt: string }>(
+          "POST",
+          `/v1/proposals/${id}/links`,
+        ),
+      revokeLink: (id: string, linkId: string) =>
+        request<{ id: string; revokedAt: string }>("POST", `/v1/proposals/${id}/links/${linkId}/revoke`),
+      document: (id: string, versionId: string) =>
+        request<ProposalDocument>("GET", `/v1/proposals/${id}/versions/${versionId}/document`),
+      pdf: (id: string, versionId: string) => requestBlob(`/v1/proposals/${id}/versions/${versionId}/pdf`),
+    },
+    portal: {
+      get: (token: string) => request<PortalProposal>("GET", `/v1/portal/${token}`),
+      sign: (token: string, input: PortalSignInput) =>
+        request<{ status: "signed"; signedAt: string; documentSha256: string }>(
+          "POST",
+          `/v1/portal/${token}/sign`,
+          input,
+        ),
+      decline: (token: string, reason?: string) =>
+        request<{ status: "declined" }>("POST", `/v1/portal/${token}/decline`, reason ? { reason } : {}),
+      pdf: (token: string) => requestBlob(`/v1/portal/${token}/pdf`),
     },
     analysis: {
       meterFile: <T = unknown>(input: {

@@ -1,6 +1,7 @@
 import {
   bigserial,
   boolean,
+  date,
   doublePrecision,
   integer,
   jsonb,
@@ -132,6 +133,61 @@ export const designs = pgTable("designs", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+export const proposals = pgTable("proposals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  number: text("number").notNull(),
+  currentVersionId: uuid("current_version_id"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const proposalVersions = pgTable("proposal_versions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  proposalId: uuid("proposal_id").notNull(),
+  version: integer("version").notNull(),
+  designId: uuid("design_id").notNull(),
+  templateId: text("template_id").notNull(),
+  input: jsonb("input").notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  html: text("html").notNull(),
+  htmlSha256: text("html_sha256").notNull(),
+  status: text("status").notNull(),
+  validUntil: date("valid_until", { mode: "string" }).notNull(),
+  approvedBy: uuid("approved_by"),
+  approvedAt: ts("approved_at"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const proposalLinks = pgTable("proposal_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  proposalId: uuid("proposal_id").notNull(),
+  tokenSha256: text("token_sha256").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  revokedAt: ts("revoked_at"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const proposalEvents = pgTable("proposal_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  tenantId: uuid("tenant_id").notNull(),
+  proposalId: uuid("proposal_id").notNull(),
+  versionId: uuid("version_id"),
+  kind: text("kind").notNull(),
+  occurredAt: ts("occurred_at").notNull().defaultNow(),
+  actorUserId: uuid("actor_user_id"),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  documentSha256: text("document_sha256"),
+  details: jsonb("details"),
+});
+
 export const schema = {
   tenants,
   users,
@@ -143,4 +199,8 @@ export const schema = {
   activities,
   auditLog,
   designs,
+  proposals,
+  proposalVersions,
+  proposalLinks,
+  proposalEvents,
 };

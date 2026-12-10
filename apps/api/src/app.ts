@@ -15,6 +15,9 @@ import { registerAuditRoutes } from "./modules/audit/routes";
 import { registerCustomerRoutes } from "./modules/customers/routes";
 import { registerDesignRoutes } from "./modules/designs/routes";
 import { registerEngineRoutes } from "./modules/engine/routes";
+import { registerPortalRoutes } from "./modules/proposals/portal";
+import type { PdfRenderer } from "./modules/proposals/pdf";
+import { registerProposalRoutes } from "./modules/proposals/routes";
 import { registerProjectRoutes } from "./modules/projects/routes";
 import { registerRegulationRoutes } from "./modules/regulation/routes";
 import { registerSettingsRoutes } from "./modules/settings/routes";
@@ -25,6 +28,10 @@ export interface AppOptions {
   corsOrigins?: string[];
   logger?: boolean;
   rateLimitPerMinute?: number;
+  /** PDF rendering for proposals; omitted or null → PDF endpoints answer 503. */
+  pdf?: PdfRenderer | null;
+  /** Trust X-Forwarded-For from the load balancer (the portal records the signer's address). */
+  trustProxy?: boolean;
 }
 
 const ENGINE_STATUS: Record<string, number> = {
@@ -51,6 +58,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return typeof given === "string" && /^[\w-]{8,64}$/.test(given) ? given : randomUUID();
     },
     bodyLimit: 1024 * 1024,
+    trustProxy: options.trustProxy ?? false,
   });
 
   await app.register(helmet, { contentSecurityPolicy: false });
@@ -104,7 +112,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       .send({ error: { code: "INTERNAL", message: "Unexpected error. Reference: " + req.id } });
   });
 
-  const deps: AppDeps = { database: options.database, verifier: options.verifier };
+  const deps: AppDeps = { database: options.database, verifier: options.verifier, pdf: options.pdf ?? null };
+  app.addHook("onClose", async () => {
+    await deps.pdf?.close();
+  });
   const registry = new RouteRegistry();
 
   app.get("/health", async () => ({ status: "ok", engineVersion: ENGINE_VERSION }));
@@ -126,6 +137,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerEngineRoutes(app, deps, registry);
   registerSettingsRoutes(app, deps, registry);
   registerDesignRoutes(app, deps, registry);
+  registerProposalRoutes(app, deps, registry);
+  registerPortalRoutes(app, deps, registry);
 
   const openapi = buildOpenApi(registry);
   app.get("/openapi.json", async () => openapi);

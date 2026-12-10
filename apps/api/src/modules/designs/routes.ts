@@ -3,12 +3,12 @@ import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
 import type { Tx } from "../../db/database";
-import { customers, designs, projects, sites } from "../../db/schema";
-import { notFound } from "../../http/errors";
+import { customers, designs, projects, proposalVersions, sites } from "../../db/schema";
+import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { todayInIsrael } from "../../util/today";
 import { loadCompanySettings } from "../settings/routes";
-import { evaluateProjectDesign } from "./evaluate";
+import { evaluateProjectDesign, type DesignContext } from "./evaluate";
 
 type DesignRow = typeof designs.$inferSelect;
 
@@ -30,13 +30,45 @@ export async function loadDesign(tx: Tx, id: string): Promise<DesignRow> {
   return row;
 }
 
-async function loadProjectContext(tx: Tx, projectId: string) {
+export async function loadProjectContext(tx: Tx, projectId: string) {
   const [p] = await tx.select().from(projects).where(eq(projects.id, projectId));
   if (!p) throw notFound("Project");
   const [c] = await tx.select().from(customers).where(eq(customers.id, p.customerId));
   if (!c) throw notFound("Customer");
   const [s] = p.siteId ? await tx.select().from(sites).where(eq(sites.id, p.siteId)) : [];
   return { project: p, customer: c, site: s ?? null };
+}
+
+type CustomerRow = typeof customers.$inferSelect;
+type SiteRow = typeof sites.$inferSelect;
+
+/** The evaluation context of a project's customer and site. */
+export function designContext(
+  customer: CustomerRow,
+  site: SiteRow | null,
+  settings: CompanySettings,
+  today: string,
+): DesignContext {
+  return {
+    customer: {
+      kind: customer.kind as "individual" | "business" | "nonProfit",
+      vatReclaim: customer.vatReclaim,
+      locality: customer.locality,
+      address: customer.address,
+    },
+    site: site
+      ? {
+          lat: site.lat,
+          lon: site.lon,
+          locality: site.locality,
+          address: site.address,
+          existingKwp: site.existingKwp,
+          tariffPlan: site.tariffPlan,
+        }
+      : null,
+    settings,
+    today,
+  };
 }
 
 /** Designs of a project (F-08, F-10): each is evaluated by the server engine when it is created. */
@@ -58,26 +90,10 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
       tx(async (t) => {
         const { project, customer, site } = await loadProjectContext(t, params.id);
         const settings: CompanySettings = await loadCompanySettings(t, principal.tenantId);
-        const evaluated = evaluateProjectDesign(body, {
-          customer: {
-            kind: customer.kind as "individual" | "business" | "nonProfit",
-            vatReclaim: customer.vatReclaim,
-            locality: customer.locality,
-            address: customer.address,
-          },
-          site: site
-            ? {
-                lat: site.lat,
-                lon: site.lon,
-                locality: site.locality,
-                address: site.address,
-                existingKwp: site.existingKwp,
-                tariffPlan: site.tariffPlan,
-              }
-            : null,
-          settings,
-          today: todayInIsrael(),
-        });
+        const evaluated = evaluateProjectDesign(
+          body,
+          designContext(customer, site, settings, todayInIsrael()),
+        );
         const [row] = await t
           .insert(designs)
           .values({
@@ -161,6 +177,13 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
     async ({ params, principal, req, tx }) =>
       tx(async (t) => {
         const d = await loadDesign(t, params.id);
+        const [used] = await t
+          .select({ id: proposalVersions.id })
+          .from(proposalVersions)
+          .where(eq(proposalVersions.designId, d.id))
+          .limit(1);
+        if (used)
+          throw new HttpError(409, "DESIGN_IN_USE", "A proposal was made from this design, so it is kept.");
         await t.delete(designs).where(eq(designs.id, d.id));
         await audit(t, principal, req.id, "delete", "design", d.id, { name: { from: d.name, to: null } });
         return undefined;

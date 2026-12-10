@@ -18,6 +18,8 @@ export const Permission = z.enum([
   "analysis:run",
   "audit:read",
   "settings:write",
+  "proposals:write",
+  "proposals:approve",
 ]);
 export type Permission = z.infer<typeof Permission>;
 
@@ -30,6 +32,8 @@ export const ROLE_PERMISSIONS: Record<Permission, readonly Role[]> = {
   "analysis:run": ["owner", "admin", "sales", "engineer"],
   "audit:read": ["owner", "admin"],
   "settings:write": ["owner", "admin"],
+  "proposals:write": ["owner", "admin", "sales"],
+  "proposals:approve": ["owner", "admin"],
 };
 
 export function hasPermission(roles: readonly Role[], permission: Permission): boolean {
@@ -312,3 +316,51 @@ export interface DesignSummary {
   /** True when the load is a typical profile rather than metered data. */
   estimate: boolean;
 }
+
+// ---- Proposals (Q-01..Q-10) ----
+
+export const ProposalStatus = z.enum([
+  "draft",
+  "pendingApproval",
+  "approved",
+  "sent",
+  "viewed",
+  "signed",
+  "declined",
+  "superseded",
+]);
+export type ProposalStatus = z.infer<typeof ProposalStatus>;
+
+/**
+ * A proposal version: a design, a template, the wording of the price lines and a discount. The prices come
+ * from the design's investment, so the proposal and its economics always agree; a discount re-evaluates the
+ * design at the discounted price.
+ */
+export const ProposalInput = z.object({
+  designId: Id,
+  templateId: z.enum(["standard", "short"]).default("standard"),
+  lineDescriptions: z
+    .object({ pv: optionalText(200), storage: optionalText(200), other: optionalText(200) })
+    .partial()
+    .default({}),
+  /** Share of the price (0.05 = 5%). */
+  discountPct: z.number().min(0).max(0.5).default(0),
+  validityDays: z.number().int().min(1).max(365).optional(),
+});
+export type ProposalInput = z.input<typeof ProposalInput>;
+export type ProposalInputParsed = z.infer<typeof ProposalInput>;
+
+/** What a customer sends from the portal to accept a proposal. */
+export const PortalSignInput = z.object({
+  name: z.string().trim().min(2).max(120),
+  consent: z.literal(true),
+  /** Optional drawn signature, a PNG data URL (kept as evidence). */
+  signaturePng: z
+    .string()
+    .max(300_000)
+    .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/)
+    .optional(),
+});
+export type PortalSignInput = z.infer<typeof PortalSignInput>;
+
+export const PortalDeclineInput = z.object({ reason: z.string().trim().max(1000).optional() });

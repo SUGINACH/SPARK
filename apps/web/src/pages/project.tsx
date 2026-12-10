@@ -20,6 +20,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
 import { DesignForm } from "./design-form";
+import { STATUS_TONE } from "./proposal";
+import { ProposalForm } from "./proposal-form";
 
 const PATH: ProjectStage[] = [
   "lead",
@@ -98,6 +100,8 @@ export function ProjectPage() {
       </Section>
 
       <Designs projectId={p.id} />
+
+      <Proposals projectId={p.id} />
 
       <Section title={t.t("projects.activities")}>
         <div className="split">
@@ -310,4 +314,81 @@ function stageChangeText(t: ReturnType<typeof useApp>["t"], text: string): strin
   if (!a || !b) return text;
   // the arrow points along the reading direction (right to left)
   return m[3] ? `${a} ← ${b}: ${m[3]}` : `${a} ← ${b}`;
+}
+
+function Proposals({ projectId }: { projectId: string }) {
+  const { api, t } = useApp();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const list = useQuery({ queryKey: ["proposals", projectId], queryFn: () => api.proposals.list(projectId) });
+  const designs = useQuery({ queryKey: ["designs", projectId], queryFn: () => api.designs.list(projectId) });
+  const items = list.data?.items ?? [];
+  const designItems = designs.data?.items ?? [];
+  return (
+    <Section
+      title={t.t("proposals.title")}
+      action={
+        <Button variant="secondary" disabled={designItems.length === 0} onClick={() => setCreating(true)}>
+          {t.t("proposals.new")}
+        </Button>
+      }
+    >
+      {list.isLoading ? <Loading label={t.t("common.loading")} /> : null}
+      {list.error ? <Alert title={errorMessage(t, list.error)} /> : null}
+      {list.data && items.length === 0 ? (
+        <EmptyState title={designItems.length === 0 ? t.t("proposals.needDesign") : t.t("proposals.empty")} />
+      ) : null}
+      {items.length > 0 ? (
+        <TableScroll label={t.t("common.table", { name: t.t("proposals.title") })}>
+          <table className="sp-table">
+            <thead>
+              <tr>
+                <th scope="col">{t.t("proposals.number")}</th>
+                <th scope="col">{t.t("proposals.status")}</th>
+                <th scope="col" className="sp-num">
+                  {t.t("proposals.total")}
+                </th>
+                <th scope="col">{t.t("proposals.validUntil")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((x) => (
+                <tr key={x.id}>
+                  <th scope="row">
+                    <Link to={`/proposals/${x.id}`}>{x.number}</Link>{" "}
+                    <span className="sp-muted">
+                      {t.t("proposals.version", { n: String(x.current.version) })}
+                    </span>
+                  </th>
+                  <td>
+                    <Badge tone={STATUS_TONE[x.current.status] ?? "neutral"}>
+                      {t.t(`proposals.status.${x.current.status}` as MessageKey)}
+                    </Badge>
+                  </td>
+                  <td className="sp-num">{t.ils(x.current.pricing.totalInclVat)}</td>
+                  <td>{t.date(`${x.current.validUntil}T12:00:00Z`)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      ) : null}
+      <Dialog open={creating} title={t.t("proposals.new")} onClose={() => setCreating(false)}>
+        <ProposalForm
+          designs={designItems}
+          submitLabel={t.t("proposals.create")}
+          onCancel={() => setCreating(false)}
+          onSubmit={async (input) => {
+            const created = await api.proposals.create(projectId, input);
+            await qc.invalidateQueries({ queryKey: ["proposals", projectId] });
+            setCreating(false);
+            toast.show(t.t("proposals.created"));
+            navigate(`/proposals/${created.id}`);
+          }}
+        />
+      </Dialog>
+    </Section>
+  );
 }

@@ -3,6 +3,7 @@ import { devVerifier, oidcVerifier } from "./auth/tokens";
 import { loadConfig } from "./config";
 import { migrate, type Database } from "./db/database";
 import { openPostgres } from "./db/postgres";
+import { chromiumPdf } from "./modules/proposals/pdf";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -26,6 +27,11 @@ async function main(): Promise<void> {
   const app = await buildApp({
     database,
     verifier,
+    pdf:
+      config.PDF_ENABLED === "true"
+        ? chromiumPdf(config.PDF_CHROME_PATH ? { executablePath: config.PDF_CHROME_PATH } : {})
+        : null,
+    trustProxy: config.TRUST_PROXY === "true",
     logger: true,
     corsOrigins: config.CORS_ORIGINS.split(",")
       .map((s) => s.trim())

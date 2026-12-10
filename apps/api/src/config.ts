@@ -17,6 +17,12 @@ export const Config = z
     OIDC_AUDIENCE: z.string().optional(),
     OIDC_JWKS_URL: z.url().optional(),
     CORS_ORIGINS: z.string().default(""),
+    /** Chromium for proposal PDFs; empty → the browser installed by `playwright install chromium`. */
+    PDF_CHROME_PATH: z.string().optional(),
+    /** "false" turns PDF rendering off (PDF endpoints answer 503). */
+    PDF_ENABLED: z.enum(["true", "false"]).default("true"),
+    /** Behind a load balancer: take the client address from X-Forwarded-For (portal evidence). */
+    TRUST_PROXY: z.enum(["true", "false"]).default("false"),
   })
   .superRefine((c, ctx) => {
     if (c.AUTH_MODE === "dev" && c.NODE_ENV === "production") {
