@@ -276,6 +276,48 @@ test("an owner invites a colleague, who joins by the link and can be deactivated
   expect(problems).toEqual([]);
 });
 
+test("the catalog keeps items, a dated price list and prices", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  await page.getByRole("navigation", { name: "ניווט ראשי" }).getByRole("link", { name: "קטלוג" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "קטלוג ומחירון" })).toBeVisible();
+
+  await page.getByRole("button", { name: "מחירון חדש" }).click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByLabel("שם המחירון").fill("מחירון בדיקה");
+  await dialog.getByLabel("בתוקף מתאריך").fill("2026-01-01");
+  await dialog.getByRole("button", { name: "מחירון חדש" }).click();
+  await expect(page.getByLabel("מחירון", { exact: true })).toContainText("מחירון בדיקה");
+
+  await page.getByRole("button", { name: "פריט חדש" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("יצרן").fill("יצרן בדוי");
+  await dialog.getByLabel("דגם").fill("P-455");
+  await dialog.getByLabel(/^הספק \(וואט\)/).fill("455");
+  await dialog.getByLabel(/^אורך/).fill("1722");
+  await dialog.getByLabel(/^רוחב/).fill("1134");
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "שמירה" }).click();
+  const table = page.getByRole("region", { name: "טבלה: קטלוג ומחירון" });
+  const row = table.getByRole("row", { name: /P-455/ });
+  await expect(row.getByText("אין מחיר")).toBeVisible();
+
+  await row.getByRole("button", { name: "מחיר: יצרן בדוי P-455" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^מחיר מכירה/).fill("520");
+  await dialog.getByLabel(/^עלות/).fill("380");
+  await expect(dialog.getByText(/מרווח: .*26\.9%/)).toBeVisible();
+  await dialog.getByRole("button", { name: "שמירה" }).click();
+  await expect(row.getByText("26.9%")).toBeVisible();
+  await expectAccessible(page);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "ייצוא ל-Excel" }).click();
+  expect((await download).suggestedFilename()).toBe("קטלוג ומחירון.xlsx");
+  expect(problems).toEqual([]);
+});
+
 test("the shell works on a phone", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "phone layout");
   const problems = watchProblems(page);
@@ -284,6 +326,11 @@ test("the shell works on a phone", async ({ page }, info) => {
   await expect(tabs).toBeVisible();
   await tabs.getByRole("link", { name: "פרויקטים" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "פרויקטים" })).toBeVisible();
+  await expectAccessible(page);
+  // the tab bar holds five; the catalog and settings are linked from the home screen
+  await tabs.getByRole("link", { name: "בית" }).click();
+  await page.getByRole("navigation", { name: "עוד" }).getByRole("link", { name: "קטלוג" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "קטלוג ומחירון" })).toBeVisible();
   await expectAccessible(page);
   await page.goto("/settings");
   await expectAccessible(page);

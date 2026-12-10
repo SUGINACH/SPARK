@@ -51,3 +51,10 @@ export const IconSettings = () => (
     <circle cx="10" cy="17" r="2" />
   </svg>
 );
+export const IconCatalog = () => (
+  <svg {...base}>
+    <path d="M4 7.5L12 4l8 3.5-8 3.5z" />
+    <path d="M4 7.5V16l8 4 8-4V7.5" />
+    <path d="M12 11v9" />
+  </svg>
+);

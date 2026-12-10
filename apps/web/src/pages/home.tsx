@@ -24,6 +24,14 @@ export function HomePage() {
           </Link>
         }
       />
+      <nav className="home-more" aria-label={t.t("nav.more")}>
+        <Link className="sp-button sp-button--secondary" to="/catalog">
+          {t.t("nav.catalog")}
+        </Link>
+        <Link className="sp-button sp-button--secondary" to="/settings">
+          {t.t("nav.settings")}
+        </Link>
+      </nav>
       {projects.isLoading ? <Loading label={t.t("common.loading")} /> : null}
       {projects.error ? <Alert title={errorMessage(t, projects.error)} /> : null}
       {projects.data ? (

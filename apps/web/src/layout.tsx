@@ -2,7 +2,15 @@ import type { MessageKey } from "@spark/i18n";
 import { TariffRibbon } from "@spark/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet, useNavigate } from "react-router";
-import { IconCustomers, IconHome, IconMeter, IconPipeline, IconSettings, IconSun } from "./components/icons";
+import {
+  IconCatalog,
+  IconCustomers,
+  IconHome,
+  IconMeter,
+  IconPipeline,
+  IconSettings,
+  IconSun,
+} from "./components/icons";
 import { useApp } from "./lib/context";
 
 const NAV: { to: string; label: MessageKey; icon: () => React.JSX.Element; end?: boolean }[] = [
@@ -11,6 +19,7 @@ const NAV: { to: string; label: MessageKey; icon: () => React.JSX.Element; end?:
   { to: "/projects", label: "nav.projects", icon: IconPipeline },
   { to: "/analysis", label: "nav.analysis", icon: IconMeter },
   { to: "/estimate", label: "nav.estimate", icon: IconSun },
+  { to: "/catalog", label: "nav.catalog", icon: IconCatalog },
   { to: "/settings", label: "nav.settings", icon: IconSettings },
 ];
 

@@ -1,4 +1,10 @@
 import type {
+  CapexGroup,
+  CatalogCategory,
+  CatalogItemInput,
+  CatalogUnit,
+  PriceInput,
+  PriceListInput,
   CompanySettings,
   ContactInput,
   CustomerInput,
@@ -114,6 +120,50 @@ export interface InvitationAccepted {
   company: string;
   roles: Role[];
   alreadyMember: boolean;
+}
+
+/** A price in a price-list version, in shekels before VAT; cost, margin and supplier only for those allowed. */
+export interface CatalogPrice {
+  saleIls: number;
+  costIls?: number | null;
+  /** (sale − cost) / sale. */
+  marginShare?: number | null;
+  supplier?: string | null;
+}
+
+export interface CatalogItemDto {
+  id: string;
+  category: CatalogCategory;
+  manufacturer: string;
+  model: string;
+  sku: string | null;
+  unit: CatalogUnit;
+  capexGroup: CapexGroup;
+  specs: Record<string, unknown>;
+  rules: Record<string, unknown>;
+  active: boolean;
+  /** Panels: roof area per panel (its area plus half the spacing it needs). */
+  footprintM2?: number;
+  createdAt: string;
+  updatedAt: string;
+  price: CatalogPrice | null;
+}
+
+export interface PriceListDto {
+  id: string;
+  name: string;
+  validFrom: string;
+  currency: string;
+  /** The version in force today. */
+  current: boolean;
+  items: number;
+  createdAt: string;
+}
+
+export interface CatalogPage {
+  priceList: PriceListDto | null;
+  costVisible: boolean;
+  items: CatalogItemDto[];
 }
 
 export interface CustomerDto extends CustomerInput {
@@ -511,6 +561,26 @@ export function createApiClient(options: ClientOptions) {
     invitations: {
       preview: (token: string) => request<InvitationPreview>("POST", "/v1/invitations/preview", { token }),
       accept: (token: string) => request<InvitationAccepted>("POST", "/v1/invitations/accept", { token }),
+    },
+    catalog: {
+      items: (q?: {
+        category?: CatalogCategory;
+        q?: string;
+        active?: "true" | "all";
+        priceListId?: string;
+      }) => request<CatalogPage>("GET", `/v1/catalog/items${qs({ ...q })}`),
+      create: (input: CatalogItemInput) => request<CatalogItemDto>("POST", "/v1/catalog/items", input),
+      update: (id: string, input: CatalogItemInput) =>
+        request<CatalogItemDto>("PUT", `/v1/catalog/items/${id}`, input),
+      duplicate: (id: string) => request<CatalogItemDto>("POST", `/v1/catalog/items/${id}/duplicate`),
+      priceLists: () => request<{ items: PriceListDto[] }>("GET", "/v1/catalog/price-lists"),
+      createPriceList: (input: PriceListInput) =>
+        request<PriceListDto>("POST", "/v1/catalog/price-lists", input),
+      setPrice: (priceListId: string, itemId: string, input: PriceInput) =>
+        request<CatalogPrice>("PUT", `/v1/catalog/price-lists/${priceListId}/prices/${itemId}`, input),
+      removePrice: (priceListId: string, itemId: string) =>
+        request<void>("DELETE", `/v1/catalog/price-lists/${priceListId}/prices/${itemId}`),
+      exportXlsx: (priceListId?: string) => requestBlob(`/v1/catalog/export.xlsx${qs({ priceListId })}`),
     },
     customers: {
       list: (q?: { q?: string; limit?: number; offset?: number }) =>

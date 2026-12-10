@@ -2,10 +2,15 @@ import { DesignInput, type DesignSummary } from "@spark/domain";
 import { buildHourContext, RetailPlan, retailPrices, TimeZone } from "@spark/engine";
 import { createTranslator } from "@spark/i18n";
 import { israelRegulation } from "@spark/regulation";
-import { eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
-import { loadProfiles } from "../../db/schema";
+import { catalogItems, loadProfiles, priceLists, prices } from "../../db/schema";
+import { catalogWorkbook } from "../../export/catalog-workbook";
+import { notFound } from "../../http/errors";
+import { todayInIsrael } from "../../util/today";
+import { canSeeCost, priceListOn } from "../catalog/routes";
 import { designWorkbook, fileName } from "../../export/design-workbook";
 import { meterWorkbook } from "../../export/meter-workbook";
 import { attachment, buildXlsx, XLSX_TYPE } from "../../export/xlsx";
@@ -16,7 +21,9 @@ import { holyBackupFor, loadProfile, type ProfileQuality } from "../load-profile
 
 const he = createTranslator("he");
 
-/** Excel exports (F-07): a design and a saved meter file, in Hebrew, right to left. */
+const CatalogExportQuery = z.object({ priceListId: z.uuid().optional() });
+
+/** Excel exports (F-07, CAT-07): a design, a saved meter file and the catalog, in Hebrew, right to left. */
 export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, registry: RouteRegistry): void {
   const route = routeFactory(app, deps, registry);
 
@@ -60,6 +67,99 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
       });
       reply.type(XLSX_TYPE).header("content-disposition", attachment(bytes.name));
       return Buffer.from(bytes.bytes);
+    },
+  );
+
+  route(
+    {
+      method: "GET",
+      url: "/v1/catalog/export.xlsx",
+      summary:
+        "The catalog as an Excel workbook: a sheet per category with specs and the prices of a version",
+      tag: "Exports",
+      permission: "catalog:read",
+      query: CatalogExportQuery,
+    },
+    async ({ query, principal, req, reply, tx }) => {
+      const bytes = await tx(async (t) => {
+        const today = todayInIsrael();
+        const current = await priceListOn(t, today);
+        let list = current;
+        if (query.priceListId) {
+          const [row] = await t.select().from(priceLists).where(eq(priceLists.id, query.priceListId));
+          if (!row) throw notFound("Price list");
+          list = row;
+        }
+        const items = await t
+          .select()
+          .from(catalogItems)
+          .orderBy(asc(catalogItems.category), asc(catalogItems.manufacturer), asc(catalogItems.model));
+        const priced = list
+          ? new Map(
+              (await t.select().from(prices).where(eq(prices.priceListId, list.id))).map((p) => [
+                p.itemId,
+                p,
+              ]),
+            )
+          : new Map<string, typeof prices.$inferSelect>();
+        const counts = new Map(
+          (
+            await t
+              .select({ id: prices.priceListId, n: sql<number>`count(*)::int` })
+              .from(prices)
+              .groupBy(prices.priceListId)
+          ).map((c) => [c.id, c.n]),
+        );
+        const lists = await t.select().from(priceLists).orderBy(desc(priceLists.validFrom));
+        const cost = canSeeCost(principal);
+        const sheets = catalogWorkbook(he, {
+          costVisible: cost,
+          list: list
+            ? {
+                name: list.name,
+                validFrom: list.validFrom,
+                current: list.id === current?.id,
+                items: priced.size,
+              }
+            : null,
+          lists: lists.map((l) => ({
+            name: l.name,
+            validFrom: l.validFrom,
+            current: l.id === current?.id,
+            items: counts.get(l.id) ?? 0,
+          })),
+          items: items.map((i) => {
+            const p = priced.get(i.id);
+            return {
+              category: i.category,
+              manufacturer: i.manufacturer,
+              model: i.model,
+              sku: i.sku,
+              unit: i.unit,
+              capexGroup: i.capexGroup,
+              active: i.active,
+              specs: i.specs as Record<string, unknown>,
+              rules: i.rules as Record<string, unknown>,
+              // cost and supplier never leave the server for those who may not see them
+              price: p
+                ? { saleIls: p.saleIls, costIls: cost ? p.costIls : null, supplier: cost ? p.supplier : null }
+                : null,
+            };
+          }),
+        });
+        await audit(
+          t,
+          principal,
+          req.id,
+          "export",
+          "catalog",
+          null,
+          list ? { priceListId: { from: null, to: list.id } } : null,
+        );
+        return buildXlsx(sheets);
+      });
+      reply.type(XLSX_TYPE).header("content-disposition", attachment("קטלוג ומחירון.xlsx"));
+      return Buffer.from(bytes);
     },
   );
 

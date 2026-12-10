@@ -493,6 +493,69 @@ revoke all on function app_accept_invitation(text, text, text, text) from public
 grant execute on function app_accept_invitation(text, text, text, text) to app_user;
 `;
 
+const m0007 = String.raw`
+-- Catalog and price lists (CAT): each company's own items, their specs checked by the server against the
+-- item's category, and dated price-list versions (shekels before VAT).
+create table catalog_items (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  category text not null check (category in ('panel','inverter','battery','mounting','installation','protection','addon','service')),
+  manufacturer text not null check (length(manufacturer) between 1 and 120),
+  model text not null check (length(model) between 1 and 160),
+  sku text,
+  unit text not null default 'unit',
+  capex_group text not null check (capex_group in ('pv','storage','other')),
+  specs jsonb not null default '{}',
+  rules jsonb not null default '{}',
+  active boolean not null default true,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id)
+);
+create unique index catalog_items_model on catalog_items (tenant_id, category, lower(manufacturer), lower(model));
+create unique index catalog_items_sku on catalog_items (tenant_id, lower(sku)) where sku is not null and sku <> '';
+create index catalog_items_list on catalog_items (tenant_id, category, active);
+
+create table price_lists (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  name text not null check (length(name) between 1 and 120),
+  valid_from date not null,
+  currency text not null default 'ILS' check (currency = 'ILS'),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, valid_from)
+);
+
+create table prices (
+  tenant_id uuid not null,
+  price_list_id uuid not null,
+  item_id uuid not null,
+  sale_ils double precision not null check (sale_ils >= 0),
+  cost_ils double precision check (cost_ils >= 0),
+  supplier text,
+  updated_at timestamptz not null default now(),
+  primary key (price_list_id, item_id),
+  foreign key (tenant_id, price_list_id) references price_lists (tenant_id, id) on delete cascade,
+  foreign key (tenant_id, item_id) references catalog_items (tenant_id, id) on delete cascade
+);
+create index prices_item on prices (tenant_id, item_id);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['catalog_items', 'price_lists', 'prices'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy tenant_isolation on %I using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant())', t);
+  end loop;
+end $$;
+grant select, insert, update on catalog_items, price_lists to app_user;
+grant select, insert, update, delete on prices to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -500,6 +563,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0004_load_profiles", sql: m0004 },
   { id: "0005_portal_lookup_policy", sql: m0005 },
   { id: "0006_team", sql: m0006 },
+  { id: "0007_catalog", sql: m0007 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -517,4 +581,7 @@ export const TENANT_TABLES = [
   "proposal_events",
   "load_profiles",
   "invitations",
+  "catalog_items",
+  "price_lists",
+  "prices",
 ] as const;

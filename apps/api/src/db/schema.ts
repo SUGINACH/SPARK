@@ -220,11 +220,51 @@ export const loadProfiles = pgTable("load_profiles", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+export const catalogItems = pgTable("catalog_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  category: text("category").notNull(),
+  manufacturer: text("manufacturer").notNull(),
+  model: text("model").notNull(),
+  sku: text("sku"),
+  unit: text("unit").notNull().default("unit"),
+  capexGroup: text("capex_group").notNull(),
+  specs: jsonb("specs").notNull(),
+  rules: jsonb("rules").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const priceLists = pgTable("price_lists", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  name: text("name").notNull(),
+  validFrom: date("valid_from", { mode: "string" }).notNull(),
+  currency: text("currency").notNull().default("ILS"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const prices = pgTable("prices", {
+  tenantId: uuid("tenant_id").notNull(),
+  priceListId: uuid("price_list_id").notNull(),
+  itemId: uuid("item_id").notNull(),
+  saleIls: doublePrecision("sale_ils").notNull(),
+  costIls: doublePrecision("cost_ils"),
+  supplier: text("supplier"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 export const schema = {
   tenants,
   users,
   memberships,
   invitations,
+  catalogItems,
+  priceLists,
+  prices,
   customers,
   contacts,
   sites,

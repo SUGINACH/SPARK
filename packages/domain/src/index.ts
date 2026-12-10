@@ -21,6 +21,9 @@ export const Permission = z.enum([
   "proposals:write",
   "proposals:approve",
   "users:manage",
+  "catalog:read",
+  "catalog:write",
+  "catalog:cost",
 ]);
 export type Permission = z.infer<typeof Permission>;
 
@@ -37,6 +40,11 @@ export const ROLE_PERMISSIONS: Record<Permission, readonly Role[]> = {
   "proposals:approve": ["owner", "admin"],
   // admins manage the team, but only an owner can grant, remove or deactivate an owner (see the team routes)
   "users:manage": ["owner", "admin"],
+  // the catalog and its sale prices are open to everyone in the company; editing them is for owners,
+  // admins and engineers, and so is seeing cost and margin (§3.2)
+  "catalog:read": ALL,
+  "catalog:write": ["owner", "admin", "engineer"],
+  "catalog:cost": ["owner", "admin", "engineer"],
 };
 
 export function hasPermission(roles: readonly Role[], permission: Permission): boolean {
@@ -449,3 +457,146 @@ export const PortalSignInput = z.object({
 export type PortalSignInput = z.infer<typeof PortalSignInput>;
 
 export const PortalDeclineInput = z.object({ reason: z.string().trim().max(1000).optional() });
+
+// ---- Catalog and price lists (CAT) ----
+
+export const CatalogCategory = z.enum([
+  "panel",
+  "inverter",
+  "battery",
+  "mounting",
+  "installation",
+  "protection",
+  "addon",
+  "service",
+]);
+export type CatalogCategory = z.infer<typeof CatalogCategory>;
+
+/** The part of the investment an item belongs to: replacements and operating costs follow it. */
+export const CapexGroup = z.enum(["pv", "storage", "other"]);
+export type CapexGroup = z.infer<typeof CapexGroup>;
+
+export const DEFAULT_CAPEX_GROUP: Record<CatalogCategory, CapexGroup> = {
+  panel: "pv",
+  inverter: "pv",
+  mounting: "pv",
+  installation: "pv",
+  protection: "pv",
+  battery: "storage",
+  addon: "other",
+  service: "other",
+};
+
+export const CatalogUnit = z.enum(["unit", "kwp", "kwh", "m2", "meter", "hour", "lumpSum"]);
+export type CatalogUnit = z.infer<typeof CatalogUnit>;
+
+const positive = z.number().positive();
+const optionalPositive = positive.optional().nullable();
+
+/** A panel (CAT-02, CAT-04): the roof area it needs is its own area plus half the spacing it requires. */
+export const PanelSpecs = z.object({
+  powerW: positive.max(1_500),
+  lengthMm: positive.max(4_000),
+  widthMm: positive.max(3_000),
+  efficiency: Share.optional().nullable(),
+  /** Area between rows and around the panel that it needs, in m² (half of it counts for the panel). */
+  spacingM2: z.number().min(0).max(20).default(0),
+  degradationFirstYear: z.number().min(0).max(0.1).optional().nullable(),
+  degradationAnnual: z.number().min(0).max(0.05).optional().nullable(),
+  warrantyYears: z.number().int().min(0).max(50).optional().nullable(),
+});
+export type PanelSpecs = z.infer<typeof PanelSpecs>;
+
+/** Roof area per panel for the roof ceiling (CAT-04): panel area plus half the required spacing. */
+export function panelFootprintM2(s: Pick<PanelSpecs, "lengthMm" | "widthMm" | "spacingM2">): number {
+  return (s.lengthMm * s.widthMm) / 1e6 + s.spacingM2 / 2;
+}
+
+export const InverterType = z.enum(["grid", "hybrid", "offgrid"]);
+
+export const InverterSpecs = z
+  .object({
+    type: InverterType,
+    acKw: positive.max(5_000),
+    dcMinV: optionalPositive,
+    dcMaxV: optionalPositive,
+    mpptCount: z.number().int().min(1).max(50),
+    maxDcAcRatio: z.number().min(1).max(3).optional().nullable(),
+    phases: z.union([z.literal(1), z.literal(3)]),
+    /** Compatibility groups of the batteries it works with (hybrid and off-grid). */
+    batteryGroups: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+    warrantyYears: z.number().int().min(0).max(50).optional().nullable(),
+  })
+  .refine((s) => !s.dcMinV || !s.dcMaxV || s.dcMinV < s.dcMaxV, {
+    message: "The DC range must run from low to high.",
+    path: ["dcMaxV"],
+  });
+export type InverterSpecs = z.infer<typeof InverterSpecs>;
+
+export const BatterySpecs = z.object({
+  nominalKwh: positive.max(10_000),
+  depthOfDischarge: Share,
+  roundTripEfficiency: Share.optional().nullable(),
+  cRate: positive.max(5),
+  voltageV: optionalPositive,
+  warrantyYears: z.number().int().min(0).max(50).optional().nullable(),
+  warrantyCycles: z.number().int().min(0).max(100_000).optional().nullable(),
+  /** Capacity left at the end of the warranty, as a share of nominal. */
+  warrantyCapacityShare: Share.optional().nullable(),
+  degradationAnnual: z.number().min(0).max(0.2).optional().nullable(),
+});
+export type BatterySpecs = z.infer<typeof BatterySpecs>;
+
+/** Everything else is described in words. */
+export const GeneralSpecs = z.object({ description: z.string().trim().max(2_000).optional().nullable() });
+
+/** Combination rules (CAT-03). */
+export const CatalogRules = z.object({
+  /** How many units can be connected at all (in parallel). */
+  maxParallel: z.number().int().min(1).max(1_000).optional().nullable(),
+  /** How many units one inverter can take (chaining). */
+  maxPerInverter: z.number().int().min(1).max(1_000).optional().nullable(),
+  bmsIncluded: z.boolean().optional().nullable(),
+  /** The compatibility group an inverter lists in `batteryGroups`. */
+  compatGroup: z.string().trim().min(1).max(60).optional().nullable(),
+});
+export type CatalogRules = z.infer<typeof CatalogRules>;
+
+const itemBase = {
+  manufacturer: z.string().trim().min(1).max(120),
+  model: z.string().trim().min(1).max(160),
+  sku: z.string().trim().max(80).optional().nullable(),
+  unit: CatalogUnit.default("unit"),
+  capexGroup: CapexGroup.optional().nullable(),
+  rules: CatalogRules.prefault({}),
+  active: z.boolean().default(true),
+};
+
+/** A catalog item: its specs are checked against its category's schema (CAT-02). */
+export const CatalogItemInput = z.discriminatedUnion("category", [
+  z.object({ category: z.literal("panel"), specs: PanelSpecs, ...itemBase }),
+  z.object({ category: z.literal("inverter"), specs: InverterSpecs, ...itemBase }),
+  z.object({ category: z.literal("battery"), specs: BatterySpecs, ...itemBase }),
+  ...(["mounting", "installation", "protection", "addon", "service"] as const).map((c) =>
+    z.object({ category: z.literal(c), specs: GeneralSpecs.prefault({}), ...itemBase }),
+  ),
+]);
+export type CatalogItemInput = z.input<typeof CatalogItemInput>;
+export type CatalogItemParsed = z.output<typeof CatalogItemInput>;
+
+/** A price-list version: from its date on it replaces the one before (CAT-05). */
+export const PriceListInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  validFrom: z.iso.date(),
+  /** Start from another version's prices (default: the version in force on `validFrom`). */
+  copyFrom: z.uuid().optional().nullable(),
+});
+export type PriceListInput = z.input<typeof PriceListInput>;
+
+/** A price, in shekels before VAT. */
+export const PriceInput = z.object({
+  saleIls: z.number().min(0).max(100_000_000),
+  costIls: z.number().min(0).max(100_000_000).optional().nullable(),
+  supplier: z.string().trim().max(120).optional().nullable(),
+});
+export type PriceInput = z.input<typeof PriceInput>;
