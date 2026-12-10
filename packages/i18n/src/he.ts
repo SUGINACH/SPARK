@@ -780,8 +780,8 @@ export const he = {
 
   "analysis.title": "ניתוח צריכה",
   "analysis.lead":
-    "העלו קובץ מונה מחברת החשמל (CSV) כדי לראות צריכה, עלות לפי שעות, ימים חריגים ואיכות הנתונים.",
-  "analysis.drop": "גררו לכאן קובץ CSV, או",
+    "העלו קובץ מונה מחברת החשמל (CSV או Excel) כדי לראות צריכה, עלות לפי שעות, ימים חריגים ואיכות הנתונים.",
+  "analysis.drop": "גררו לכאן קובץ CSV או Excel, או",
   "analysis.choose": "בחירת קובץ",
   "analysis.analyzing": "מנתח את הקובץ…",
   "analysis.another": "קובץ אחר",
@@ -1198,6 +1198,8 @@ export const he = {
   "catalog.import.tooLarge": "הקובץ גדול מ-10MB.",
   "catalog.imported": "הקטלוג עודכן: {created} פריטים חדשים, {updated} פריטים עודכנו ו-{prices} מחירים.",
   "errors.code.NOT_A_WORKBOOK": "הקובץ אינו חוברת Excel ‏(.xlsx).",
+  "errors.oldExcel":
+    "זהו קובץ Excel בפורמט הישן (xls), והמערכת קוראת xlsx או CSV. אפשר לפתוח אותו ב-Excel, לשמור בשם כ-xlsx ולהעלות שוב.",
   "errors.code.FILE_TOO_LARGE": "הקובץ גדול מכדי לקרוא אותו.",
   "errors.code.PRICE_LIST_NOT_FOUND": "המחירון לא נמצא.",
   "errors.code.IMPORT_HAS_ISSUES": "יש בקובץ בעיות שצריך לתקן לפני הייבוא.",

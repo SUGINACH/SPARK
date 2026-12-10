@@ -795,11 +795,13 @@ export function createApiClient(options: ClientOptions) {
       pdf: (token: string) => requestBlob(`/v1/portal/${token}/pdf`),
     },
     analysis: {
-      meterFile: <T = unknown>(input: {
-        csv: string;
-        decimalFormat?: "dot" | "comma";
-        productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
-      }) => request<T>("POST", "/v1/analysis/meter-file", input),
+      /** A meter file: CSV text, or an .xlsx workbook in base64 (one of the two). */
+      meterFile: <T = unknown>(
+        input: ({ csv: string; xlsx?: never } | { xlsx: string; csv?: never }) & {
+          decimalFormat?: "dot" | "comma";
+          productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+        },
+      ) => request<T>("POST", "/v1/analysis/meter-file", input),
     },
     regulation: {
       pack: <T = unknown>() => request<T>("GET", "/v1/regulation/packs/IL"),

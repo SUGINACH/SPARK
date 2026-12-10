@@ -17,7 +17,111 @@ export interface ReadLimits {
   maxCells: number;
 }
 
+export interface ReadOptions extends Partial<ReadLimits> {
+  /**
+   * Cells formatted as dates or times: their serial numbers ("serial", the default), or text in the form the
+   * meter parser reads ("text": "31/12/2025", "14:15", "31/12/2025 14:15").
+   */
+  dates?: "serial" | "text";
+}
+
 const DEFAULT_LIMITS: ReadLimits = { maxPartBytes: 40 * 1024 * 1024, maxCells: 300_000 };
+
+type TimeKind = "date" | "datetime" | "time";
+
+/** Built-in number formats that show a date or a time (ECMA-376 §18.8.30, and the East Asian ones). */
+const BUILT_IN_KIND: Record<number, TimeKind> = {
+  14: "date",
+  15: "date",
+  16: "date",
+  17: "date",
+  18: "time",
+  19: "time",
+  20: "time",
+  21: "time",
+  22: "datetime",
+  27: "date",
+  28: "date",
+  29: "date",
+  30: "date",
+  31: "date",
+  32: "time",
+  33: "time",
+  34: "date",
+  35: "date",
+  36: "date",
+  45: "time",
+  46: "time",
+  47: "time",
+  50: "date",
+  51: "date",
+  52: "date",
+  53: "date",
+  54: "date",
+  55: "date",
+  56: "date",
+  57: "date",
+  58: "date",
+};
+
+/**
+ * What a custom format code shows: a date, a time, both, or neither (a number). Quoted text, escaped
+ * characters and bracketed parts (colours, locales, conditions) are ignored; only the first section counts.
+ */
+export function formatKind(code: string): TimeKind | null {
+  const s = code
+    .replace(/"[^"]*"/g, "")
+    .replace(/\\./g, "")
+    .replace(/_./g, "")
+    .replace(/\[(?![hms]+\])[^\]]*\]/gi, "")
+    .split(";")[0]!
+    .toLowerCase();
+  const time = /[hs]/.test(s) || /am\/pm|a\/p/.test(s);
+  // "m" alone is a month; next to hours or seconds it is minutes
+  const date = /[dy]/.test(s) || (/m/.test(s) && !time);
+  if (date && time) return "datetime";
+  if (date) return "date";
+  if (time) return "time";
+  return null;
+}
+
+const DAY_MS = 86_400_000;
+const EPOCH_1900 = Date.UTC(1899, 11, 30);
+const EPOCH_1904 = Date.UTC(1904, 0, 1);
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** An Excel serial date or time as text: "dd/mm/yyyy", "hh:mm" or both (a date with a time shows both). */
+export function serialText(serial: number, kind: TimeKind, date1904 = false): string {
+  let days = Math.floor(serial);
+  let minutes = Math.round((serial - days) * 1440);
+  if (minutes >= 1440) {
+    days += 1;
+    minutes -= 1440;
+  }
+  const time = `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+  if (kind === "time") return time;
+  const d = new Date((date1904 ? EPOCH_1904 : EPOCH_1900) + days * DAY_MS);
+  const date = `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+  return kind === "datetime" || minutes > 0 ? `${date} ${time}` : date;
+}
+
+/** Style index → date/time kind, from xl/styles.xml (cellXfs in order, with the workbook's own formats). */
+function styleKinds(stylesXml: string): (TimeKind | null)[] {
+  const custom = new Map<number, string>();
+  for (const m of stylesXml.matchAll(/<numFmt\b([^>]*?)\/?>/g)) {
+    const id = attr(m[1]!, "numFmtId");
+    const code = attr(m[1]!, "formatCode");
+    if (id !== null && code !== null) custom.set(Number(id), code);
+  }
+  const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(stylesXml)?.[1] ?? "";
+  const kinds: (TimeKind | null)[] = [];
+  for (const m of xfs.matchAll(/<xf\b([^>]*?)(?:\/>|>[\s\S]*?<\/xf>)/g)) {
+    const id = Number(attr(m[1]!, "numFmtId") ?? "0");
+    const code = custom.get(id);
+    kinds.push(code !== undefined ? formatKind(code) : (BUILT_IN_KIND[id] ?? null));
+  }
+  return kinds;
+}
 
 const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
@@ -53,10 +157,11 @@ function cellRef(ref: string): { col: number; row: number } | null {
 
 /**
  * Reads the cell values of an .xlsx workbook (Office Open XML): every sheet, in workbook order. Formulas
- * give their saved results; styles, merges and formats are not read (dates stay serial numbers). Only the
- * parts it needs are unpacked, each within a size limit.
+ * give their saved results; merges and visual styles are not read. Dates stay serial numbers unless
+ * `dates: "text"` asks for them as text. Only the parts it needs are unpacked, each within a size limit.
  */
-export function readXlsx(bytes: Uint8Array, limits: Partial<ReadLimits> = {}): SheetData[] {
+export function readXlsx(bytes: Uint8Array, options: ReadOptions = {}): SheetData[] {
+  const { dates = "serial", ...limits } = options;
   const lim = { ...DEFAULT_LIMITS, ...limits };
   let files: Record<string, Uint8Array>;
   try {
@@ -66,6 +171,7 @@ export function readXlsx(bytes: Uint8Array, limits: Partial<ReadLimits> = {}): S
           f.name === "xl/workbook.xml" ||
           f.name === "xl/_rels/workbook.xml.rels" ||
           f.name === "xl/sharedStrings.xml" ||
+          (dates === "text" && f.name === "xl/styles.xml") ||
           /^xl\/worksheets\/[^/]+\.xml$/.test(f.name);
         if (wanted && f.originalSize > lim.maxPartBytes) {
           throw new HttpError(422, "FILE_TOO_LARGE", "The workbook is too large to read.");
@@ -90,13 +196,19 @@ export function readXlsx(bytes: Uint8Array, limits: Partial<ReadLimits> = {}): S
       if (id && target) rels.set(id, target.startsWith("/") ? target.slice(1) : `xl/${target}`);
     }
   }
+  const workbookXml = strFromU8(workbook);
   const sheets: { name: string; path: string }[] = [];
-  for (const m of strFromU8(workbook).matchAll(/<sheet\b([^>]*?)\/?>/g)) {
+  for (const m of workbookXml.matchAll(/<sheet\b([^>]*?)\/?>/g)) {
     const name = attr(m[1]!, "name") ?? "";
     const rid = attr(m[1]!, "r:id");
     const path = (rid && rels.get(rid)) ?? `xl/worksheets/sheet${sheets.length + 1}.xml`;
     sheets.push({ name, path });
   }
+
+  // dates and times as text: which styles show them, and the workbook's date system
+  const date1904 = /<workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(workbookXml);
+  const stylesXml = files["xl/styles.xml"];
+  const kinds = dates === "text" && stylesXml ? styleKinds(strFromU8(stylesXml)) : [];
 
   const shared: string[] = [];
   const sst = files["xl/sharedStrings.xml"];
@@ -131,6 +243,9 @@ export function readXlsx(bytes: Uint8Array, limits: Partial<ReadLimits> = {}): S
         else if (v !== undefined) {
           const n = Number(v);
           value = Number.isFinite(n) ? n : decodeXml(v);
+          const style = attr(c[1]!, "s");
+          const kind = style !== null ? kinds[Number(style)] : undefined;
+          if (kind && typeof value === "number" && value >= 0) value = serialText(value, kind, date1904);
         }
         if (value === null || value === "") continue;
         if (++cells > lim.maxCells) {

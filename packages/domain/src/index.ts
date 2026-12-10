@@ -355,13 +355,33 @@ export const DesignLoad = z.discriminatedUnion("kind", [
 ]);
 export type DesignLoad = z.infer<typeof DesignLoad>;
 
-/** A meter file saved on a project (F-05): its hourly consumption feeds the project's designs. */
-export const LoadProfileInput = z.object({
-  name: z.string().trim().min(1).max(200),
-  csv: z.string().min(1).max(20_000_000),
+/** Largest meter workbook accepted, as base64 (about 18 MB of file). */
+export const MAX_METER_XLSX_BASE64 = 24 * 1024 * 1024;
+
+/**
+ * A meter file as it is sent (F-05): the text of a CSV file, or an Excel workbook (.xlsx) in base64. One of
+ * the two; the answers to the parser's questions come with it when the user gave them.
+ */
+export const MeterFileFields = {
+  csv: z.string().min(1).max(20_000_000).optional(),
+  xlsx: z
+    .string()
+    .min(1)
+    .max(MAX_METER_XLSX_BASE64)
+    .regex(/^[A-Za-z0-9+/=\s]+$/)
+    .optional(),
   decimalFormat: z.enum(["dot", "comma"]).optional(),
   productionWithoutExport: z.enum(["assumeAllExported", "assumeAllSelfConsumed"]).optional(),
-});
+};
+
+/** Exactly one of `csv` and `xlsx`. */
+export const oneMeterFile = (b: { csv?: string | undefined; xlsx?: string | undefined }) =>
+  (b.csv === undefined) !== (b.xlsx === undefined);
+
+/** A meter file saved on a project (F-05): its hourly consumption feeds the project's designs. */
+export const LoadProfileInput = z
+  .object({ name: z.string().trim().min(1).max(200), ...MeterFileFields })
+  .refine(oneMeterFile, { message: "Send the file as csv or as xlsx (one of them).", path: ["csv"] });
 export type LoadProfileInput = z.infer<typeof LoadProfileInput>;
 
 /** One design of a project, evaluated by the server engine. Designs are immutable: a change is a new design. */

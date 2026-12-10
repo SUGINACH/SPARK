@@ -33,13 +33,3 @@ export function monthLabel(key: string): string {
   const [y, m] = key.split("-").map(Number);
   return monthFmt.format(new Date(Date.UTC(y!, m! - 1, 15)));
 }
-
-/** Decode a CSV file: UTF-8 first, then Windows-1255 (older Hebrew exports). */
-export async function readTextFile(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
-  } catch {
-    return new TextDecoder("windows-1255").decode(buf);
-  }
-}

@@ -22,7 +22,14 @@ import { Link, useNavigate, useParams } from "react-router";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
 import { MAX_COMPARED } from "../lib/limits";
-import { readTextFile } from "../lib/time";
+import {
+  baseName,
+  MAX_METER_XLSX_BYTES,
+  METER_FILE_ACCEPT,
+  OldExcelError,
+  readMeterFile,
+  type MeterFileBody,
+} from "../lib/files";
 import { STATUS_TONE } from "./proposal";
 import { ProposalForm } from "./proposal-form";
 
@@ -474,14 +481,17 @@ function LoadProfiles({ projectId }: { projectId: string }) {
   const toast = useToast();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ name: string; csv: string; choice: FileChoice } | null>(null);
+  const [pending, setPending] = useState<{ name: string; file: MeterFileBody; choice: FileChoice } | null>(
+    null,
+  );
+  const [fileError, setFileError] = useState<string | null>(null);
   const list = useQuery({
     queryKey: ["load-profiles", projectId],
     queryFn: () => api.loadProfiles.list(projectId),
   });
   const upload = useMutation({
-    mutationFn: (f: { name: string; csv: string; choice: FileChoice }) =>
-      api.loadProfiles.create(projectId, { name: f.name, csv: f.csv, ...f.choice }),
+    mutationFn: (f: { name: string; file: MeterFileBody; choice: FileChoice }) =>
+      api.loadProfiles.create(projectId, { name: f.name, ...f.file, ...f.choice }),
     onSuccess: async () => {
       setPending(null);
       await qc.invalidateQueries({ queryKey: ["load-profiles", projectId] });
@@ -524,18 +534,33 @@ function LoadProfiles({ projectId }: { projectId: string }) {
       <input
         ref={input}
         type="file"
-        accept=".csv,text/csv"
+        accept={METER_FILE_ACCEPT}
         className="sp-visually-hidden"
         aria-label={t.t("profiles.upload")}
         onChange={async (e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
-          const next = { name: file.name.replace(/\.csv$/i, ""), csv: await readTextFile(file), choice: {} };
+          setFileError(null);
+          upload.reset();
+          let body: MeterFileBody;
+          try {
+            body = await readMeterFile(file);
+          } catch (err) {
+            if (!(err instanceof OldExcelError)) throw err;
+            setFileError(t.t("errors.oldExcel"));
+            return;
+          }
+          if ("xlsx" in body && file.size > MAX_METER_XLSX_BYTES) {
+            setFileError(t.t("errors.code.FILE_TOO_LARGE"));
+            return;
+          }
+          const next = { name: baseName(file.name), file: body, choice: {} };
           setPending(next);
           upload.mutate(next);
         }}
       />
+      {fileError ? <Alert title={fileError} /> : null}
       {needsDecimal ? (
         <Alert tone="warn" title={t.t("analysis.ambiguousTitle")}>
           <p>{t.t("analysis.ambiguousHelp")}</p>

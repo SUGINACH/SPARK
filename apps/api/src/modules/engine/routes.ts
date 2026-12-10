@@ -8,7 +8,6 @@ import {
   evaluateDesign,
   exceptionDays,
   FinanceInput,
-  ingestCsv,
   peakDayStatistics,
   PROTOTYPE_MONTHLY_FACTORS,
   pvPerKwpSine,
@@ -17,11 +16,13 @@ import {
   TimeZone,
   type HourlySeries,
 } from "@spark/engine";
+import { MeterFileFields, oneMeterFile } from "@spark/domain";
 import { quickEstimate, QuickEstimateInput } from "@spark/engine-lite";
 import { israelRegulation } from "@spark/regulation";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
+import { ingestMeterFile } from "../load-profiles/meter-file";
 
 /**
  * Engine endpoints (server-side only, ADR-0003). Results carry the engine version, the regulation pack
@@ -31,13 +32,13 @@ import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route
 const round = (v: number) => (Number.isFinite(v) ? Math.round(v * 10_000) / 10_000 : null);
 const seriesDto = (s: HourlySeries) => ({ startHour: s.startHour, values: Array.from(s.values, round) });
 
-const MeterFileRequest = z.object({
-  csv: z.string().min(1).max(20_000_000),
-  decimalFormat: z.enum(["dot", "comma"]).optional(),
-  productionWithoutExport: z.enum(["assumeAllExported", "assumeAllSelfConsumed"]).optional(),
-  partialHours: z.enum(["missing", "scale"]).optional(),
-  tariffPlan: RetailPlan.optional(),
-});
+const MeterFileRequest = z
+  .object({
+    ...MeterFileFields,
+    partialHours: z.enum(["missing", "scale"]).optional(),
+    tariffPlan: RetailPlan.optional(),
+  })
+  .refine(oneMeterFile, { message: "Send the file as csv or as xlsx (one of them).", path: ["csv"] });
 
 const Location = z.object({ lat: z.number().min(29).max(34), lon: z.number().min(34).max(36.5) });
 
@@ -136,7 +137,8 @@ export function registerEngineRoutes(app: FastifyInstance, deps: AppDeps, regist
     {
       method: "POST",
       url: "/v1/analysis/meter-file",
-      summary: "Analyse an IEC meter file (quality, aggregates, peak days, exception days, year over year)",
+      summary:
+        "Analyse an IEC meter file, CSV or Excel (quality, aggregates, peak days, exception days, year over year)",
       tag: "Engine",
       permission: "analysis:run",
       body: MeterFileRequest,
@@ -145,7 +147,7 @@ export function registerEngineRoutes(app: FastifyInstance, deps: AppDeps, regist
     async ({ body }) => {
       const reg = israelRegulation();
       const tz = TimeZone.of(reg.timezone);
-      const ingested = ingestCsv(body.csv, {
+      const ingested = ingestMeterFile(body, {
         tz,
         ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
         ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),

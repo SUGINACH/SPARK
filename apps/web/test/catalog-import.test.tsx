@@ -2,7 +2,8 @@ import type { CatalogImportReport } from "@spark/api-client";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CatalogImport, toBase64 } from "../src/pages/catalog-import";
+import { toBase64 } from "../src/lib/files";
+import { CatalogImport } from "../src/pages/catalog-import";
 import { renderWithApp, signedIn, stubApi } from "./render";
 
 afterEach(() => {

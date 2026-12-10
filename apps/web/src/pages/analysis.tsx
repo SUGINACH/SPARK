@@ -16,7 +16,14 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { errorMessage, useApp } from "../lib/context";
-import { localHours, monthLabel, readTextFile } from "../lib/time";
+import {
+  MAX_METER_XLSX_BYTES,
+  METER_FILE_ACCEPT,
+  OldExcelError,
+  readMeterFile,
+  type MeterFileBody,
+} from "../lib/files";
+import { localHours, monthLabel } from "../lib/time";
 
 interface Summary {
   count: number;
@@ -64,21 +71,35 @@ type Choice = {
 
 export function AnalysisPage() {
   const { api, t } = useApp();
-  const [csv, setCsv] = useState<string | null>(null);
+  const [source, setSource] = useState<MeterFileBody | null>(null);
   const [fileName, setFileName] = useState<string>("");
+  const [fileError, setFileError] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>({});
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const run = useMutation({
-    mutationFn: (args: { csv: string } & Choice) => api.analysis.meterFile<Analysis>(args),
+    mutationFn: (args: MeterFileBody & Choice) => api.analysis.meterFile<Analysis>(args),
   });
 
   async function load(file: File) {
-    const text = await readTextFile(file);
+    setFileError(null);
+    run.reset();
+    let body: MeterFileBody;
+    try {
+      body = await readMeterFile(file);
+    } catch (e) {
+      if (!(e instanceof OldExcelError)) throw e;
+      setFileError(t.t("errors.oldExcel"));
+      return;
+    }
+    if ("xlsx" in body && file.size > MAX_METER_XLSX_BYTES) {
+      setFileError(t.t("errors.code.FILE_TOO_LARGE"));
+      return;
+    }
     setFileName(file.name);
-    setCsv(text);
+    setSource(body);
     setChoice({});
-    run.mutate({ csv: text });
+    run.mutate(body);
   }
   function onDrop(e: DragEvent) {
     e.preventDefault();
@@ -109,7 +130,7 @@ export function AnalysisPage() {
       <input
         ref={input}
         type="file"
-        accept=".csv,text/csv"
+        accept={METER_FILE_ACCEPT}
         className="sp-visually-hidden"
         aria-label={t.t("analysis.choose")}
         onChange={(e) => {
@@ -136,7 +157,8 @@ export function AnalysisPage() {
       ) : null}
       {run.isPending ? <Loading label={t.t("analysis.analyzing")} /> : null}
 
-      {needsDecimal && csv ? (
+      {fileError ? <Alert title={fileError} /> : null}
+      {needsDecimal && source ? (
         <ChoicePanel
           title={t.t("analysis.ambiguousTitle")}
           help={t.t("analysis.ambiguousHelp")}
@@ -147,11 +169,11 @@ export function AnalysisPage() {
           onChoose={(v) => {
             const next = { ...choice, decimalFormat: v as "dot" | "comma" };
             setChoice(next);
-            run.mutate({ csv, ...next });
+            run.mutate({ ...source, ...next });
           }}
         />
       ) : null}
-      {needsProduction && csv ? (
+      {needsProduction && source ? (
         <ChoicePanel
           title={t.t("analysis.productionTitle")}
           help={t.t("analysis.productionHelp")}
@@ -162,7 +184,7 @@ export function AnalysisPage() {
           onChoose={(v) => {
             const next = { ...choice, productionWithoutExport: v as Choice["productionWithoutExport"] };
             setChoice(next);
-            run.mutate({ csv, ...next });
+            run.mutate({ ...source, ...next });
           }}
         />
       ) : null}

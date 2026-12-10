@@ -3,15 +3,9 @@ import type { MessageKey } from "@spark/i18n";
 import { Alert, Button, Figures, SelectField, TableScroll, useToast } from "@spark/ui";
 import { useId, useState } from "react";
 import { errorMessage, useApp } from "../lib/context";
+import { toBase64 } from "../lib/files";
 
 const MAX_BYTES = 10 * 1024 * 1024;
-
-/** File bytes as base64, in chunks (a large file would overflow one call's arguments). */
-export function toBase64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
 
 /**
  * Importing the catalog workbook (CAT-07): the file is checked first and the report shows what would be

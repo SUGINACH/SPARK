@@ -4,7 +4,6 @@ import {
   dayNamesHe,
   daysFromCivil,
   DEFAULT_HOLY_SETTINGS,
-  ingestCsv,
   isoFromDays,
   MS_PER_HOUR,
   sumFinite,
@@ -22,6 +21,7 @@ import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../
 import { resolveLocation } from "../designs/evaluate";
 import { designContext, loadProjectContext } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
+import { ingestMeterFile } from "./meter-file";
 import { todayInIsrael } from "../../util/today";
 
 type ProfileRow = typeof loadProfiles.$inferSelect;
@@ -129,7 +129,7 @@ export function registerLoadProfileRoutes(
     {
       method: "POST",
       url: "/v1/projects/:id/load-profiles",
-      summary: "Read an IEC meter file and save its hourly consumption on the project",
+      summary: "Read an IEC meter file (CSV or Excel) and save its hourly consumption on the project",
       tag: "Load profiles",
       permission: "projects:write",
       params: IdParams,
@@ -140,7 +140,7 @@ export function registerLoadProfileRoutes(
     async ({ params, body, principal, req, tx }) => {
       const reg = israelRegulation();
       const tz = TimeZone.of(reg.timezone);
-      const ingested = ingestCsv(body.csv, {
+      const ingested = ingestMeterFile(body, {
         tz,
         ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
         ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),

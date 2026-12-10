@@ -103,4 +103,28 @@ describe("consumption analysis page", () => {
     await waitFor(() => expect(calls).toHaveLength(2));
     expect((calls[1]?.body as { decimalFormat?: string }).decimalFormat).toBe("comma");
   });
+
+  it("sends an Excel workbook as it is, for the server to read", async () => {
+    const calls = stubApi(() => ({ body: result }));
+    renderWithApp(<AnalysisPage />);
+    const user = userEvent.setup();
+    // a workbook is a zip archive: it starts with "PK"
+    const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0xd7, 0x05]);
+    await user.upload(screen.getByLabelText("בחירת קובץ"), new File([bytes], "מונה.xlsx"));
+    await screen.findByRole("heading", { name: "איכות הנתונים" });
+    const body = calls[0]?.body as { csv?: string; xlsx?: string };
+    expect(body.csv).toBeUndefined();
+    expect(Array.from(atob(body.xlsx!), (c) => c.charCodeAt(0))).toEqual(Array.from(bytes));
+  });
+
+  it("asks for an old .xls workbook to be saved as .xlsx, without sending it", async () => {
+    const calls = stubApi(() => ({ body: result }));
+    renderWithApp(<AnalysisPage />);
+    // the file dialog offers .csv and .xlsx; a person can still pick any file
+    const user = userEvent.setup({ applyAccept: false });
+    const ole = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    await user.upload(screen.getByLabelText("בחירת קובץ"), new File([ole], "ישן.xls"));
+    expect(await screen.findByText(/בפורמט הישן \(xls\)/)).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
 });
