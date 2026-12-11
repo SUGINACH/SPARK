@@ -1,4 +1,5 @@
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
+import type { JobRunner } from "../src/jobs/runner";
 import { buildApp } from "../src/app";
 import { devVerifier, mintDevToken, type Identity } from "../src/auth/tokens";
 import { migrate, type Database } from "../src/db/database";
@@ -73,7 +74,12 @@ async function openDatabases(): Promise<{ database: Database; admin: Database; d
 }
 
 export async function createTestEnv(
-  options: { pdf?: PdfRenderer | null; mailer?: Mailer | null } = {},
+  options: {
+    pdf?: PdfRenderer | null;
+    mailer?: Mailer | null;
+    /** The job runner of the API process; default: one that runs jobs itself (JOBS_MODE=inline). */
+    jobs?: (database: Database) => JobRunner;
+  } = {},
 ): Promise<TestEnv> {
   const { database, admin, drop } = await openDatabases();
   const one = async (sql: string, params: unknown[] = []) =>
@@ -105,6 +111,7 @@ export async function createTestEnv(
     rateLimitPerMinute: 10_000,
     pdf: options.pdf ?? null,
     mailer: options.mailer ?? null,
+    ...(options.jobs ? { jobs: options.jobs(database) } : {}),
   });
   return {
     database,

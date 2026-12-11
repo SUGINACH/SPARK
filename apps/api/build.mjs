@@ -15,6 +15,8 @@ const workspaceOnly = {
 await build({
   entryPoints: {
     server: "src/server.ts",
+    // JOBS_MODE=worker: background work in its own processes (B-07)
+    worker: "src/worker.ts",
     migrate: "src/db/migrate-cli.ts",
     seed: "src/dev/seed.ts",
     // worker threads load it next to server.mjs (src/jobs/runner.ts)

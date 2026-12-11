@@ -1,10 +1,10 @@
 import { buildApp } from "./app";
+import { mailerFrom, startBackground } from "./background";
+import { JobRunner } from "./jobs/runner";
 import { devVerifier, oidcVerifier } from "./auth/tokens";
 import { loadConfig } from "./config";
 import { migrate, type Database } from "./db/database";
 import { openPostgres } from "./db/postgres";
-import { deliverOutbox, logTransport, smtpTransport } from "./email/mailer";
-import { sweepAllTenants } from "./modules/privacy/routes";
 import { chromiumPdf } from "./modules/proposals/pdf";
 
 async function main(): Promise<void> {
@@ -30,24 +30,22 @@ async function main(): Promise<void> {
           audience: config.OIDC_AUDIENCE!,
           jwksUrl: config.OIDC_JWKS_URL!,
         });
-  const mailer =
-    config.MAIL_MODE === "off"
-      ? null
-      : {
-          from: config.MAIL_FROM!,
-          appUrl: config.PUBLIC_APP_URL!.replace(/\/+$/, ""),
-          transport:
-            config.MAIL_MODE === "smtp"
-              ? smtpTransport(config.SMTP_URL!)
-              : logTransport((line) => console.warn(JSON.stringify(line))),
-        };
+  const mailer = mailerFrom(config);
+  const jobs = new JobRunner(database, {
+    runsJobs: config.JOBS_MODE === "inline",
+    concurrency: config.JOB_CONCURRENCY,
+  });
   const app = await buildApp({
     database,
     verifier,
     mailer,
+    jobs,
     pdf:
       config.PDF_ENABLED === "true"
-        ? chromiumPdf(config.PDF_CHROME_PATH ? { executablePath: config.PDF_CHROME_PATH } : {})
+        ? chromiumPdf({
+            concurrency: config.PDF_CONCURRENCY,
+            ...(config.PDF_CHROME_PATH ? { executablePath: config.PDF_CHROME_PATH } : {}),
+          })
         : null,
     trustProxy: config.TRUST_PROXY === "true",
     logger: true,
@@ -63,27 +61,13 @@ async function main(): Promise<void> {
   process.on("SIGTERM", close);
   process.on("SIGINT", close);
   await app.listen({ port: config.PORT, host: config.HOST });
-  // outgoing email (B-10): the outbox is delivered every 15 seconds
-  if (mailer) {
-    let busy = false;
-    setInterval(() => {
-      if (busy) return;
-      busy = true;
-      deliverOutbox(database, mailer)
-        .then((r) => (r.sent || r.failed ? app.log.info(r, "email outbox") : undefined))
-        .catch((err: Error) => app.log.error({ err: err.message }, "email outbox failed"))
-        .finally(() => (busy = false));
-    }, 15_000).unref();
+  // jobs, outgoing email and the retention sweep run here, or in worker processes (B-07)
+  if (config.JOBS_MODE === "inline") {
+    startBackground(database, mailer, {
+      info: (obj, msg) => app.log.info(obj, msg),
+      error: (obj, msg) => app.log.error(obj, msg),
+    });
   }
-  // the retention policy (H-04) runs once a day, starting an hour after start-up
-  const sweep = () =>
-    sweepAllTenants(database)
-      .then((r) => app.log.info(r, "retention sweep"))
-      .catch((err: Error) => app.log.error({ err: err.message }, "retention sweep failed"));
-  setTimeout(() => {
-    void sweep();
-    setInterval(() => void sweep(), 24 * 3_600_000).unref();
-  }, 3_600_000).unref();
 }
 
 main().catch((err) => {

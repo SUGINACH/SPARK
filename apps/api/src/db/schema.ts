@@ -325,6 +325,10 @@ export const jobs = pgTable("jobs", {
   createdAt: ts("created_at").notNull().defaultNow(),
   startedAt: ts("started_at"),
   finishedAt: ts("finished_at"),
+  payload: jsonb("payload"),
+  worker: text("worker"),
+  heartbeatAt: ts("heartbeat_at"),
+  attempts: integer("attempts").notNull().default(0),
 });
 
 /** A company's own proposal template (Q-03): `template` is a `Template` of @spark/templates. */

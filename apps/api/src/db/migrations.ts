@@ -930,6 +930,91 @@ revoke all on function app_erase_customer(uuid) from public;
 grant execute on function app_erase_customer(uuid) to app_user;
 `;
 
+// B-07: one queue in the database for every server and worker process (claimed with SKIP LOCKED)
+const m0015 = String.raw`
+alter table jobs add column payload jsonb;
+alter table jobs add column worker text;
+alter table jobs add column heartbeat_at timestamptz;
+alter table jobs add column attempts integer not null default 0;
+create index jobs_queue on jobs (created_at) where status = 'queued';
+
+-- A runner takes queued jobs across companies, each job by one runner only, and works on each inside its
+-- company's row-level security. Like the outbox, only the migration role sees every company's jobs.
+create or replace function app_jobs_claim(p_worker text, p_limit int)
+  returns table (id uuid, tenant_id uuid, payload jsonb)
+  language sql security definer set search_path = public as $$
+  update jobs j set status = 'running', started_at = now(), heartbeat_at = now(), worker = p_worker,
+      attempts = j.attempts + 1
+  where j.id in (
+    select q.id from jobs q where q.status = 'queued' and q.payload is not null
+    order by q.created_at limit p_limit for update skip locked)
+  returning j.id, j.tenant_id, j.payload
+$$;
+revoke all on function app_jobs_claim(text, int) from public;
+grant execute on function app_jobs_claim(text, int) to app_user;
+create policy jobs_runner on jobs to current_user using (true) with check (true);
+
+-- Erasing a customer (H-04) also removes the project's jobs: their input can hold consumption data.
+create or replace function app_erase_customer(p_customer uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare
+  v_tenant uuid := app_current_tenant();
+  v_projects uuid[];
+  v_proposals uuid[];
+  n_profiles int; n_estimates int; n_files int; n_intake int; n_activities int; n_contacts int; n_links int; n_versions int; n_proposals int; n_kept int;
+begin
+  if v_tenant is null then raise exception 'app_erase_customer: no tenant'; end if;
+  if not exists (select 1 from customers where id = p_customer and tenant_id = v_tenant) then return null; end if;
+  select coalesce(array_agg(id), '{}') into v_projects
+    from projects where tenant_id = v_tenant and customer_id = p_customer;
+  select coalesce(array_agg(id), '{}') into v_proposals
+    from proposals where tenant_id = v_tenant and project_id = any(v_projects);
+
+  delete from load_profiles where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_profiles = row_count;
+  delete from load_estimates where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_estimates = row_count;
+  n_profiles := n_profiles + n_estimates;
+  delete from activities where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_activities = row_count;
+  delete from contacts where tenant_id = v_tenant and customer_id = p_customer;
+  get diagnostics n_contacts = row_count;
+  delete from proposal_links where tenant_id = v_tenant and proposal_id = any(v_proposals);
+  get diagnostics n_links = row_count;
+  delete from files where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_files = row_count;
+  delete from intake_links where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_intake = row_count;
+  delete from jobs where tenant_id = v_tenant and project_id = any(v_projects);
+  n_links := n_links + n_intake;
+
+  delete from proposal_events e where e.tenant_id = v_tenant and e.proposal_id = any(v_proposals)
+    and (e.version_id is null or e.version_id not in
+      (select id from proposal_versions where tenant_id = v_tenant and status = 'signed'));
+  update proposals set current_version_id = null where tenant_id = v_tenant and id = any(v_proposals);
+  delete from proposal_versions where tenant_id = v_tenant and proposal_id = any(v_proposals) and status <> 'signed';
+  get diagnostics n_versions = row_count;
+  select count(*) into n_kept from proposal_versions where tenant_id = v_tenant and proposal_id = any(v_proposals);
+  update proposals p set current_version_id = (
+      select v.id from proposal_versions v where v.proposal_id = p.id order by v.version desc limit 1)
+    where p.tenant_id = v_tenant and p.id = any(v_proposals);
+  delete from proposals where tenant_id = v_tenant and id = any(v_proposals) and current_version_id is null;
+  get diagnostics n_proposals = row_count;
+
+  update sites set name = '-', address = null, locality = null, lat = null, lon = null
+    where tenant_id = v_tenant and customer_id = p_customer;
+  update projects set title = '-' where tenant_id = v_tenant and customer_id = p_customer;
+  update customers set name = '-', tax_id = null, phone = null, email = null, address = null, locality = null,
+      notes = null, erased_at = now(), deleted_at = coalesce(deleted_at, now())
+    where tenant_id = v_tenant and id = p_customer;
+
+  return jsonb_build_object('loadProfiles', n_profiles, 'activities', n_activities, 'contacts', n_contacts,
+    'links', n_links, 'files', n_files, 'versionsRemoved', n_versions, 'proposalsRemoved', n_proposals, 'signedKept', n_kept);
+end $$;
+revoke all on function app_erase_customer(uuid) from public;
+grant execute on function app_erase_customer(uuid) to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -945,6 +1030,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0012_email_outbox", sql: m0012 },
   { id: "0013_load_estimates", sql: m0013 },
   { id: "0014_files_intake", sql: m0014 },
+  { id: "0015_job_queue", sql: m0015 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */

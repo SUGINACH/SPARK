@@ -5,28 +5,32 @@ import { audit } from "../../audit/audit";
 import { jobs } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
-import type { JobRunner } from "../../jobs/runner";
+import { HEARTBEAT_STALE_MS, QUEUED_STALE_MS } from "../../jobs/runner";
 import { todayInIsrael } from "../../util/today";
 import { designContext, loadProjectContext, loadContextFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 
 type JobRow = typeof jobs.$inferSelect;
 
-/** A job still open after this long, and not in this process's queue, stopped with its process. */
-const STALE_MS = 10 * 60_000;
+/** Open jobs older than this no longer count towards a company's limit. */
+const STALE_MS = QUEUED_STALE_MS;
 /** Open jobs a company may have at once: a sizing run takes a CPU for seconds. */
 const OPEN_JOBS_PER_COMPANY = 2;
 
-function isStale(r: JobRow, runner: JobRunner): boolean {
-  return (
-    (r.status === "queued" || r.status === "running") &&
-    !runner.has(r.id) &&
-    Date.now() - r.createdAt.getTime() > STALE_MS
-  );
+/**
+ * A job whose process stopped: running without a heartbeat for two minutes, or queued for ten minutes with
+ * no runner to take it.
+ */
+function isStale(r: JobRow): boolean {
+  const now = Date.now();
+  if (r.status === "running")
+    return now - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > HEARTBEAT_STALE_MS;
+  if (r.status === "queued") return now - r.createdAt.getTime() > QUEUED_STALE_MS;
+  return false;
 }
 
-export function jobDto(r: JobRow, runner: JobRunner) {
-  const stale = isStale(r, runner);
+export function jobDto(r: JobRow) {
+  const stale = isStale(r);
   return {
     id: r.id,
     kind: r.kind as "sizing",
@@ -61,7 +65,7 @@ export function registerSizingRoutes(app: FastifyInstance, deps: AppDeps, regist
       successStatus: 202,
     },
     async ({ params, body, principal, req, tx }) => {
-      const { row, message } = await tx(async (t) => {
+      const row = await tx(async (t) => {
         const { project, customer, site } = await loadProjectContext(t, params.id);
         const [open] = await t
           .select({ n: sql<number>`count(*)::int` })
@@ -88,6 +92,8 @@ export function registerSizingRoutes(app: FastifyInstance, deps: AppDeps, regist
             projectId: project.id,
             kind: "sizing",
             input: body,
+            // what a runner needs to run it, in any process: removed when the job ends
+            payload: { kind: "sizing", input: body, context },
             createdBy: principal.userId,
           })
           .returning();
@@ -95,11 +101,11 @@ export function registerSizingRoutes(app: FastifyInstance, deps: AppDeps, regist
           kind: { from: null, to: "sizing" },
           projectId: { from: null, to: project.id },
         });
-        return { row: row!, message: { kind: "sizing" as const, input: body, context } };
+        return row!;
       });
-      // queued once the row is committed, so the worker's updates find it
-      deps.jobs.submit({ id: row.id, tenantId: principal.tenantId, message });
-      return jobDto(row, deps.jobs);
+      // the row is committed: a runner in this process (or a worker process) takes it
+      deps.jobs.notify();
+      return jobDto(row);
     },
   );
 
@@ -123,7 +129,7 @@ export function registerSizingRoutes(app: FastifyInstance, deps: AppDeps, regist
           .limit(10);
         return {
           items: rows.map((r) => {
-            const d = jobDto(r, deps.jobs);
+            const d = jobDto(r);
             return { ...d, input: undefined, result: undefined, best: d.result?.best ?? null };
           }),
         };
@@ -143,7 +149,7 @@ export function registerSizingRoutes(app: FastifyInstance, deps: AppDeps, regist
       tx(async (t) => {
         const [r] = await t.select().from(jobs).where(eq(jobs.id, params.id));
         if (!r) throw notFound("Job");
-        return jobDto(r, deps.jobs);
+        return jobDto(r);
       }),
   );
 }

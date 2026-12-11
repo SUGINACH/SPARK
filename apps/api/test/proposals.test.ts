@@ -253,3 +253,22 @@ describe("proposals", () => {
     60_000,
   );
 });
+
+describe("PDF rendering (Q-05)", () => {
+  it.skipIf(!CHROME)(
+    "renders documents a few at a time, and every one of a burst still comes out",
+    async () => {
+      const renderer = chromiumPdf({ executablePath: CHROME!, concurrency: 1 });
+      try {
+        const docs = await Promise.all(
+          [1, 2, 3].map((n) =>
+            renderer.render(`<!doctype html><html dir="rtl"><body><p>מסמך ${n}</p></body></html>`),
+          ),
+        );
+        expect(docs.map((d) => d.subarray(0, 5).toString())).toEqual(["%PDF-", "%PDF-", "%PDF-"]);
+      } finally {
+        await renderer.close();
+      }
+    },
+  );
+});

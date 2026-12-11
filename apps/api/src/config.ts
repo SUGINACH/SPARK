@@ -21,6 +21,8 @@ export const Config = z
     PDF_CHROME_PATH: z.string().optional(),
     /** "false" turns PDF rendering off (PDF endpoints answer 503). */
     PDF_ENABLED: z.enum(["true", "false"]).default("true"),
+    /** Documents rendered at the same time by one process; more wait their turn. */
+    PDF_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
     /** Behind a load balancer: take the client address from X-Forwarded-For (portal evidence). */
     TRUST_PROXY: z.enum(["true", "false"]).default("false"),
     /**
@@ -34,6 +36,16 @@ export const Config = z
     MAIL_FROM: z.string().optional(),
     /** The web app's address, for links in emails, e.g. https://app.example.com */
     PUBLIC_APP_URL: z.url().optional(),
+    /**
+     * Background work (B-07): "inline" (the default) runs jobs, email delivery and the retention sweep in the
+     * server process; "worker" leaves them to separate worker processes (dist/worker.mjs), and the server only
+     * adds jobs to the shared queue.
+     */
+    JOBS_MODE: z.enum(["inline", "worker"]).default("inline"),
+    /** Jobs one process runs at the same time, each in its own thread (about one per CPU core). */
+    JOB_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(1),
+    /** Set by the worker entry point: a worker process does not sign anyone in. */
+    SPARK_PROCESS: z.enum(["server", "worker"]).default("server"),
   })
   .superRefine((c, ctx) => {
     if (c.MAIL_MODE !== "off" && (!c.MAIL_FROM || !c.PUBLIC_APP_URL)) {
@@ -64,14 +76,18 @@ export const Config = z
         path: ["AUTH_MODE"],
       });
     }
-    if (c.AUTH_MODE === "dev" && !c.DEV_AUTH_SECRET) {
+    if (c.SPARK_PROCESS === "server" && c.AUTH_MODE === "dev" && !c.DEV_AUTH_SECRET) {
       ctx.addIssue({
         code: "custom",
         message: "DEV_AUTH_SECRET is required in dev auth mode",
         path: ["DEV_AUTH_SECRET"],
       });
     }
-    if (c.AUTH_MODE === "oidc" && (!c.OIDC_ISSUER || !c.OIDC_AUDIENCE || !c.OIDC_JWKS_URL)) {
+    if (
+      c.SPARK_PROCESS === "server" &&
+      c.AUTH_MODE === "oidc" &&
+      (!c.OIDC_ISSUER || !c.OIDC_AUDIENCE || !c.OIDC_JWKS_URL)
+    ) {
       ctx.addIssue({
         code: "custom",
         message: "OIDC_ISSUER, OIDC_AUDIENCE and OIDC_JWKS_URL are required",
