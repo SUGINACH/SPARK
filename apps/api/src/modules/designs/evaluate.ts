@@ -1,4 +1,10 @@
-import type { CompanySettings, DesignInputParsed, DesignSummary, LoadEstimateData } from "@spark/domain";
+import type {
+  CatalogSizingParts,
+  CompanySettings,
+  DesignInputParsed,
+  DesignSummary,
+  LoadEstimateData,
+} from "@spark/domain";
 import {
   buildHourContext,
   DEFAULT_HOLY_SETTINGS,
@@ -106,6 +112,11 @@ export interface DesignContext {
   replacementBaseExVat?: { pv: number; storage: number };
   /** What the components in the design's bill of quantities set instead of the company's assumptions. */
   components?: BomComponents;
+  /** Sizing from the catalog (F-09): the parts with their prices, and the price list they came from. */
+  catalog?: {
+    parts: CatalogSizingParts;
+    priceList: { id: string; name: string; validFrom: string } | null;
+  };
 }
 
 export interface StoredDesignResult extends DesignResult {

@@ -164,6 +164,22 @@ describe("joint size search (CALC-17)", () => {
     expect(seen.at(-1)).toBe(1);
   });
 
+  it("adds the catalog parts' cost to the cost model, and rules out sizes without valid parts", () => {
+    // parts for whole sizes only; nothing above 50 kWh (say, too many modules in parallel)
+    const partsCost = (kwp: number, kwh: number) =>
+      kwh > 50 ? null : { pv: 900 * kwp, storage: 1000 * kwh };
+    const r = searchSizes(search({ partsCost }));
+    const row = r.table.find((x) => x.kwp === 40 && x.storageKwh === 50)!;
+    // linear: 5,000 + 2,600 × 40 + 15,000 + 1,400 × 50; parts: 900 × 40 + 1,000 × 50
+    expect(row.capexExVat).toBe(5000 + 2600 * 40 + 15_000 + 1400 * 50 + 900 * 40 + 1000 * 50);
+    expect(
+      r.table.filter((x) => x.reason === "no catalog combination").map((x) => [x.kwp, x.storageKwh]),
+    ).toEqual([0, 20, 40, 60, 80].map((k) => [k, 100]));
+    expect(r.best.storageKwh).toBeLessThanOrEqual(50);
+    const capex = r.best.finance.capex0;
+    expect(capex).toBeGreaterThan(0);
+  });
+
   it("honours a backup floor on storage", () => {
     const r = searchSizes(search({ constraints: { maxKwp: 90, minStorageKwh: 100 } }));
     expect(r.best.storageKwh).toBe(100);

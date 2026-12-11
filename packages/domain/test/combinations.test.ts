@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { panelCount, suggestCombinations, type BomItemFacts } from "../src/index";
+import {
+  catalogPartsCost,
+  catalogSizes,
+  panelCount,
+  partAmount,
+  suggestCombinations,
+  type BomItemFacts,
+} from "../src/index";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const item = (n: number, over: Partial<BomItemFacts>): BomItemFacts => ({
@@ -144,3 +151,50 @@ describe("suggestCombinations (DES-03)", () => {
     expect(r.combinations[0]!.priceIls).toBe(Math.round((20.9 * 600 + 11_000) * 100) / 100);
   });
 });
+
+describe("sizing from the catalog (F-09, DES-03)", () => {
+  const PANEL = panel(30, 500, 2000, 250); // per unit
+  const GRID = inverter(31, "grid", 20, 8_000);
+  const HYBRID = inverter(32, "hybrid", 10, 9_000, { batteryGroups: ["HV"] });
+  const BAT = battery(33, 5, 6_000, { compatGroup: "HV", maxPerInverter: 4, maxParallel: 8 });
+  const parts = { panel: PANEL, battery: BAT, inverters: [GRID, HYBRID] };
+
+  it("rounds each size up to whole panels and whole battery modules, keeping zero storage", () => {
+    expect(catalogSizes({ pv: [0, 10, 10.2, 20], storage: [0, 7, 10, 12] }, parts)).toEqual({
+      pv: [0, 10, 10.5, 20],
+      storage: [0, 10, 15],
+    });
+    expect(catalogSizes({ pv: [5], storage: [0, 10] }, { ...parts, battery: null })).toEqual({
+      pv: [5],
+      storage: [0],
+    });
+  });
+
+  it("prices the cheapest valid parts for a size, split into PV and storage", () => {
+    const pvOnly = catalogPartsCost(parts, 10, 0, 1.3)!;
+    // 20 panels × ₪250, one 20 kW grid inverter ₪8,000 (cheaper than a hybrid pair)
+    expect(pvOnly).toMatchObject({ pv: 5_000 + 8_000, storage: 0 });
+    expect(pvOnly.combination.panel).toEqual({ itemId: PANEL.id, count: 20 });
+    const both = catalogPartsCost(parts, 10, 10, 1.3)!;
+    // the hybrid inverter takes the panels and up to 4 batteries; it counts as the PV inverter
+    expect(both.combination.battery).toEqual({ itemId: BAT.id, count: 2 });
+    expect(both.pv + both.storage).toBeCloseTo(both.combination.priceIls, 6);
+    expect(both.storage).toBe(2 * 6_000 + amountOfStorageInverter(both));
+    const storageOnly = catalogPartsCost(parts, 0, 10, 1.3)!;
+    // with no panels, the inverter is there for the batteries
+    expect(storageOnly.pv).toBe(0);
+    expect(storageOnly.storage).toBeCloseTo(storageOnly.combination.priceIls, 6);
+  });
+
+  it("has no parts for a size the rules forbid, or for an empty system", () => {
+    expect(catalogPartsCost(parts, 0, 0, 1.3)).toBeNull();
+    // 9 modules of 5 kWh: more than the 8 allowed in parallel
+    expect(catalogPartsCost(parts, 10, 45, 1.3)).toBeNull();
+    expect(partAmount(PANEL, 4)).toBe(1_000);
+  });
+});
+
+function amountOfStorageInverter(c: ReturnType<typeof catalogPartsCost>) {
+  const s = c!.combination.storageInverter;
+  return s ? s.count * 9_000 : 0;
+}

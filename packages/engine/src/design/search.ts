@@ -44,6 +44,11 @@ export interface SearchInput extends Omit<DesignInput, "system" | "finance"> {
   storageCandidatesKwh: number[];
   batteryTemplate: Omit<BatterySpec, "nominalKwh" | "inverterKw" | "capacityFactor">;
   costs: CostModel;
+  /**
+   * Sizing from the catalog (F-09): the parts' cost for a size, added to `costs`, or null when no parts meet
+   * the combination rules for it (the size is then ruled out).
+   */
+  partsCost?: (kwp: number, kwh: number) => { pv: number; storage: number } | null;
   replacementRule: ReplacementRule;
   constraints: { maxKwp: number; budgetExVat?: number; minStorageKwh?: number };
   objective: Objective;
@@ -80,12 +85,17 @@ export interface SearchResult {
   rationale: string;
 }
 
-function capexOf(c: CostModel, kwp: number, kwh: number) {
-  return {
+function capexOf(input: Pick<SearchInput, "costs" | "partsCost">, kwp: number, kwh: number) {
+  const c = input.costs;
+  const capex = {
     pv: kwp > 0 ? c.pvFixed + c.pvPerKwp * kwp : 0,
     storage: kwh > 0 ? c.storageFixed + c.storagePerKwh * kwh : 0,
     other: c.otherFixed,
   };
+  if (!input.partsCost || (kwp <= 0 && kwh <= 0)) return capex;
+  const parts = input.partsCost(kwp, kwh);
+  if (!parts) return null;
+  return { ...capex, pv: capex.pv + parts.pv, storage: capex.storage + parts.storage };
 }
 
 function replacementsOf(r: ReplacementRule, capex: { pv: number; storage: number }) {
@@ -180,7 +190,8 @@ export function searchSizes(input: SearchInput): SearchResult {
       }
     } else fit = Array(horizon).fill(0);
     for (const kwh of input.storageCandidatesKwh) {
-      const capex = capexOf(input.costs, kwp, kwh);
+      const priced = capexOf(input, kwp, kwh);
+      const capex = priced ?? { pv: 0, storage: 0, other: 0 };
       const capexExVat = capex.pv + capex.storage + capex.other;
       const row: CandidateRow = {
         kwp,
@@ -205,6 +216,10 @@ export function searchSizes(input: SearchInput): SearchResult {
       }
       if (input.site.existingKwp + kwp > input.constraints.maxKwp + 1e-9) {
         infeasible("exceeds the PV limit");
+        continue;
+      }
+      if (!priced) {
+        infeasible("no catalog combination");
         continue;
       }
       if (input.constraints.budgetExVat !== undefined && capexExVat > input.constraints.budgetExVat) {
@@ -291,7 +306,7 @@ export function searchSizes(input: SearchInput): SearchResult {
   });
   const top = ranked.slice(0, input.exactTop ?? 4);
   const exact = top.map((row) => {
-    const capex = capexOf(input.costs, row.kwp, row.storageKwh);
+    const capex = capexOf(input, row.kwp, row.storageKwh)!;
     const battery: BatterySpec | null =
       row.storageKwh > 0
         ? {

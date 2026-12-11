@@ -5,6 +5,7 @@ import { Id, Share } from "./primitives";
 export * from "./primitives";
 export * from "./catalog";
 export * from "./combinations";
+import type { Combination } from "./combinations";
 
 /** A proposal template's id: a built-in name or a company template's id (Q-03). */
 export const TemplateId = z.string().regex(/^[a-z0-9-]{1,40}$/);
@@ -697,6 +698,22 @@ export const SizingInput = z
         stepKwh: z.number().positive().max(100_000).default(10),
       })
       .prefault({}),
+    /**
+     * Size from the catalog (F-09, DES-03): sizes in whole panels and battery modules, each priced with the
+     * cheapest valid parts (with their inverters) from the price list. `costs` then adds what the parts do
+     * not include, such as installation.
+     */
+    catalog: z
+      .object({
+        panelId: Id,
+        /** No battery model: PV only. */
+        batteryId: Id.nullable().default(null),
+        /** Default: the price list in force on the day of the run. */
+        priceListId: Id.nullable().default(null),
+        /** DC/AC ratio for an inverter whose catalog entry has none. */
+        maxDcAcRatio: z.number().min(1).max(3).default(1.3),
+      })
+      .optional(),
     /** Shekels before VAT. */
     costs: z.object({
       pvPerKwp: z.number().min(0).max(1_000_000),
@@ -786,9 +803,18 @@ export interface SizingCandidate {
   totalProfitIls: number;
   annualPvKwh: number;
   selfConsumptionShare: number | null;
+  /** The catalog parts priced for this size, when sizing from the catalog. */
+  parts?: Combination | null;
 }
 
-export type SizingInfeasible = "EMPTY" | "OVER_LIMIT" | "OVER_BUDGET" | "BELOW_FLOOR" | "NO_TARIFF";
+export type SizingInfeasible =
+  | "EMPTY"
+  | "OVER_LIMIT"
+  | "OVER_BUDGET"
+  | "BELOW_FLOOR"
+  | "NO_TARIFF"
+  /** Sizing from the catalog: no parts meet the combination rules (CAT-03) for this size. */
+  | "NO_COMBINATION";
 
 /** One cell of the scan (the year-1 approximation scaled over the years; the best are re-evaluated exactly). */
 export interface SizingRow {
@@ -819,6 +845,14 @@ export interface SizingResult {
   estimate: boolean;
   engineVersion: string;
   regulationVersion: string;
+  /** Sizing from the catalog: the models and the price list used. */
+  catalog?: {
+    priceList: { id: string; name: string; validFrom: string } | null;
+    panel: { id: string; name: string };
+    battery: { id: string; name: string } | null;
+    /** Each part's name (manufacturer and model), by item id. */
+    items: Record<string, string>;
+  };
 }
 
 /** The figures a list, a comparison or a proposal needs, without the full result. */

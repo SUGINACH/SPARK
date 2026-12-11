@@ -7994,6 +7994,16 @@ export interface paths {
                             /** @default 10 */
                             stepKwh?: number;
                         };
+                        catalog?: {
+                            /** Format: uuid */
+                            panelId: string;
+                            /** @default null */
+                            batteryId?: string | null;
+                            /** @default null */
+                            priceListId?: string | null;
+                            /** @default 1.3 */
+                            maxDcAcRatio?: number;
+                        };
                         costs: {
                             pvPerKwp: number;
                             /** @default 0 */

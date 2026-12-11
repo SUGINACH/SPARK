@@ -56,6 +56,10 @@ const positive = (v: number | null | undefined): number | null =>
 const EPS = 1e-9;
 
 /** The price of `count` units, billed as the catalog bills the item (per unit, per kWp or per kWh). */
+export function partAmount(item: BomItemFacts, count: number): number {
+  return amount(item, count);
+}
+
 function amount(item: BomItemFacts, count: number): number {
   const sale = item.price!.saleIls;
   if (item.category === "panel" && item.unit === "kwp")
@@ -272,4 +276,64 @@ export function suggestCombinations(
   );
   const combinations = out.slice(0, limit);
   return combinations.length > 0 ? { combinations } : { combinations, shortfall: "NONE_FIT" };
+}
+
+/** What sizing from the catalog uses (F-09): one panel model, one battery model or none, and the inverters. */
+export interface CatalogSizingParts {
+  panel: BomItemFacts;
+  battery: BomItemFacts | null;
+  inverters: BomItemFacts[];
+}
+
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
+
+/**
+ * The sizes a catalog sizing run tries: each PV target rounded up to whole panels, each storage target up to
+ * whole battery modules (no storage without a battery model), duplicates removed, zero kept.
+ */
+export function catalogSizes(
+  targets: { pv: number[]; storage: number[] },
+  parts: Pick<CatalogSizingParts, "panel" | "battery">,
+): { pv: number[]; storage: number[] } {
+  const panelKw = (num(parts.panel.specs.powerW) ?? 0) / 1000;
+  const moduleKwh = parts.battery ? (num(parts.battery.specs.nominalKwh) ?? 0) : 0;
+  const up = (x: number, unit: number) => (x <= 0 ? 0 : r3(Math.ceil(x / unit - EPS) * unit));
+  const unique = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
+  return {
+    pv: panelKw > 0 ? unique(targets.pv.map((x) => up(x, panelKw))) : [],
+    storage: moduleKwh > 0 ? unique(targets.storage.map((x) => up(x, moduleKwh))) : [0],
+  };
+}
+
+/**
+ * The cheapest valid parts for one size (CAT-03, DES-03) at their price-list prices before VAT, split
+ * into the PV side (panels and the inverter that takes them) and the storage side (batteries, and the
+ * battery inverter, or the inverter when there are no panels). Null when no combination fits the rules,
+ * or for an empty system.
+ */
+export function catalogPartsCost(
+  parts: CatalogSizingParts,
+  kwp: number,
+  kwh: number,
+  defaultMaxDcAcRatio: number,
+): { pv: number; storage: number; combination: Combination } | null {
+  if (kwp <= 0 && kwh <= 0) return null;
+  if (kwh > 0 && !parts.battery) return null;
+  const items = [parts.panel, ...(kwh > 0 && parts.battery ? [parts.battery] : []), ...parts.inverters];
+  const found = suggestCombinations(items, {
+    kwp: kwp > 0 ? kwp : null,
+    storageKwh: kwh > 0 ? kwh : null,
+    defaultMaxDcAcRatio,
+    limit: 1,
+  }).combinations[0];
+  if (!found) return null;
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const cost = (p: CombinationPart | null) => {
+    const item = p ? byId.get(p.itemId) : undefined;
+    return item && p ? amount(item, p.count) : 0;
+  };
+  const inverter = cost(found.inverter);
+  const pv = cost(found.panel) + (found.panel ? inverter : 0);
+  const storage = cost(found.battery) + cost(found.storageInverter) + (found.panel ? 0 : inverter);
+  return { pv: Math.round(pv * 100) / 100, storage: Math.round(storage * 100) / 100, combination: found };
 }

@@ -1,4 +1,5 @@
-import type { DesignInput } from "@spark/domain";
+import type { BomInput, DesignInput, SizingCandidate, SizingInput, SizingResult } from "@spark/domain";
+import type { MessageKey } from "@spark/i18n";
 import { Alert, Loading, PageHeader, useToast } from "@spark/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -53,7 +54,12 @@ export function DesignNewPage() {
   });
   const lists = useQuery({ queryKey: ["price-lists"], queryFn: api.catalog.priceLists });
   const current = lists.data?.items.find((l) => l.current) ?? null;
-  const priceListId = chosenList ?? current?.id ?? null;
+  // a size from a catalog sizing run is priced at the price list that run used
+  const runList =
+    sizing.data && sizing.data.projectId === projectId
+      ? (sizing.data.result?.catalog?.priceList?.id ?? null)
+      : null;
+  const priceListId = chosenList ?? runList ?? current?.id ?? null;
   const catalog = useQuery({
     queryKey: ["catalog", "bom", priceListId],
     queryFn: () => api.catalog.items({ active: "all", ...(priceListId ? { priceListId } : {}) }),
@@ -79,6 +85,9 @@ export function DesignNewPage() {
   const base = source.data && source.data.projectId === projectId ? source.data : undefined;
   const run = sizing.data && sizing.data.projectId === projectId ? sizing.data : undefined;
   const picked = run?.result ? (pick === 0 ? run.result.best : run.result.alternatives[pick - 1]) : undefined;
+  // sized from the catalog: the bill of quantities starts with the parts, and the extras as lines of their own
+  const bom =
+    run?.result?.catalog && picked?.parts ? sizingBom(t, run.input, picked, run.result.catalog) : null;
   const seed: DesignInput | undefined =
     run && picked
       ? {
@@ -94,6 +103,7 @@ export function DesignNewPage() {
             : {}),
           ...(run.input.firstYear ? { firstYear: run.input.firstYear } : {}),
           capexExVat: picked.capexExVat,
+          ...(bom ? { bom } : {}),
           loan: run.input.loan ?? null,
         }
       : undefined;
@@ -161,4 +171,46 @@ export function DesignNewPage() {
       </div>
     </>
   );
+}
+
+/**
+ * The bill of quantities for a size picked from a catalog sizing run (F-09): its parts at the price list the
+ * run used, and the run's extra costs (installation and the like) as lines of their own.
+ */
+function sizingBom(
+  t: ReturnType<typeof useApp>["t"],
+  input: SizingInput,
+  picked: SizingCandidate,
+  catalog: NonNullable<SizingResult["catalog"]>,
+): BomInput {
+  const p = picked.parts!;
+  const items = [p.panel, p.inverter, p.storageInverter, p.battery].flatMap((x) =>
+    x ? [{ kind: "item" as const, itemId: x.itemId, quantity: x.count }] : [],
+  );
+  const c = input.costs;
+  const extra = (amount: number, group: "pv" | "storage" | "other", label: MessageKey) =>
+    amount > 0
+      ? [
+          {
+            kind: "custom" as const,
+            description: t.t(label),
+            capexGroup: group,
+            quantity: 1,
+            unitPriceIls: Math.round(amount * 100) / 100,
+          },
+        ]
+      : [];
+  return {
+    priceListId: catalog.priceList?.id ?? null,
+    lines: [
+      ...items,
+      ...extra(picked.kwp > 0 ? (c.pvFixed ?? 0) + c.pvPerKwp * picked.kwp : 0, "pv", "sizing.extraLine.pv"),
+      ...extra(
+        picked.storageKwh > 0 ? (c.storageFixed ?? 0) + (c.storagePerKwh ?? 0) * picked.storageKwh : 0,
+        "storage",
+        "sizing.extraLine.storage",
+      ),
+      ...extra(c.otherFixed ?? 0, "other", "sizing.extraLine.other"),
+    ],
+  };
 }

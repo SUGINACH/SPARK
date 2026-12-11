@@ -491,6 +491,83 @@ test("a sizing run finds the best size and starts a design from it", async ({ pa
   expect(problems).toEqual([]);
 });
 
+test("a sizing run from the catalog prices whole panels and modules and fills the design's bill", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  const item = (body: Record<string, unknown>) =>
+    callApi<{ id: string }>(page, "POST", "/v1/catalog/items", { manufacturer: "יצרן למידוד", ...body });
+  const panel = await item({
+    category: "panel",
+    model: "P-500E",
+    specs: { powerW: 500, lengthMm: 2000, widthMm: 1134, efficiency: 0.22 },
+  });
+  const inverter = await item({
+    category: "inverter",
+    model: "H-50E",
+    specs: { type: "hybrid", acKw: 50, mpptCount: 4, phases: 3, maxDcAcRatio: 1.5, batteryGroups: ["HVE"] },
+  });
+  const battery = await item({
+    category: "battery",
+    model: "B-16E",
+    specs: { nominalKwh: 16, depthOfDischarge: 0.9, roundTripEfficiency: 0.92, cRate: 0.5 },
+    rules: { maxParallel: 6, maxPerInverter: 6, compatGroup: "HVE" },
+  });
+  const list = await callApi<{ id: string }>(page, "POST", "/v1/catalog/price-lists", {
+    name: "מחירון למידוד",
+    validFrom: "2025-03-01",
+  });
+  for (const [id, saleIls] of [
+    [panel.id, 300],
+    [inverter.id, 30_000],
+    [battery.id, 20_000],
+  ] as const) {
+    await callApi(page, "PUT", `/v1/catalog/price-lists/${list.id}/prices/${id}`, { saleIls });
+  }
+  const customer = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "business",
+    name: "עסק למידוד מהקטלוג (בדוי)",
+    vatReclaim: true,
+  });
+  const project = await callApi<{ id: string }>(page, "POST", "/v1/projects", {
+    customerId: customer.id,
+    title: "מידוד מהקטלוג",
+  });
+  await page.goto(`/projects/${project.id}/sizing`);
+  await page.getByLabel(/צריכה שנתית/).fill("90000");
+  await page.getByLabel("סוג הנכס").selectOption("office");
+  await page.getByLabel(/הספק סולארי מרבי/).fill("40");
+  await page.getByLabel(/צעד הספק/).fill("20");
+  await page.getByLabel(/קיבולת אגירה מרבית/).fill("32");
+  await page.getByLabel(/צעד אגירה/).fill("16");
+  await page.getByLabel("רכיבים מהקטלוג, במחירי המחירון").check();
+  await page.getByLabel("מחירון", { exact: true }).selectOption(list.id);
+  await page.getByLabel("דגם פאנל").selectOption(panel.id);
+  await page.getByLabel("דגם סוללה").selectOption(battery.id);
+  // installation on top of the parts
+  await page.getByLabel(/מערכת סולארית, לקוו"ט/).fill("1000");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "חישוב" }).click();
+  await expect(page.getByRole("heading", { name: "הגודל המיטבי", exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/מחירי הרכיבים לפי מחירון למידוד/)).toBeVisible();
+  const alternatives = page.getByRole("region", { name: "טבלה: הגודל המיטבי וחלופות קרובות" });
+  await expect(alternatives.getByRole("columnheader", { name: "רכיבים" })).toBeVisible();
+  await expect(alternatives.getByText(/× יצרן למידוד P-500E/).first()).toBeVisible();
+  await expectAccessible(page);
+
+  // the design starts from the parts, at the run's price list
+  await page.getByRole("link", { name: /תכנון מהגודל הזה \(המיטבי/ }).click();
+  await expect(page.getByLabel("כתב כמויות מהקטלוג")).toBeChecked();
+  await expect(page.getByText("יצרן למידוד P-500E").first()).toBeVisible();
+  await page.getByRole("button", { name: "חישוב ושמירה" }).click();
+  await page.waitForURL(/\/designs\/[0-9a-f-]{36}$/);
+  expect(problems).toEqual([]);
+});
+
 test("a consumer inventory and bills are compared, and a design is made from the inventory", async ({
   page,
 }, info) => {

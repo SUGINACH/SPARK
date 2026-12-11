@@ -1,4 +1,10 @@
-import type { FileDto, JobDto, LoadEstimateDto, LoadProfileDto } from "@spark/api-client";
+import {
+  ApiError,
+  type FileDto,
+  type JobDto,
+  type LoadEstimateDto,
+  type LoadProfileDto,
+} from "@spark/api-client";
 import {
   MAX_SIZING_CANDIDATES,
   MeteringModel,
@@ -179,14 +185,39 @@ function SizingForm({
     budget: str(initial?.budgetExVat),
     minStorage: str(initial?.minStorageKwh),
     objective: initial?.objective ?? "npvAtHurdle",
+    // F-09: rates per kWp and kWh, or catalog parts at their price-list prices (plus the rates as extras)
+    costSource: (initial?.catalog ? "catalog" : "rates") as "rates" | "catalog",
+    panelId: initial?.catalog?.panelId ?? "",
+    batteryId: initial?.catalog?.batteryId ?? "",
+    priceListId: initial?.catalog?.priceListId ?? "",
+    dcAc: str(initial?.catalog?.maxDcAcRatio ?? 1.3),
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
+  const formId = useId();
 
   const storageMax = num(d.storageMax) ?? 0;
   const withStorage = storageMax > 0;
+  const fromCatalog = d.costSource === "catalog";
+  const lists = useQuery({
+    queryKey: ["price-lists"],
+    queryFn: api.catalog.priceLists,
+    enabled: fromCatalog,
+  });
+  const listId = d.priceListId || lists.data?.items.find((l) => l.current)?.id || "";
+  const items = useQuery({
+    queryKey: ["catalog", "sizing", listId],
+    queryFn: () => api.catalog.items({ active: "true", priceListId: listId }),
+    enabled: fromCatalog && !!listId,
+  });
+  const priced = (category: string, spec: string) =>
+    (items.data?.items ?? []).filter(
+      (i) => i.category === category && i.price && typeof i.specs[spec] === "number",
+    );
+  const panels = priced("panel", "powerW");
+  const batteries = priced("battery", "nominalKwh");
   const candidate = {
     load: loadFromSource(d.source, num(d.annualKwh), d.propertyType),
     ...(d.weatherFileId ? { weatherFileId: d.weatherFileId } : {}),
@@ -206,6 +237,16 @@ function SizingForm({
     ...(num(d.budget) !== undefined ? { budgetExVat: num(d.budget) } : {}),
     ...(withStorage && num(d.minStorage) !== undefined ? { minStorageKwh: num(d.minStorage) } : {}),
     objective: d.objective,
+    ...(fromCatalog
+      ? {
+          catalog: {
+            panelId: d.panelId || undefined,
+            batteryId: withStorage && d.batteryId ? d.batteryId : null,
+            priceListId: listId || null,
+            maxDcAcRatio: num(d.dcAc),
+          },
+        }
+      : {}),
   };
   const pvMax = num(d.pvMax);
   const pvStep = num(d.pvStep);
@@ -235,6 +276,9 @@ function SizingForm({
               ? t.t("errors.required")
               : t.t("errors.invalid");
       }
+    } else if (fromCatalog) {
+      // the parts carry the price; the rates are extras and may stay at zero
+      if (withStorage && !d.batteryId) next["catalog.batteryId"] = t.t("sizing.batteryRequired");
     } else {
       if (!(parsed.data.costs.pvPerKwp > 0)) next["costs.pvPerKwp"] = t.t("errors.required");
       if (withStorage && parsed.data.costs.storagePerKwh <= 0 && parsed.data.costs.storageFixed <= 0) {
@@ -253,7 +297,18 @@ function SizingForm({
       await qc.invalidateQueries({ queryKey: ["sizing", projectId] });
       onStarted(job);
     } catch (err) {
-      setErrors(fieldErrors(err, t));
+      const fields = fieldErrors(err, t);
+      // the catalog choice the server could not use, next to its field (F-09)
+      if (err instanceof ApiError && err.code === "SIZING_CATALOG") {
+        const missing = (err.details as { missing?: string } | undefined)?.missing;
+        const field = {
+          priceList: "catalog.priceListId",
+          panel: "catalog.panelId",
+          battery: "catalog.batteryId",
+        }[missing as "priceList" | "panel" | "battery"];
+        if (missing && field) fields[field] = t.t(`sizing.missing.${missing}` as MessageKey);
+      }
+      setErrors(fields);
       setFailure(errorMessage(t, err));
     } finally {
       setBusy(false);
@@ -377,7 +432,80 @@ function SizingForm({
       </fieldset>
 
       <fieldset className="settings-group">
-        <legend>{t.t("sizing.costs")}</legend>
+        <legend>{t.t("sizing.costSource")}</legend>
+        {(["rates", "catalog"] as const).map((x) => (
+          <label key={x} className="sp-check">
+            <input
+              type="radio"
+              name={`${formId}-cost-source`}
+              checked={d.costSource === x}
+              onChange={() => set("costSource", x)}
+            />
+            {t.t(`sizing.costSource.${x}`)}
+          </label>
+        ))}
+        {fromCatalog ? (
+          <div className="sp-form__row">
+            <SelectField
+              label={t.t("sizing.priceList")}
+              value={listId}
+              onChange={(e) => set("priceListId", e.target.value)}
+              options={(lists.data?.items ?? []).map((l) => ({
+                value: l.id,
+                label: t.t("sizing.priceListOption", {
+                  name: l.name,
+                  date: t.date(`${l.validFrom}T12:00:00Z`),
+                }),
+              }))}
+              error={errors["catalog.priceListId"]}
+            />
+            <SelectField
+              label={t.t("sizing.panelModel")}
+              value={d.panelId}
+              onChange={(e) => set("panelId", e.target.value)}
+              options={[
+                { value: "", label: t.t("sizing.chooseModel") },
+                ...panels.map((i) => ({
+                  value: i.id,
+                  label: t.t("sizing.panelOption", {
+                    name: `${i.manufacturer} ${i.model}`,
+                    w: i.specs.powerW as number,
+                  }),
+                })),
+              ]}
+              error={errors["catalog.panelId"]}
+            />
+            {withStorage ? (
+              <SelectField
+                label={t.t("sizing.batteryModel")}
+                value={d.batteryId}
+                onChange={(e) => set("batteryId", e.target.value)}
+                options={[
+                  { value: "", label: t.t("sizing.chooseModel") },
+                  ...batteries.map((i) => ({
+                    value: i.id,
+                    label: t.t("sizing.batteryOption", {
+                      name: `${i.manufacturer} ${i.model}`,
+                      kwh: i.specs.nominalKwh as number,
+                    }),
+                  })),
+                ]}
+                error={errors["catalog.batteryId"]}
+              />
+            ) : null}
+            {field("dcAc", t.t("sizing.dcAc"), errors["catalog.maxDcAcRatio"], {
+              hint: t.t("sizing.dcAcHint"),
+            })}
+          </div>
+        ) : null}
+        {fromCatalog && items.data && panels.length === 0 ? (
+          <Alert tone="warn" title={t.t("sizing.noPanels")} />
+        ) : null}
+      </fieldset>
+
+      <fieldset className="settings-group">
+        <legend>{fromCatalog ? t.t("sizing.extraCosts") : t.t("sizing.costs")}</legend>
+        {fromCatalog ? <p className="sp-muted">{t.t("sizing.extraCostsHint")}</p> : null}
         <div className="sp-form__row">
           {field("pvPerKwp", t.t("sizing.pvPerKwp"), errors["costs.pvPerKwp"])}
           {field("pvFixed", t.t("sizing.pvFixed"), errors["costs.pvFixed"])}
@@ -542,6 +670,14 @@ function SizingResultView({
             rate: t.percent(r.hurdleRate, 1),
           })}
         </p>
+        {r.catalog ? (
+          <p>
+            {t.t("sizing.fromCatalog", {
+              list: r.catalog.priceList?.name ?? "—",
+            })}{" "}
+            <PartsText parts={b.parts} names={r.catalog.items} />
+          </p>
+        ) : null}
       </Section>
 
       <Section title={t.t("sizing.alternatives")}>
@@ -568,6 +704,7 @@ function SizingResultView({
                 <th scope="col" className="sp-num">
                   {t.t("designs.payback")}
                 </th>
+                {r.catalog ? <th scope="col">{t.t("sizing.col.parts")}</th> : null}
                 <th scope="col">
                   <span className="sp-visually-hidden">{t.t("bom.col.actions")}</span>
                 </th>
@@ -583,6 +720,11 @@ function SizingResultView({
                   <td className="sp-num">{metric(t, c.npvIls, "ils")}</td>
                   <td className="sp-num">{metric(t, c.irr, "pct")}</td>
                   <td className="sp-num">{metric(t, c.paybackYears, "years")}</td>
+                  {r.catalog ? (
+                    <td>
+                      <PartsText parts={c.parts} names={r.catalog.items} />
+                    </td>
+                  ) : null}
                   <td>
                     <Link
                       to={`/projects/${projectId}/designs/new?sizing=${job.id}&pick=${i}`}
@@ -715,5 +857,24 @@ export function SizingRuns({ projectId }: { projectId: string }) {
         </table>
       </TableScroll>
     </Section>
+  );
+}
+
+/** A candidate's catalog parts, as "count × model" (F-09). */
+function PartsText({ parts, names }: { parts: SizingCandidate["parts"]; names: Record<string, string> }) {
+  const { t } = useApp();
+  if (!parts) return <>—</>;
+  const list = [parts.panel, parts.inverter, parts.storageInverter, parts.battery].filter(
+    (p): p is { itemId: string; count: number } => !!p,
+  );
+  return (
+    <span className="sizing-parts">
+      {list.map((p, i) => (
+        <span key={`${p.itemId}-${i}`}>
+          {i > 0 ? ", " : ""}
+          {t.number(p.count)} × <bdi>{names[p.itemId] ?? p.itemId}</bdi>
+        </span>
+      ))}
+    </span>
   );
 }

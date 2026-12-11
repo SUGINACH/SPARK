@@ -1,5 +1,9 @@
 import {
+  catalogPartsCost,
+  catalogSizes,
   sizingCandidates,
+  type BomItemFacts,
+  type Combination,
   type DesignInputParsed,
   type SizingCandidate,
   type SizingInfeasible,
@@ -26,25 +30,43 @@ const REASONS: Record<string, SizingInfeasible> = {
   "exceeds the PV limit": "OVER_LIMIT",
   "over budget": "OVER_BUDGET",
   "below the backup floor": "BELOW_FLOOR",
+  "no catalog combination": "NO_COMBINATION",
 };
 
-function capexOf(c: SizingInputParsed["costs"], kwp: number, kwh: number) {
+type Parts = (kwp: number, kwh: number) => { pv: number; storage: number; combination: Combination } | null;
+
+function capexOf(c: SizingInputParsed["costs"], kwp: number, kwh: number, parts?: Parts) {
+  const p = parts && (kwp > 0 || kwh > 0) ? parts(kwp, kwh) : null;
   return {
-    pv: kwp > 0 ? c.pvFixed + c.pvPerKwp * kwp : 0,
-    storage: kwh > 0 ? c.storageFixed + c.storagePerKwh * kwh : 0,
+    pv: (kwp > 0 ? c.pvFixed + c.pvPerKwp * kwp : 0) + (p?.pv ?? 0),
+    storage: (kwh > 0 ? c.storageFixed + c.storagePerKwh * kwh : 0) + (p?.storage ?? 0),
     other: c.otherFixed,
+  };
+}
+
+/** A catalog battery's own specs where it has them, the company's assumptions where it does not. */
+function batteryTemplateOf(b: BomItemFacts | null, s: DesignContext["settings"]["battery"]) {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  const rte = b ? num(b.specs.roundTripEfficiency) : null;
+  return {
+    depthOfDischarge: (b && num(b.specs.depthOfDischarge)) ?? s.depthOfDischarge,
+    chargeEfficiency: rte !== null ? Math.sqrt(rte) : s.chargeEfficiency,
+    dischargeEfficiency: rte !== null ? Math.sqrt(rte) : s.dischargeEfficiency,
+    cRate: (b && num(b.specs.cRate)) ?? s.cRate,
   };
 }
 
 function candidate(
   r: DesignResult & { kwp: number; storageKwh: number },
   input: SizingInputParsed,
+  parts?: Parts,
 ): SizingCandidate {
   const y1 = r.energyByYear[0]!;
   return {
     kwp: r.kwp,
     storageKwh: r.storageKwh,
-    capexExVat: capexOf(input.costs, r.kwp, r.storageKwh),
+    capexExVat: capexOf(input.costs, r.kwp, r.storageKwh, parts),
+    ...(parts ? { parts: parts(r.kwp, r.storageKwh)?.combination ?? null } : {}),
     investmentIls: r.finance.capex0,
     npvIls: r.finance.metrics.npvEquity,
     irr: r.finance.metrics.irrEquity,
@@ -90,7 +112,18 @@ export function runSizing(
   const { system: _system, finance, ...rest } = prepared.engine;
   const { capexExVat: _capex, replacements: _replacements, ...financeBase } = finance;
   const inHorizon = (year: number) => year <= f.horizonYears;
-  const candidates = sizingCandidates(input);
+  // from the catalog: sizes in whole panels and battery modules, each priced with its cheapest valid parts
+  const catalog = c.catalog && input.catalog ? c.catalog : null;
+  const cache = new Map<string, ReturnType<Parts>>();
+  const parts: Parts | undefined = catalog
+    ? (kwp, kwh) => {
+        const key = `${kwp}|${kwh}`;
+        if (!cache.has(key))
+          cache.set(key, catalogPartsCost(catalog.parts, kwp, kwh, input.catalog!.maxDcAcRatio));
+        return cache.get(key)!;
+      }
+    : undefined;
+  const candidates = catalog ? catalogSizes(sizingCandidates(input), catalog.parts) : sizingCandidates(input);
   const capacity = connectionCapacityKva(c.site);
   if (capacity !== null) {
     prepared.assumptions.push({
@@ -106,13 +139,9 @@ export function runSizing(
     },
     pvCandidatesKwp: candidates.pv,
     storageCandidatesKwh: candidates.storage,
-    batteryTemplate: {
-      depthOfDischarge: s.battery.depthOfDischarge,
-      chargeEfficiency: s.battery.chargeEfficiency,
-      dischargeEfficiency: s.battery.dischargeEfficiency,
-      cRate: s.battery.cRate,
-    },
+    batteryTemplate: batteryTemplateOf(catalog?.parts.battery ?? null, s.battery),
     costs: input.costs,
+    ...(parts ? { partsCost: parts } : {}),
     replacementRule: {
       ...(inHorizon(f.inverterReplacementYear)
         ? { inverter: { year: f.inverterReplacementYear, fractionOfPvCapex: f.inverterReplacementShare } }
@@ -155,7 +184,7 @@ export function runSizing(
     paybackYears: row.paybackYears,
     totalProfitIls: row.totalProfit,
   }));
-  const best = candidate(r.best, input);
+  const best = candidate(r.best, input, parts);
   const feasible = rows.filter((x) => x.feasible);
   const pvOnly = feasible
     .filter((x) => x.storageKwh === 0 && x.npvIls !== null)
@@ -170,7 +199,7 @@ export function runSizing(
     objective: input.objective,
     hurdleRate: f.discountRate,
     best,
-    alternatives: r.alternatives.map((a) => candidate(a, input)),
+    alternatives: r.alternatives.map((a) => candidate(a, input, parts)),
     rows,
     pvCandidates: candidates.pv,
     storageCandidates: candidates.storage,
@@ -184,5 +213,25 @@ export function runSizing(
     estimate: prepared.estimate,
     engineVersion: ENGINE_VERSION,
     regulationVersion: prepared.engine.regulation.pack.version,
+    ...(catalog
+      ? {
+          catalog: {
+            priceList: catalog.priceList,
+            panel: { id: catalog.parts.panel.id, name: nameOf(catalog.parts.panel) },
+            battery: catalog.parts.battery
+              ? { id: catalog.parts.battery.id, name: nameOf(catalog.parts.battery) }
+              : null,
+            items: Object.fromEntries(
+              [
+                catalog.parts.panel,
+                ...(catalog.parts.battery ? [catalog.parts.battery] : []),
+                ...catalog.parts.inverters,
+              ].map((i) => [i.id, nameOf(i)]),
+            ),
+          },
+        }
+      : {}),
   };
 }
+
+const nameOf = (i: BomItemFacts) => `${i.manufacturer} ${i.model}`;

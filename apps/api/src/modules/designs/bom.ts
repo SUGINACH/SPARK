@@ -59,28 +59,7 @@ export async function resolveBom(
           .from(prices)
           .where(and(eq(prices.priceListId, list.id), inArray(prices.itemId, ids)))
       : [];
-  const priceOf = new Map(priceRows.map((p) => [p.itemId, p]));
-  const facts = new Map<string, BomItemFacts>(
-    rows.map((r) => {
-      const p = priceOf.get(r.id);
-      return [
-        r.id,
-        {
-          id: r.id,
-          category: r.category as CatalogCategory,
-          manufacturer: r.manufacturer,
-          model: r.model,
-          sku: r.sku,
-          unit: r.unit as CatalogUnit,
-          capexGroup: r.capexGroup as CapexGroup,
-          active: r.active,
-          specs: r.specs as Record<string, unknown>,
-          rules: r.rules as Record<string, unknown>,
-          price: p ? { saleIls: p.saleIls, costIls: p.costIls } : null,
-        },
-      ];
-    }),
-  );
+  const facts = itemFactsFrom(rows, priceRows);
   const priced = priceBom(input, facts, entered);
   if (priced.problems.length > 0) {
     throw new HttpError(400, "BOM_INVALID", "Some lines of the bill of quantities cannot be priced.", {
@@ -102,6 +81,35 @@ export async function resolveBom(
     },
     input,
   };
+}
+
+/** Catalog rows with their prices in one price list, as the pure catalog functions take them. */
+export function itemFactsFrom(
+  rows: (typeof catalogItems.$inferSelect)[],
+  priceRows: (typeof prices.$inferSelect)[],
+): Map<string, BomItemFacts> {
+  const priceOf = new Map(priceRows.map((p) => [p.itemId, p]));
+  return new Map<string, BomItemFacts>(
+    rows.map((r) => {
+      const p = priceOf.get(r.id);
+      return [
+        r.id,
+        {
+          id: r.id,
+          category: r.category as CatalogCategory,
+          manufacturer: r.manufacturer,
+          model: r.model,
+          sku: r.sku,
+          unit: r.unit as CatalogUnit,
+          capexGroup: r.capexGroup as CapexGroup,
+          active: r.active,
+          specs: r.specs as Record<string, unknown>,
+          rules: r.rules as Record<string, unknown>,
+          price: p ? { saleIls: p.saleIls, costIls: p.costIls } : null,
+        },
+      ];
+    }),
+  );
 }
 
 /** The stored bill of quantities as a role sees it: cost and margin only with `catalog:cost`. */

@@ -86,6 +86,87 @@ describe("sizing (F-09)", () => {
     expect(list.items[0]).not.toHaveProperty("result");
   });
 
+  it("sizes from the catalog: whole panels and modules, priced with their parts", async () => {
+    const add = async (body: Record<string, unknown>) =>
+      (await owner("POST", "/v1/catalog/items", { manufacturer: "יצרן בדוי", ...body })).json().id as string;
+    const panelId = await add({
+      category: "panel",
+      model: "P-500",
+      specs: { powerW: 500, lengthMm: 2000, widthMm: 1134, efficiency: 0.22 },
+    });
+    const inverterId = await add({
+      category: "inverter",
+      model: "H-50",
+      specs: { type: "hybrid", acKw: 50, mpptCount: 4, phases: 3, maxDcAcRatio: 1.5, batteryGroups: ["HV"] },
+      rules: { maxParallel: 4 },
+    });
+    const batteryId = await add({
+      category: "battery",
+      model: "B-16",
+      specs: { nominalKwh: 16, depthOfDischarge: 0.9, roundTripEfficiency: 0.92, cRate: 0.5 },
+      rules: { maxParallel: 6, maxPerInverter: 6, compatGroup: "HV" },
+    });
+    const unpriced = await add({
+      category: "battery",
+      model: "B-X",
+      specs: { nominalKwh: 10, depthOfDischarge: 0.9, roundTripEfficiency: 0.9, cRate: 0.5 },
+    });
+    expect(unpriced).toEqual(expect.any(String));
+    const list = (
+      await owner("POST", "/v1/catalog/price-lists", { name: "מחירון", validFrom: "2026-01-01" })
+    ).json();
+    for (const [id, saleIls] of [
+      [panelId, 300],
+      [inverterId, 30_000],
+      [batteryId, 20_000],
+    ] as const) {
+      await owner("PUT", `/v1/catalog/price-lists/${list.id}/prices/${id}`, { saleIls });
+    }
+    const body = sizing({
+      pv: { minKwp: 0, maxKwp: 60, stepKwp: 20.2 },
+      storage: { maxKwh: 120, stepKwh: 40 },
+      // installation and the rest, on top of the parts
+      costs: { pvPerKwp: 1_000, pvFixed: 0, storagePerKwh: 0, storageFixed: 0 },
+      catalog: { panelId, batteryId },
+    });
+    const job = await finished(
+      owner,
+      (await owner("POST", `/v1/projects/${projectId}/sizing`, body)).json().id,
+    );
+    expect(job.status).toBe("done");
+    const res = job.result;
+    // 20.2 → 41 panels → 20.5 kWp; 40.4 → 81 → 40.5; 60 = 120 panels; 40 kWh → 3 modules → 48; 80 → 5;
+    // 120 → 8 modules, more than the 6 allowed in parallel
+    expect(res.pvCandidates).toEqual([0, 20.5, 40.5, 60]);
+    expect(res.storageCandidates).toEqual([0, 48, 80, 128]);
+    expect(
+      res.rows
+        .filter((x: { reason: string }) => x.reason === "NO_COMBINATION")
+        .map((x: { storageKwh: number }) => x.storageKwh),
+    ).toEqual([128, 128, 128, 128]);
+    expect(res.catalog).toMatchObject({
+      priceList: { id: list.id },
+      panel: { id: panelId, name: "יצרן בדוי P-500" },
+      battery: { id: batteryId },
+    });
+    const row = res.rows.find(
+      (x: { kwp: number; storageKwh: number }) => x.kwp === 20.5 && x.storageKwh === 48,
+    );
+    // 41 panels × ₪300 + one hybrid inverter + 1,000 × 20.5 kWp; 3 modules × ₪20,000
+    expect(row.capexExVat).toBe(41 * 300 + 30_000 + 1_000 * 20.5 + 3 * 20_000);
+    if (res.best.kwp > 0) {
+      expect(res.best.parts.panel).toEqual({ itemId: panelId, count: res.best.kwp / 0.5 });
+      expect(res.best.capexExVat.pv).toBeGreaterThan(1_000 * res.best.kwp);
+    }
+
+    const bad = await owner("POST", `/v1/projects/${projectId}/sizing`, {
+      ...body,
+      catalog: { panelId, batteryId: unpriced },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toMatchObject({ code: "SIZING_CATALOG", details: { missing: "battery" } });
+  });
+
   it("keeps the backup floor, and fails clearly when nothing fits", async () => {
     const floor = await finished(
       owner,
