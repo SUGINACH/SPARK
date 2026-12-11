@@ -160,6 +160,30 @@ jobs:
           path: apps/web/playwright-report
           retention-days: 7
 
+  design-system:
+    name: Design system (Storybook), axe and reference pictures, RTL and LTR
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @spark/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @spark/ui storybook:build
+      - run: pnpm --filter @spark/ui visual
+        env:
+          CI: "true"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: design-system-report
+          path: packages/ui/playwright-report
+          retention-days: 7
+
   golden:
     name: Reference fixtures are reproducible
     runs-on: ubuntu-latest

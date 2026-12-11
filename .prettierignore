@@ -1,5 +1,6 @@
 pnpm-lock.yaml
 **/dist
+**/storybook-static
 **/coverage
 **/.turbo
 **/node_modules

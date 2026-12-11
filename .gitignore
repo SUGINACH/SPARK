@@ -23,3 +23,5 @@ apps/mobile/ios/App/Pods/
 .data/
 test-results/
 playwright-report/
+# the design system's built catalog (F-01)
+storybook-static/
