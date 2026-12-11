@@ -133,7 +133,7 @@ export function LoadEstimatesSection({ projectId, canEdit }: { projectId: string
 // ---- the editor ----
 
 type Unit = "w" | "kw" | "hp";
-interface DeviceDraft {
+export interface DeviceDraft {
   key: number;
   name: string;
   category: DeviceCategory;
@@ -151,7 +151,7 @@ interface DeviceDraft {
 }
 
 let nextKey = 1;
-const newDevice = (): DeviceDraft => ({
+export const newDevice = (): DeviceDraft => ({
   key: nextKey++,
   name: "",
   category: "general",
@@ -168,12 +168,14 @@ const newDevice = (): DeviceDraft => ({
   offOnHolyDays: true,
 });
 
-const num = (v: string) => {
+export const num = (v: string) => {
   const n = Number(v.replace(/,/g, "").trim());
   return v.trim() === "" || !Number.isFinite(n) ? undefined : n;
 };
 
-function deviceFromData(d: Extract<LoadEstimateData, { kind: "inventory" }>["devices"][number]): DeviceDraft {
+export function deviceFromData(
+  d: Extract<LoadEstimateData, { kind: "inventory" }>["devices"][number],
+): DeviceDraft {
   const unit: Unit = d.horsepower !== undefined ? "hp" : (d.watts ?? 0) >= 1000 ? "kw" : "w";
   const power = unit === "hp" ? d.horsepower! : unit === "kw" ? d.watts! / 1000 : d.watts!;
   return {
@@ -194,7 +196,7 @@ function deviceFromData(d: Extract<LoadEstimateData, { kind: "inventory" }>["dev
   };
 }
 
-function deviceToData(d: DeviceDraft) {
+export function deviceToData(d: DeviceDraft) {
   const p = num(d.power) ?? Number.NaN;
   return {
     name: d.name.trim(),
@@ -214,7 +216,7 @@ function deviceToData(d: DeviceDraft) {
 }
 
 /** A rough annual kWh while typing: the year's weeks, without holidays (the comparison has the exact one). */
-function roughKwh(devices: DeviceDraft[], diversity: number): number {
+export function roughKwh(devices: DeviceDraft[], diversity: number): number {
   let kwh = 0;
   for (const d of devices) {
     const p = num(d.power);
@@ -230,8 +232,8 @@ function roughKwh(devices: DeviceDraft[], diversity: number): number {
   return kwh * diversity;
 }
 
-type Cycle = "monthly" | "bimonthly";
-const PERIODS: Record<Cycle, number[][]> = {
+export type Cycle = "monthly" | "bimonthly";
+export const PERIODS: Record<Cycle, number[][]> = {
   monthly: MONTHS.map((m) => [m]),
   bimonthly: [
     [1, 2],
@@ -243,13 +245,228 @@ const PERIODS: Record<Cycle, number[][]> = {
   ],
 };
 
-function billsDraft(data?: Extract<LoadEstimateData, { kind: "bills" }>) {
+export function billsDraft(data?: Extract<LoadEstimateData, { kind: "bills" }>) {
   const cycle: Cycle = data && data.periods.some((p) => p.months.length === 2) ? "bimonthly" : "monthly";
   const kwh = PERIODS[cycle].map((months) => {
     const found = data?.periods.find((p) => p.months[0] === months[0]);
     return found ? String(found.kwh) : "";
   });
   return { cycle, kwh, propertyType: data?.propertyType ?? "" };
+}
+
+export type BillsDraft = ReturnType<typeof billsDraft>;
+
+/** The device lines of an inventory: used by the team's editor and by the customer's form. */
+export function DevicesFields({
+  devices,
+  setDevices,
+}: {
+  devices: DeviceDraft[];
+  setDevices: (update: (ds: DeviceDraft[]) => DeviceDraft[]) => void;
+}) {
+  const { t } = useApp();
+  const update = (key: number, patch: Partial<DeviceDraft>) =>
+    setDevices((ds) => ds.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+  const toggle = (list: number[], v: number) =>
+    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+  const hours = Array.from({ length: 24 }, (_, h) => ({
+    value: String(h),
+    label: `${String(h).padStart(2, "0")}:00`,
+  }));
+  const ends = Array.from({ length: 24 }, (_, k) => ({
+    value: String(k + 1),
+    label: `${String((k + 1) % 24).padStart(2, "0")}:00`,
+  }));
+  return (
+    <>
+      {devices.map((d, i) => (
+        <fieldset key={d.key} className="settings-group">
+          <legend>{d.name.trim() || t.t("estimates.device", { n: i + 1 })}</legend>
+          <div className="sp-form__row">
+            <TextField
+              label={t.t("estimates.deviceName")}
+              value={d.name}
+              onChange={(e) => update(d.key, { name: e.target.value })}
+            />
+            <SelectField
+              label={t.t("estimates.category")}
+              value={d.category}
+              onChange={(e) => update(d.key, { category: e.target.value as DeviceCategory })}
+              options={DeviceCategory.options.map((c) => ({
+                value: c,
+                label: t.t(`estimates.category.${c}` as MessageKey),
+              }))}
+            />
+            <TextField
+              label={t.t("estimates.location")}
+              optionalLabel={t.t("common.optional")}
+              value={d.location}
+              onChange={(e) => update(d.key, { location: e.target.value })}
+            />
+          </div>
+          <div className="sp-form__row">
+            <TextField
+              label={t.t("estimates.power")}
+              value={d.power}
+              onChange={(e) => update(d.key, { power: e.target.value })}
+              inputMode="decimal"
+              dir="ltr"
+            />
+            <SelectField
+              label={t.t("estimates.unit")}
+              value={d.unit}
+              onChange={(e) => update(d.key, { unit: e.target.value as Unit })}
+              options={[
+                { value: "w", label: t.t("estimates.unit.w") },
+                { value: "kw", label: t.t("estimates.unit.kw") },
+                { value: "hp", label: t.t("estimates.unit.hp") },
+              ]}
+            />
+            <TextField
+              label={t.t("estimates.quantity")}
+              value={d.quantity}
+              onChange={(e) => update(d.key, { quantity: e.target.value })}
+              inputMode="numeric"
+              dir="ltr"
+            />
+            <TextField
+              label={t.t("estimates.duty")}
+              hint={t.t("estimates.dutyHint")}
+              value={d.dutyPct}
+              onChange={(e) => update(d.key, { dutyPct: e.target.value })}
+              inputMode="decimal"
+              dir="ltr"
+            />
+          </div>
+          <fieldset className="estimate-days">
+            <legend>{t.t("estimates.days")}</legend>
+            <div className="sp-cluster">
+              {WEEKDAYS.map((w) => (
+                <Checkbox
+                  key={w}
+                  label={t.t(`export.weekday.${w}` as MessageKey)}
+                  checked={d.days.includes(w)}
+                  onChange={() => update(d.key, { days: toggle(d.days, w) })}
+                />
+              ))}
+            </div>
+          </fieldset>
+          <div className="sp-form__row">
+            <SelectField
+              label={t.t("estimates.from")}
+              value={String(d.fromHour)}
+              onChange={(e) => update(d.key, { fromHour: Number(e.target.value) })}
+              options={hours}
+            />
+            <SelectField
+              label={t.t("estimates.to")}
+              hint={d.fromHour >= d.toHour ? t.t("estimates.overnight") : undefined}
+              value={String(d.toHour)}
+              onChange={(e) => update(d.key, { toHour: Number(e.target.value) })}
+              options={ends}
+            />
+          </div>
+          <Checkbox
+            label={t.t("estimates.offOnHolyDays")}
+            checked={d.offOnHolyDays}
+            onChange={(e) => update(d.key, { offOnHolyDays: e.target.checked })}
+          />
+          <Checkbox
+            label={t.t("estimates.allYear")}
+            checked={d.allYear}
+            onChange={(e) => update(d.key, { allYear: e.target.checked })}
+          />
+          {!d.allYear ? (
+            <fieldset className="estimate-days">
+              <legend>{t.t("estimates.months")}</legend>
+              <div className="sp-cluster">
+                {MONTHS.map((m) => (
+                  <Checkbox
+                    key={m}
+                    label={monthName(m)}
+                    checked={d.months.includes(m)}
+                    onChange={() => update(d.key, { months: toggle(d.months, m) })}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          <div className="sp-cluster">
+            <Button
+              variant="quiet"
+              onClick={() =>
+                setDevices((ds) => {
+                  const k = ds.findIndex((x) => x.key === d.key);
+                  return [...ds.slice(0, k + 1), { ...d, key: nextKey++ }, ...ds.slice(k + 1)];
+                })
+              }
+            >
+              {t.t("estimates.duplicateDevice")}
+            </Button>
+            {devices.length > 1 ? (
+              <Button variant="quiet" onClick={() => setDevices((ds) => ds.filter((x) => x.key !== d.key))}>
+                {t.t("estimates.removeDevice")}
+              </Button>
+            ) : null}
+          </div>
+        </fieldset>
+      ))}
+      <div className="sp-cluster">
+        <Button variant="secondary" onClick={() => setDevices((ds) => [...ds, newDevice()])}>
+          {t.t("estimates.addDevice")}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** The bills: property type, cycle and the kWh of each bill (DAT-06). */
+export function BillsFields({ bills, setBills }: { bills: BillsDraft; setBills: (b: BillsDraft) => void }) {
+  const { t } = useApp();
+  return (
+    <>
+      <div className="sp-form__row">
+        <SelectField
+          label={t.t("designs.propertyType")}
+          value={bills.propertyType}
+          onChange={(e) => setBills({ ...bills, propertyType: e.target.value })}
+          options={[
+            { value: "", label: "—" },
+            ...PropertyType.options.map((p) => ({
+              value: p,
+              label: t.t(`propertyType.${p}` as MessageKey),
+            })),
+          ]}
+        />
+        <SelectField
+          label={t.t("estimates.cycle")}
+          value={bills.cycle}
+          onChange={(e) => {
+            const cycle = e.target.value as Cycle;
+            setBills({ ...bills, cycle, kwh: PERIODS[cycle].map(() => "") });
+          }}
+          options={[
+            { value: "monthly", label: t.t("estimates.cycle.monthly") },
+            { value: "bimonthly", label: t.t("estimates.cycle.bimonthly") },
+          ]}
+        />
+      </div>
+      <div className="sp-form__row estimate-bills">
+        {PERIODS[bills.cycle].map((months, k) => (
+          <TextField
+            key={months.join("-")}
+            label={t.t("estimates.billKwh", { period: months.map(monthName).join("–") })}
+            value={bills.kwh[k]!}
+            onChange={(e) =>
+              setBills({ ...bills, kwh: bills.kwh.map((v, j) => (j === k ? e.target.value : v)) })
+            }
+            inputMode="decimal"
+            dir="ltr"
+          />
+        ))}
+      </div>
+    </>
+  );
 }
 
 /** Creating or changing a consumption estimate: a consumer inventory, or the kWh of the bills. */
@@ -350,18 +567,6 @@ export function EstimateEditor({
     save.mutate(false);
   }
 
-  const update = (key: number, patch: Partial<DeviceDraft>) =>
-    setDevices((ds) => ds.map((d) => (d.key === key ? { ...d, ...patch } : d)));
-  const toggle = (list: number[], v: number) =>
-    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
-  const hours = Array.from({ length: 24 }, (_, h) => ({
-    value: String(h),
-    label: `${String(h).padStart(2, "0")}:00`,
-  }));
-  const ends = Array.from({ length: 24 }, (_, k) => ({
-    value: String(k + 1),
-    label: `${String((k + 1) % 24).padStart(2, "0")}:00`,
-  }));
   const rough = kind === "inventory" ? roughKwh(devices, (num(diversityPct) ?? 100) / 100) : 0;
   const billed = bills.kwh.reduce((a, v) => a + (num(v) ?? 0), 0);
 
@@ -381,146 +586,7 @@ export function EstimateEditor({
         <TextField label={t.t("estimates.name")} value={name} onChange={(e) => setName(e.target.value)} />
         {kind === "inventory" ? (
           <>
-            {devices.map((d, i) => (
-              <fieldset key={d.key} className="settings-group">
-                <legend>{d.name.trim() || t.t("estimates.device", { n: i + 1 })}</legend>
-                <div className="sp-form__row">
-                  <TextField
-                    label={t.t("estimates.deviceName")}
-                    value={d.name}
-                    onChange={(e) => update(d.key, { name: e.target.value })}
-                  />
-                  <SelectField
-                    label={t.t("estimates.category")}
-                    value={d.category}
-                    onChange={(e) => update(d.key, { category: e.target.value as DeviceCategory })}
-                    options={DeviceCategory.options.map((c) => ({
-                      value: c,
-                      label: t.t(`estimates.category.${c}` as MessageKey),
-                    }))}
-                  />
-                  <TextField
-                    label={t.t("estimates.location")}
-                    optionalLabel={t.t("common.optional")}
-                    value={d.location}
-                    onChange={(e) => update(d.key, { location: e.target.value })}
-                  />
-                </div>
-                <div className="sp-form__row">
-                  <TextField
-                    label={t.t("estimates.power")}
-                    value={d.power}
-                    onChange={(e) => update(d.key, { power: e.target.value })}
-                    inputMode="decimal"
-                    dir="ltr"
-                  />
-                  <SelectField
-                    label={t.t("estimates.unit")}
-                    value={d.unit}
-                    onChange={(e) => update(d.key, { unit: e.target.value as Unit })}
-                    options={[
-                      { value: "w", label: t.t("estimates.unit.w") },
-                      { value: "kw", label: t.t("estimates.unit.kw") },
-                      { value: "hp", label: t.t("estimates.unit.hp") },
-                    ]}
-                  />
-                  <TextField
-                    label={t.t("estimates.quantity")}
-                    value={d.quantity}
-                    onChange={(e) => update(d.key, { quantity: e.target.value })}
-                    inputMode="numeric"
-                    dir="ltr"
-                  />
-                  <TextField
-                    label={t.t("estimates.duty")}
-                    hint={t.t("estimates.dutyHint")}
-                    value={d.dutyPct}
-                    onChange={(e) => update(d.key, { dutyPct: e.target.value })}
-                    inputMode="decimal"
-                    dir="ltr"
-                  />
-                </div>
-                <fieldset className="estimate-days">
-                  <legend>{t.t("estimates.days")}</legend>
-                  <div className="sp-cluster">
-                    {WEEKDAYS.map((w) => (
-                      <Checkbox
-                        key={w}
-                        label={t.t(`export.weekday.${w}` as MessageKey)}
-                        checked={d.days.includes(w)}
-                        onChange={() => update(d.key, { days: toggle(d.days, w) })}
-                      />
-                    ))}
-                  </div>
-                </fieldset>
-                <div className="sp-form__row">
-                  <SelectField
-                    label={t.t("estimates.from")}
-                    value={String(d.fromHour)}
-                    onChange={(e) => update(d.key, { fromHour: Number(e.target.value) })}
-                    options={hours}
-                  />
-                  <SelectField
-                    label={t.t("estimates.to")}
-                    hint={d.fromHour >= d.toHour ? t.t("estimates.overnight") : undefined}
-                    value={String(d.toHour)}
-                    onChange={(e) => update(d.key, { toHour: Number(e.target.value) })}
-                    options={ends}
-                  />
-                </div>
-                <Checkbox
-                  label={t.t("estimates.offOnHolyDays")}
-                  checked={d.offOnHolyDays}
-                  onChange={(e) => update(d.key, { offOnHolyDays: e.target.checked })}
-                />
-                <Checkbox
-                  label={t.t("estimates.allYear")}
-                  checked={d.allYear}
-                  onChange={(e) => update(d.key, { allYear: e.target.checked })}
-                />
-                {!d.allYear ? (
-                  <fieldset className="estimate-days">
-                    <legend>{t.t("estimates.months")}</legend>
-                    <div className="sp-cluster">
-                      {MONTHS.map((m) => (
-                        <Checkbox
-                          key={m}
-                          label={monthName(m)}
-                          checked={d.months.includes(m)}
-                          onChange={() => update(d.key, { months: toggle(d.months, m) })}
-                        />
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
-                <div className="sp-cluster">
-                  <Button
-                    variant="quiet"
-                    onClick={() =>
-                      setDevices((ds) => {
-                        const k = ds.findIndex((x) => x.key === d.key);
-                        return [...ds.slice(0, k + 1), { ...d, key: nextKey++ }, ...ds.slice(k + 1)];
-                      })
-                    }
-                  >
-                    {t.t("estimates.duplicateDevice")}
-                  </Button>
-                  {devices.length > 1 ? (
-                    <Button
-                      variant="quiet"
-                      onClick={() => setDevices((ds) => ds.filter((x) => x.key !== d.key))}
-                    >
-                      {t.t("estimates.removeDevice")}
-                    </Button>
-                  ) : null}
-                </div>
-              </fieldset>
-            ))}
-            <div className="sp-cluster">
-              <Button variant="secondary" onClick={() => setDevices((ds) => [...ds, newDevice()])}>
-                {t.t("estimates.addDevice")}
-              </Button>
-            </div>
+            <DevicesFields devices={devices} setDevices={setDevices} />
             <TextField
               label={t.t("estimates.diversity")}
               hint={t.t("estimates.diversityHint")}
@@ -535,46 +601,7 @@ export function EstimateEditor({
           </>
         ) : (
           <>
-            <div className="sp-form__row">
-              <SelectField
-                label={t.t("designs.propertyType")}
-                value={bills.propertyType}
-                onChange={(e) => setBills({ ...bills, propertyType: e.target.value })}
-                options={[
-                  { value: "", label: "—" },
-                  ...PropertyType.options.map((p) => ({
-                    value: p,
-                    label: t.t(`propertyType.${p}` as MessageKey),
-                  })),
-                ]}
-              />
-              <SelectField
-                label={t.t("estimates.cycle")}
-                value={bills.cycle}
-                onChange={(e) => {
-                  const cycle = e.target.value as Cycle;
-                  setBills({ ...bills, cycle, kwh: PERIODS[cycle].map(() => "") });
-                }}
-                options={[
-                  { value: "monthly", label: t.t("estimates.cycle.monthly") },
-                  { value: "bimonthly", label: t.t("estimates.cycle.bimonthly") },
-                ]}
-              />
-            </div>
-            <div className="sp-form__row estimate-bills">
-              {PERIODS[bills.cycle].map((months, k) => (
-                <TextField
-                  key={months.join("-")}
-                  label={t.t("estimates.billKwh", { period: months.map(monthName).join("–") })}
-                  value={bills.kwh[k]!}
-                  onChange={(e) =>
-                    setBills({ ...bills, kwh: bills.kwh.map((v, j) => (j === k ? e.target.value : v)) })
-                  }
-                  inputMode="decimal"
-                  dir="ltr"
-                />
-              ))}
-            </div>
+            <BillsFields bills={bills} setBills={setBills} />
             <p className="sp-muted" aria-live="polite">
               {t.t("estimates.billedTotal", { kwh: t.number(billed) })}
             </p>

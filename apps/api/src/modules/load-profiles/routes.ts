@@ -19,7 +19,7 @@ import { audit } from "../../audit/audit";
 import type { Tx } from "../../db/database";
 import { designs, loadProfiles } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
-import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
+import { IdParams, routeFactory, type AppDeps, type Principal, type RouteRegistry } from "../../http/route";
 import { resolveLocation, type Assumption } from "../designs/evaluate";
 import { designContext, loadProjectContext } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
@@ -46,6 +46,61 @@ function profileDto(r: ProfileRow) {
     quality: r.quality as ProfileQuality,
     createdAt: r.createdAt.toISOString(),
   };
+}
+
+/** Reads a meter file (CSV text or XLSX base64) into what a saved meter file keeps. CPU work: outside any transaction. */
+export function readMeterProfile(body: Omit<LoadProfileInput, "name">) {
+  const reg = israelRegulation();
+  const tz = TimeZone.of(reg.timezone);
+  const ingested = ingestMeterFile(body, {
+    tz,
+    ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
+    ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
+  });
+  const load = ingested.load;
+  const period = readingPeriod(load, tz);
+  const hourly = Array.from(load.values, (v) =>
+    Number.isFinite(v) ? Math.round(v * 10_000) / 10_000 : null,
+  );
+  const quality: ProfileQuality = {
+    resolutionMinutes: ingested.quality.resolutionMinutes,
+    meters: ingested.quality.meters,
+    warnings: ingested.quality.warnings,
+  };
+  return { load, period, hourly, quality, coverage: ingested.quality.coverage.ratio };
+}
+
+/** Saves a read meter file on a project, with its audit record. */
+export async function insertMeterProfile(
+  t: Tx,
+  principal: Principal,
+  requestId: string,
+  projectId: string,
+  name: string,
+  read: ReturnType<typeof readMeterProfile>,
+) {
+  await loadProjectContext(t, projectId);
+  const [row] = await t
+    .insert(loadProfiles)
+    .values({
+      tenantId: principal.tenantId,
+      projectId,
+      name,
+      startHour: read.load.startHour,
+      hourly: read.hourly,
+      totalKwh: sumFinite(read.load.values),
+      coverage: read.coverage,
+      fromDate: read.period.from,
+      toDate: read.period.to,
+      quality: read.quality,
+      createdBy: principal.userId,
+    })
+    .returning();
+  await audit(t, principal, requestId, "create", "load_profile", row!.id, {
+    name: { from: null, to: name },
+    period: { from: null, to: `${row!.fromDate}..${row!.toDate}` },
+  });
+  return profileDto(row!);
 }
 
 export async function loadProfile(t: Tx, id: string): Promise<ProfileRow> {
@@ -188,47 +243,8 @@ export function registerLoadProfileRoutes(
       successStatus: 201,
     },
     async ({ params, body, principal, req, tx }) => {
-      const reg = israelRegulation();
-      const tz = TimeZone.of(reg.timezone);
-      const ingested = ingestMeterFile(body, {
-        tz,
-        ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
-        ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
-      });
-      const load = ingested.load;
-      const period = readingPeriod(load, tz);
-      const hourly = Array.from(load.values, (v) =>
-        Number.isFinite(v) ? Math.round(v * 10_000) / 10_000 : null,
-      );
-      const quality: ProfileQuality = {
-        resolutionMinutes: ingested.quality.resolutionMinutes,
-        meters: ingested.quality.meters,
-        warnings: ingested.quality.warnings,
-      };
-      return tx(async (t) => {
-        await loadProjectContext(t, params.id);
-        const [row] = await t
-          .insert(loadProfiles)
-          .values({
-            tenantId: principal.tenantId,
-            projectId: params.id,
-            name: body.name,
-            startHour: load.startHour,
-            hourly,
-            totalKwh: sumFinite(load.values),
-            coverage: ingested.quality.coverage.ratio,
-            fromDate: period.from,
-            toDate: period.to,
-            quality,
-            createdBy: principal.userId,
-          })
-          .returning();
-        await audit(t, principal, req.id, "create", "load_profile", row!.id, {
-          name: { from: null, to: body.name },
-          period: { from: null, to: `${row!.fromDate}..${row!.toDate}` },
-        });
-        return profileDto(row!);
-      });
+      const read = readMeterProfile(body);
+      return tx((t) => insertMeterProfile(t, principal, req.id, params.id, body.name, read));
     },
   );
 

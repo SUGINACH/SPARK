@@ -724,3 +724,24 @@
   margin-block-end: var(--sp-space-2);
   font-weight: 600;
 }
+
+/* The customer's data form and what came back from it (Q-09) */
+.intake-links > li + li {
+  margin-block-start: var(--sp-space-3);
+}
+.intake-sent {
+  display: grid;
+  gap: var(--sp-space-2);
+  margin: var(--sp-space-3) 0 0;
+}
+.intake-sent > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-space-2);
+}
+.intake-sent dt {
+  font-weight: 600;
+}
+.intake-sent dd {
+  margin: 0;
+}

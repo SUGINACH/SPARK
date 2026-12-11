@@ -10,6 +10,9 @@ import type {
   DesignInput,
   DesignRequest,
   DesignSummary,
+  FileUploadInput,
+  IntakeLinkInput,
+  IntakeSubmission,
   InvitationInput,
   LoadEstimateData,
   LoadEstimateInput,
@@ -442,6 +445,58 @@ export interface LoadEstimateDto {
   updatedAt: string;
 }
 
+/** A file of a project (B-06). */
+export interface FileDto {
+  id: string;
+  projectId: string;
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+  origin: "staff" | "portal";
+  fromDataForm: boolean;
+  createdAt: string;
+}
+
+/** A data-form link (Q-09), with what the customer sent once the form is sent. */
+export interface IntakeLinkDto {
+  id: string;
+  status: "open" | "submitted" | "expired" | "revoked";
+  reference: string;
+  createdAt: string;
+  expiresAt: string;
+  submittedAt: string | null;
+  submission: {
+    contact?: { name?: string; phone?: string; email?: string };
+    propertyType?: string;
+    tariff?: "flat" | "tou" | "unknown";
+    meter?: "regular" | "smart" | "unknown";
+    notes?: string;
+    estimates?: string[];
+  } | null;
+  files: number;
+}
+
+export interface IntakeFile {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+/** The data form as the customer sees it. */
+export interface IntakeForm {
+  status: "open" | "submitted" | "expired";
+  reference: string;
+  company: { name: string; accent: string | null };
+  customerName: string;
+  projectTitle: string;
+  expiresAt: string;
+  submittedAt: string | null;
+  draft: Record<string, unknown>;
+  files: IntakeFile[];
+  maxFiles: number;
+}
+
 /** One source in the comparison of a project's consumption sources (E-07). */
 export interface LoadSource {
   id: string;
@@ -485,6 +540,7 @@ export interface EraseResult {
   activities: number;
   contacts: number;
   links: number;
+  files: number;
   versionsRemoved: number;
   proposalsRemoved: number;
   signedKept: number;
@@ -881,6 +937,50 @@ export function createApiClient(options: ClientOptions) {
       document: (id: string, versionId: string) =>
         request<ProposalDocument>("GET", `/v1/proposals/${id}/versions/${versionId}/document`),
       pdf: (id: string, versionId: string) => requestBlob(`/v1/proposals/${id}/versions/${versionId}/pdf`),
+    },
+    files: {
+      list: (projectId: string) => request<{ items: FileDto[] }>("GET", `/v1/projects/${projectId}/files`),
+      upload: (projectId: string, input: FileUploadInput) =>
+        request<FileDto>("POST", `/v1/projects/${projectId}/files`, input),
+      content: (id: string) => requestBlob(`/v1/files/${id}/content`),
+      remove: (id: string) => request<void>("DELETE", `/v1/files/${id}`),
+      /** Reads a stored CSV or XLSX meter export into a meter file of the project. */
+      importMeter: (
+        id: string,
+        input: {
+          name?: string;
+          decimalFormat?: "dot" | "comma";
+          productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+        } = {},
+      ) => request<LoadProfileDto>("POST", `/v1/files/${id}/import-meter`, input),
+    },
+    intakeLinks: {
+      list: (projectId: string) =>
+        request<{ items: IntakeLinkDto[] }>("GET", `/v1/projects/${projectId}/intake-links`),
+      create: (projectId: string, input: IntakeLinkInput = {}) =>
+        request<IntakeLinkDto & { token: string; path: string; emailed: boolean }>(
+          "POST",
+          `/v1/projects/${projectId}/intake-links`,
+          input,
+        ),
+      revoke: (id: string) =>
+        request<{ id: string; status: "revoked" }>("POST", `/v1/intake-links/${id}/revoke`),
+    },
+    /** The customer's data form (Q-09): no sign-in, the token is the key. */
+    intake: {
+      get: (token: string) => request<IntakeForm>("GET", `/v1/intake/${token}`),
+      saveDraft: (token: string, draft: Record<string, unknown>) =>
+        request<{ saved: true }>("PUT", `/v1/intake/${token}/draft`, { draft }),
+      upload: (token: string, input: FileUploadInput) =>
+        request<IntakeFile>("POST", `/v1/intake/${token}/files`, input),
+      removeFile: (token: string, fileId: string) =>
+        request<void>("DELETE", `/v1/intake/${token}/files/${fileId}`),
+      submit: (token: string, input: IntakeSubmission) =>
+        request<{ status: "submitted"; reference: string; submittedAt: string }>(
+          "POST",
+          `/v1/intake/${token}/submit`,
+          input,
+        ),
     },
     portal: {
       get: (token: string) => request<PortalProposal>("GET", `/v1/portal/${token}`),

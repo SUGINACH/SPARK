@@ -33,6 +33,7 @@ import {
 import { STATUS_TONE } from "./proposal";
 import { ProposalForm } from "./proposal-form";
 import { LoadEstimatesSection } from "./estimates";
+import { IntakeLinks, ProjectFiles } from "./project-files";
 
 const PATH: ProjectStage[] = [
   "lead",
@@ -114,6 +115,8 @@ export function ProjectPage() {
 
       <LoadProfiles projectId={p.id} />
       <LoadEstimatesSection projectId={p.id} canEdit={!!me.data?.permissions.includes("projects:write")} />
+      <IntakeLinks projectId={p.id} canEdit={!!me.data?.permissions.includes("projects:write")} />
+      <ProjectFiles projectId={p.id} canEdit={!!me.data?.permissions.includes("projects:write")} />
 
       <Designs projectId={p.id} />
 

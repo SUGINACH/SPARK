@@ -119,3 +119,57 @@ export function signedMail(
     ...body,
   };
 }
+
+/** To the customer: a link to the form that asks for consumption data and files (Q-09). */
+export function intakeMail(
+  t: Translator,
+  o: {
+    to: string;
+    company: string;
+    customer: string;
+    url: string;
+    expiresAt: string;
+    note: string | null;
+    replyTo: string | null;
+    accent?: string;
+  },
+): MailMessage {
+  const body = layout({
+    heading: t.t("mail.intake.heading", { company: o.company }),
+    lines: [
+      t.t("mail.intake.lead", { company: o.company, customer: o.customer }),
+      ...(o.note ? [o.note] : []),
+      t.t("mail.intake.valid", { date: t.date(o.expiresAt) }),
+    ],
+    action: t.t("mail.intake.action"),
+    url: o.url,
+    footer: t.t("mail.intake.footer", { company: o.company }),
+    ...(o.accent ? { accent: o.accent } : {}),
+  });
+  return {
+    to: o.to,
+    replyTo: o.replyTo,
+    subject: plain(t.t("mail.intake.subject", { company: o.company })),
+    ...body,
+  };
+}
+
+/** To the person who sent the form's link: the customer sent it. */
+export function intakeSubmittedMail(
+  t: Translator,
+  o: { to: string; customer: string; reference: string; url: string },
+): MailMessage {
+  const body = layout({
+    heading: t.t("mail.intakeSent.heading", { customer: o.customer }),
+    lines: [t.t("mail.intakeSent.lead", { customer: o.customer, reference: o.reference })],
+    action: t.t("mail.intakeSent.action"),
+    url: o.url,
+    footer: t.t("mail.signed.footer"),
+  });
+  return {
+    to: o.to,
+    replyTo: null,
+    subject: plain(t.t("mail.intakeSent.subject", { customer: o.customer })),
+    ...body,
+  };
+}

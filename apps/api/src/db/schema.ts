@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   uuid,
+  customType,
 } from "drizzle-orm/pg-core";
 
 /** Typed mirror of the SQL migrations (src/db/migrations.ts is the source of truth). */
@@ -238,6 +239,40 @@ export const loadEstimates = pgTable("load_estimates", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
+/** Binary content: PostgreSQL returns a Buffer, PGlite a Uint8Array. */
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
+
+export const intakeLinks = pgTable("intake_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  tokenSha256: text("token_sha256").notNull(),
+  draft: jsonb("draft").notNull().default({}),
+  submission: jsonb("submission"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  revokedAt: ts("revoked_at"),
+  submittedAt: ts("submitted_at"),
+  consentAt: ts("consent_at"),
+  consentIp: text("consent_ip"),
+});
+
+export const files = pgTable("files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  name: text("name").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sha256: text("sha256").notNull(),
+  data: bytea("data").notNull(),
+  origin: text("origin").notNull().default("staff"),
+  intakeLinkId: uuid("intake_link_id"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
 export const catalogItems = pgTable("catalog_items", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull(),
@@ -343,6 +378,8 @@ export const schema = {
   proposalEvents,
   loadProfiles,
   loadEstimates,
+  intakeLinks,
+  files,
   jobs,
   proposalTemplates,
   emailOutbox,

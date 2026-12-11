@@ -10,6 +10,9 @@ import {
   activities,
   contacts,
   customers,
+  files,
+  files as filesTable,
+  intakeLinks,
   loadEstimates,
   loadProfiles,
   projects,
@@ -117,6 +120,30 @@ export async function personalData(t: Tx, id: string) {
       })
       .from(loadProfiles)
       .where(inProjects(loadProfiles.projectId)),
+    dataForms: await t
+      .select({
+        createdAt: intakeLinks.createdAt,
+        expiresAt: intakeLinks.expiresAt,
+        submittedAt: intakeLinks.submittedAt,
+        consentAt: intakeLinks.consentAt,
+        consentIp: intakeLinks.consentIp,
+        draft: intakeLinks.draft,
+        submission: intakeLinks.submission,
+      })
+      .from(intakeLinks)
+      .where(inProjects(intakeLinks.projectId)),
+    // the files themselves are downloaded one by one from the project, or with the company export
+    files: await t
+      .select({
+        name: files.name,
+        contentType: files.contentType,
+        sizeBytes: files.sizeBytes,
+        sha256: files.sha256,
+        origin: files.origin,
+        createdAt: files.createdAt,
+      })
+      .from(files)
+      .where(inProjects(files.projectId)),
     consumptionEstimates: await t
       .select({
         name: loadEstimates.name,
@@ -149,6 +176,7 @@ const EraseResult = z.object({
   activities: z.number(),
   contacts: z.number(),
   links: z.number(),
+  files: z.number(),
   versionsRemoved: z.number(),
   proposalsRemoved: z.number(),
   signedKept: z.number(),
@@ -270,18 +298,26 @@ export function registerPrivacyRoutes(app: FastifyInstance, deps: AppDeps, regis
     },
     async ({ principal, req, reply, tx }) =>
       tx(async (t) => {
-        const files: Record<string, Uint8Array> = {};
+        const zipFiles: Record<string, Uint8Array> = {};
         const all = async (query: ReturnType<typeof sql>) => rowsOf<unknown>(await t.execute(query));
         // row-level security keeps every query to this company
         for (const table of TENANT_TABLES) {
-          files[`${table}.json`] = strToU8(
-            JSON.stringify(await all(sql.raw(`select * from ${table}`)), null, 1),
-          );
+          // file contents go into the archive as files, not as numbers inside JSON
+          const query =
+            table === "files"
+              ? "select id, project_id, name, content_type, size_bytes, sha256, origin, intake_link_id, created_by, created_at from files"
+              : `select * from ${table}`;
+          zipFiles[`${table}.json`] = strToU8(JSON.stringify(await all(sql.raw(query)), null, 1));
         }
-        files["company.json"] = strToU8(
+        for (const f of await t
+          .select({ id: filesTable.id, name: filesTable.name, data: filesTable.data })
+          .from(filesTable)) {
+          zipFiles[`files/${f.id}-${f.name.replace(/[\\/:*?"<>|]/g, "_")}`] = new Uint8Array(f.data);
+        }
+        zipFiles["company.json"] = strToU8(
           JSON.stringify(await all(sql`select id, name, settings from tenants`), null, 1),
         );
-        files["team.json"] = strToU8(
+        zipFiles["team.json"] = strToU8(
           JSON.stringify(
             await all(
               sql`select u.display_name as name, u.email, m.roles, m.disabled_at from memberships m join users u on u.id = m.user_id`,
@@ -290,9 +326,11 @@ export function registerPrivacyRoutes(app: FastifyInstance, deps: AppDeps, regis
             1,
           ),
         );
-        await audit(t, principal, req.id, "export", "company", null, { tables: Object.keys(files).length });
+        await audit(t, principal, req.id, "export", "company", null, {
+          tables: Object.keys(zipFiles).length,
+        });
         reply.type("application/zip").header("content-disposition", attachment("company-export.zip"));
-        return Buffer.from(zipSync(files, { level: 6 }));
+        return Buffer.from(zipSync(zipFiles, { level: 6 }));
       }),
   );
 }

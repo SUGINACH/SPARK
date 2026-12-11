@@ -611,3 +611,67 @@ test("the customer portal works on a phone", async ({ page }, info) => {
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
+
+test("a customer fills the data form on a phone, and the team gets an estimate and the file", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "mobile", "phone layout");
+  const problems = watchProblems(page);
+  const c = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "nonProfit",
+    name: "בית כנסת בדוי",
+    vatReclaim: false,
+  });
+  const p = await callApi<{ id: string }>(page, "POST", "/v1/projects", {
+    customerId: c.id,
+    title: "גג בית הכנסת",
+  });
+  const link = await callApi<{ path: string }>(page, "POST", `/v1/projects/${p.id}/intake-links`, {});
+  await page.goto(link.path);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("נתוני צריכת חשמל");
+  await page.getByLabel("סוג הנכס").selectOption("synagogue");
+  await page.getByLabel("מחזור החשבון").selectOption("bimonthly");
+  await page
+    .getByLabel(/^קוט"ש /)
+    .first()
+    .fill("900");
+  await page
+    .getByLabel(/^קוט"ש /)
+    .nth(3)
+    .fill("1500");
+  await page.getByLabel("הוספת קובץ").setInputFiles({
+    name: "חשבון.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n% fictional bill\n%%EOF\n"),
+  });
+  await expect(page.getByRole("button", { name: "הסרה: חשבון.pdf" })).toBeVisible();
+  await page.getByLabel("להוסיף רשימת מכשירים").check();
+  await page.getByLabel("מכשיר", { exact: true }).fill("מזגן");
+  await page.getByLabel("הספק ליחידה").fill("3500");
+  await expectAccessible(page);
+  await page.getByLabel(/אני מסכים\/ה/).check();
+  await page.getByRole("button", { name: "שליחה" }).click();
+  await expect(page.getByRole("heading", { name: "הנתונים נשלחו" })).toBeVisible();
+  await expectAccessible(page);
+
+  const estimates = await callApi<{ items: { kind: string; origin: string }[] }>(
+    page,
+    "GET",
+    `/v1/projects/${p.id}/load-estimates`,
+  );
+  expect(estimates.items.map((e) => `${e.kind}:${e.origin}`).sort()).toEqual([
+    "bills:portal",
+    "inventory:portal",
+  ]);
+  const files = await callApi<{ items: { name: string; origin: string }[] }>(
+    page,
+    "GET",
+    `/v1/projects/${p.id}/files`,
+  );
+  expect(files.items).toMatchObject([{ name: "חשבון.pdf", origin: "portal" }]);
+  await signIn(page);
+  await page.goto(`/projects/${p.id}`);
+  await expect(page.getByText("מה הלקוח שלח")).toBeVisible();
+  await expectAccessible(page);
+  expect(problems).toEqual([]);
+});

@@ -808,6 +808,128 @@ revoke all on function app_erase_customer(uuid) from public;
 grant execute on function app_erase_customer(uuid) to app_user;
 `;
 
+// B-06 files (kept in the database until a cloud store is chosen) and Q-09 the customer's data form
+const m0014 = String.raw`
+create table intake_links (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  project_id uuid not null,
+  token_sha256 text not null unique,
+  draft jsonb not null default '{}',
+  submission jsonb,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  submitted_at timestamptz,
+  consent_at timestamptz,
+  consent_ip text,
+  unique (tenant_id, id),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+create index intake_links_project on intake_links (tenant_id, project_id, created_at);
+alter table intake_links enable row level security;
+alter table intake_links force row level security;
+create policy tenant_isolation on intake_links using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+-- the form's page sees exactly the link whose token hash it presents, as the proposal portal does
+create policy intake_lookup on intake_links for select
+  using (token_sha256 = nullif(current_setting('app.intake_token', true), ''));
+grant select, insert on intake_links to app_user;
+grant update (draft, submission, revoked_at, submitted_at, consent_at, consent_ip) on intake_links to app_user;
+
+create function app_resolve_intake_link(p_token_sha256 text)
+  returns table (tenant_id uuid, link_id uuid)
+  language plpgsql volatile security invoker set search_path = public as $$
+begin
+  perform set_config('app.intake_token', p_token_sha256, true);
+  return query select l.tenant_id, l.id from intake_links l where l.token_sha256 = p_token_sha256;
+end
+$$;
+revoke all on function app_resolve_intake_link(text) from public;
+grant execute on function app_resolve_intake_link(text) to app_user;
+
+create table files (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  project_id uuid not null,
+  name text not null check (length(name) between 1 and 200),
+  content_type text not null,
+  size_bytes integer not null check (size_bytes > 0),
+  sha256 text not null,
+  data bytea not null,
+  origin text not null default 'staff' check (origin in ('staff', 'portal')),
+  intake_link_id uuid,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+create index files_project on files (tenant_id, project_id, created_at);
+alter table files enable row level security;
+alter table files force row level security;
+create policy tenant_isolation on files using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, delete on files to app_user;
+
+-- Erasing a customer (H-04) also removes the project's files and data-form links (counted with the links).
+create or replace function app_erase_customer(p_customer uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare
+  v_tenant uuid := app_current_tenant();
+  v_projects uuid[];
+  v_proposals uuid[];
+  n_profiles int; n_estimates int; n_files int; n_intake int; n_activities int; n_contacts int; n_links int; n_versions int; n_proposals int; n_kept int;
+begin
+  if v_tenant is null then raise exception 'app_erase_customer: no tenant'; end if;
+  if not exists (select 1 from customers where id = p_customer and tenant_id = v_tenant) then return null; end if;
+  select coalesce(array_agg(id), '{}') into v_projects
+    from projects where tenant_id = v_tenant and customer_id = p_customer;
+  select coalesce(array_agg(id), '{}') into v_proposals
+    from proposals where tenant_id = v_tenant and project_id = any(v_projects);
+
+  delete from load_profiles where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_profiles = row_count;
+  delete from load_estimates where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_estimates = row_count;
+  n_profiles := n_profiles + n_estimates;
+  delete from activities where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_activities = row_count;
+  delete from contacts where tenant_id = v_tenant and customer_id = p_customer;
+  get diagnostics n_contacts = row_count;
+  delete from proposal_links where tenant_id = v_tenant and proposal_id = any(v_proposals);
+  get diagnostics n_links = row_count;
+  delete from files where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_files = row_count;
+  delete from intake_links where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_intake = row_count;
+  n_links := n_links + n_intake;
+
+  delete from proposal_events e where e.tenant_id = v_tenant and e.proposal_id = any(v_proposals)
+    and (e.version_id is null or e.version_id not in
+      (select id from proposal_versions where tenant_id = v_tenant and status = 'signed'));
+  update proposals set current_version_id = null where tenant_id = v_tenant and id = any(v_proposals);
+  delete from proposal_versions where tenant_id = v_tenant and proposal_id = any(v_proposals) and status <> 'signed';
+  get diagnostics n_versions = row_count;
+  select count(*) into n_kept from proposal_versions where tenant_id = v_tenant and proposal_id = any(v_proposals);
+  update proposals p set current_version_id = (
+      select v.id from proposal_versions v where v.proposal_id = p.id order by v.version desc limit 1)
+    where p.tenant_id = v_tenant and p.id = any(v_proposals);
+  delete from proposals where tenant_id = v_tenant and id = any(v_proposals) and current_version_id is null;
+  get diagnostics n_proposals = row_count;
+
+  update sites set name = '-', address = null, locality = null, lat = null, lon = null
+    where tenant_id = v_tenant and customer_id = p_customer;
+  update projects set title = '-' where tenant_id = v_tenant and customer_id = p_customer;
+  update customers set name = '-', tax_id = null, phone = null, email = null, address = null, locality = null,
+      notes = null, erased_at = now(), deleted_at = coalesce(deleted_at, now())
+    where tenant_id = v_tenant and id = p_customer;
+
+  return jsonb_build_object('loadProfiles', n_profiles, 'activities', n_activities, 'contacts', n_contacts,
+    'links', n_links, 'files', n_files, 'versionsRemoved', n_versions, 'proposalsRemoved', n_proposals, 'signedKept', n_kept);
+end $$;
+revoke all on function app_erase_customer(uuid) from public;
+grant execute on function app_erase_customer(uuid) to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -822,6 +944,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0011_privacy", sql: m0011 },
   { id: "0012_email_outbox", sql: m0012 },
   { id: "0013_load_estimates", sql: m0013 },
+  { id: "0014_files_intake", sql: m0014 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -846,4 +969,6 @@ export const TENANT_TABLES = [
   "proposal_templates",
   "email_outbox",
   "load_estimates",
+  "intake_links",
+  "files",
 ] as const;

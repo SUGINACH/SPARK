@@ -432,6 +432,68 @@ export const LoadEstimateInput = z.object({
 });
 export type LoadEstimateInput = z.input<typeof LoadEstimateInput>;
 
+// ---- Files (B-06) and the customer's data form (Q-09) ----
+
+/** Largest file accepted: 10 MB (a phone photo of a bill, a PDF, an IEC meter export). */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Files one data-form link may hold. */
+export const MAX_INTAKE_FILES = 20;
+
+/** A file as it is sent: its name and its content in base64. The server decides its type from the content. */
+export const FileUploadInput = z.object({
+  name: z.string().trim().min(1).max(200),
+  base64: z
+    .string()
+    .min(4)
+    .max(Math.ceil((MAX_FILE_BYTES * 4) / 3) + 8)
+    .regex(/^[A-Za-z0-9+/=\s]+$/),
+});
+export type FileUploadInput = z.infer<typeof FileUploadInput>;
+
+/** A link that asks the customer for consumption data, with an optional email to send it to. */
+export const IntakeLinkInput = z
+  .object({
+    email: z.string().trim().email().max(200).optional(),
+    note: z.string().trim().max(1000).optional(),
+    /** How long the link stays open (default 30 days). */
+    days: z.number().int().min(1).max(90).default(30),
+  })
+  .default({ days: 30 });
+export type IntakeLinkInput = z.input<typeof IntakeLinkInput>;
+
+/** The form as the customer leaves it to come back later: kept as typed, checked only when sent. */
+export const IntakeDraftInput = z.object({ draft: z.record(z.string(), z.unknown()) });
+
+/** What the customer sends (POR-02..POR-07): checked in full, with consent to the privacy notice. */
+export const IntakeSubmission = z.object({
+  consent: z.literal(true),
+  contact: z
+    .object({
+      name: z.string().trim().max(200).optional(),
+      phone: z.string().trim().max(40).optional(),
+      email: z.string().trim().max(200).optional(),
+    })
+    .default({}),
+  propertyType: PropertyType.optional(),
+  tariff: z.enum(["flat", "tou", "unknown"]).default("unknown"),
+  meter: z.enum(["regular", "smart", "unknown"]).default("unknown"),
+  bills: z
+    .array(
+      z.object({
+        months: z.array(z.number().int().min(1).max(12)).min(1).max(2),
+        kwh: z.number().min(0).max(1_000_000_000),
+      }),
+    )
+    .max(12)
+    .default([])
+    .refine((ps) => new Set(ps.flatMap((p) => p.months)).size === ps.flatMap((p) => p.months).length, {
+      message: "Each month can be on one bill only.",
+    }),
+  devices: z.array(ConsumerDevice).max(500).default([]),
+  notes: z.string().trim().max(4000).optional(),
+});
+export type IntakeSubmission = z.input<typeof IntakeSubmission>;
+
 export const DesignLoad = z.discriminatedUnion("kind", [
   z.object({
     /** A typical profile for the property type, scaled to the annual consumption: an estimate. */

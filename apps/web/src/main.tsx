@@ -20,6 +20,8 @@ const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   // the customer portal: no sign-in, the link token is the key
   { path: "/p/:token", lazy: async () => ({ Component: (await import("./pages/portal")).PortalPage }) },
+  // the customer's data form (Q-09): also without sign-in
+  { path: "/d/:token", lazy: async () => ({ Component: (await import("./pages/intake")).IntakePage }) },
   // joining a company: signed in, before belonging to it
   { path: "/invite/:token", lazy: async () => ({ Component: (await import("./pages/invite")).InvitePage }) },
   {
