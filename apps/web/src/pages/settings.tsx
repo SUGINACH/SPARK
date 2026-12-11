@@ -6,6 +6,7 @@ import { CompanyProfileSection, CompanySettingsSection } from "./company-setting
 import { TeamSection } from "./team";
 import { TemplatesSection } from "./templates";
 import { MailboxSection } from "./mailbox";
+import { RegulationOverrides } from "./overrides";
 import { CompanyPrivacySection } from "./privacy";
 
 interface Entry {
@@ -42,7 +43,7 @@ const TONE: Record<Entry["confidence"], BadgeTone> = {
   medium: "neutral",
   low: "warn",
   unverified: "estimate",
-  tenant: "neutral",
+  tenant: "estimate",
 };
 
 export function SettingsPage() {
@@ -172,6 +173,9 @@ export function SettingsPage() {
           </TableScroll>
         ) : null}
       </Section>
+      {pack.data && me.data?.permissions.includes("settings:write") ? (
+        <RegulationOverrides pack={pack.data} />
+      ) : null}
     </>
   );
 }

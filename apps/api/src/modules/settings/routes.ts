@@ -5,6 +5,7 @@ import { audit, diff } from "../../audit/audit";
 import type { Tx } from "../../db/database";
 import { tenants } from "../../db/schema";
 import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
+import { checkOverrides } from "../../util/regulation";
 
 /** The company's settings with every default filled in (stored values win). */
 export async function loadCompanySettings(tx: Tx, tenantId: string): Promise<CompanySettings> {
@@ -40,6 +41,7 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: AppDeps, regi
     },
     async ({ body, principal, req, tx }) =>
       tx(async (t) => {
+        checkOverrides(body);
         const before = await loadCompanySettings(t, principal.tenantId);
         const [row] = await t
           .select({ settings: tenants.settings })

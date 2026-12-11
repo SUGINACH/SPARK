@@ -9,15 +9,23 @@ import {
   SEASON_IDS,
   TimeZone,
 } from "@spark/engine";
-import { israelLocalities, israelPack, israelRegulation } from "@spark/regulation";
+import { israelLocalities } from "@spark/regulation";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
+import { loadCompanySettings } from "../settings/routes";
+import { CompanySettings } from "@spark/domain";
+import { eq } from "drizzle-orm";
+import { audit } from "../../audit/audit";
+import { tenants } from "../../db/schema";
+import { checkOverrides, regulationFor } from "../../util/regulation";
 
 /**
- * Platform regulation data (REG-01, B-08). Read-only for companies; company overrides come in a later step.
+ * Regulation data (REG-01, B-08): the platform pack, with the company's own overrides in place (F-11).
  * Clients sync a snapshot of it for the offline quick estimate.
  */
+const OverridesInput = z.object({ overrides: CompanySettings.shape.regulationOverrides });
+
 export function registerRegulationRoutes(app: FastifyInstance, deps: AppDeps, registry: RouteRegistry): void {
   const route = routeFactory(app, deps, registry);
 
@@ -28,7 +36,43 @@ export function registerRegulationRoutes(app: FastifyInstance, deps: AppDeps, re
       summary: "The Israel regulation pack (values, validity, sources, confidence)",
       tag: "Regulation",
     },
-    async () => israelPack(),
+    async ({ principal, tx }) =>
+      // the company's view: its overrides in place, marked with confidence "tenant"
+      tx(async (t) => regulationFor(await loadCompanySettings(t, principal.tenantId)).pack),
+  );
+
+  route(
+    {
+      method: "PUT",
+      url: "/v1/regulation/overrides",
+      summary:
+        "Replace the company's own regulation values (each checked against the pack; they win for their dates)",
+      tag: "Regulation",
+      permission: "settings:write",
+      body: OverridesInput,
+    },
+    async ({ body, principal, req, tx }) =>
+      tx(async (t) => {
+        const before = await loadCompanySettings(t, principal.tenantId);
+        const next = { ...before, regulationOverrides: body.overrides };
+        const view = checkOverrides(next);
+        const [row] = await t
+          .select({ settings: tenants.settings })
+          .from(tenants)
+          .where(eq(tenants.id, principal.tenantId));
+        const current = (row?.settings ?? {}) as Record<string, unknown>;
+        await t
+          .update(tenants)
+          .set({ settings: { ...current, company: next } })
+          .where(eq(tenants.id, principal.tenantId));
+        await audit(t, principal, req.id, "update", "regulation_overrides", principal.tenantId, {
+          families: {
+            from: before.regulationOverrides.map((o) => o.family),
+            to: body.overrides.map((o) => o.family),
+          },
+        });
+        return { overrides: body.overrides, version: view.pack.version };
+      }),
   );
 
   route(
@@ -39,8 +83,8 @@ export function registerRegulationRoutes(app: FastifyInstance, deps: AppDeps, re
       tag: "Regulation",
       query: z.object({ date: z.iso.date().optional() }),
     },
-    async ({ query }) => {
-      const reg = israelRegulation();
+    async ({ query, principal, tx }) => {
+      const reg = regulationFor(await tx((t) => loadCompanySettings(t, principal.tenantId)));
       const tz = TimeZone.of(reg.timezone);
       const day = query.date ? daysFromIso(query.date) : tz.toLocal(Date.now()).dayNumber;
       const ctx = buildHourContext(localRangeGrid(tz, day, day + 1), tz, reg, { assumeNearest: true });

@@ -22,9 +22,10 @@ import {
   type HourGrid,
   type HourlySeries,
 } from "@spark/engine";
-import { israelLocalities, israelRegulation } from "@spark/regulation";
+import { israelLocalities } from "@spark/regulation";
 import type { BomComponents } from "./bom";
 import { estimateSeries } from "../load-estimates/series";
+import { regulationFor } from "../../util/regulation";
 
 /** Something the server decided on the user's behalf; shown with the result (codes are translated in the UI). */
 export interface Assumption {
@@ -136,7 +137,7 @@ export function resolveLocation(c: DesignContext): {
  * assumed is listed in `assumptions`.
  */
 export function prepareProjectDesign(input: DesignInputParsed, c: DesignContext): PreparedProjectDesign {
-  const reg = israelRegulation();
+  const reg = regulationFor(c.settings);
   const tz = TimeZone.of(reg.timezone);
   const s = c.settings;
   const assumptions: Assumption[] = [];

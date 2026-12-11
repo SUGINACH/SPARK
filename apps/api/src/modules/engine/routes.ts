@@ -18,11 +18,12 @@ import {
 } from "@spark/engine";
 import { MeterFileFields, oneMeterFile } from "@spark/domain";
 import { quickEstimate, QuickEstimateInput } from "@spark/engine-lite";
-import { israelRegulation } from "@spark/regulation";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { ingestMeterFile } from "../load-profiles/meter-file";
+import { regulationFor } from "../../util/regulation";
+import { loadCompanySettings } from "../settings/routes";
 
 /**
  * Engine endpoints (server-side only, ADR-0003). Results carry the engine version, the regulation pack
@@ -144,8 +145,8 @@ export function registerEngineRoutes(app: FastifyInstance, deps: AppDeps, regist
       body: MeterFileRequest,
       bodyLimit: 25 * 1024 * 1024,
     },
-    async ({ body }) => {
-      const reg = israelRegulation();
+    async ({ body, principal, tx }) => {
+      const reg = regulationFor(await tx((t) => loadCompanySettings(t, principal.tenantId)));
       const tz = TimeZone.of(reg.timezone);
       const ingested = ingestMeterFile(body, {
         tz,
@@ -196,8 +197,8 @@ export function registerEngineRoutes(app: FastifyInstance, deps: AppDeps, regist
       body: DesignRequest,
       bodyLimit: 5 * 1024 * 1024,
     },
-    async ({ body }) => {
-      const reg = israelRegulation();
+    async ({ body, principal, tx }) => {
+      const reg = regulationFor(await tx((t) => loadCompanySettings(t, principal.tenantId)));
       const tz = TimeZone.of(reg.timezone);
       const load = {
         startHour: body.load.startHour,

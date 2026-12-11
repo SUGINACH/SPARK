@@ -688,6 +688,9 @@ test("search finds a customer from anywhere with the / key", async ({ page }, in
     vatReclaim: true,
     phone,
   });
+  // the shell listens for the key once it is on screen
+  await expect(page.getByRole("link", { name: "חיפוש" })).toBeVisible();
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("/");
   await page.waitForURL(/\/search$/);
   await page.getByLabel("חיפוש לקוח, פרויקט או הצעה").fill(phone.replace(/\D/g, "").slice(1));
@@ -696,5 +699,26 @@ test("search finds a customer from anywhere with the / key", async ({ page }, in
   await page.goto("/search?q=" + encodeURIComponent(name.slice(0, 12)));
   await expect(page.getByRole("link", { name })).toBeVisible();
   await expectAccessible(page);
+  expect(problems).toEqual([]);
+});
+
+test("a company sets its own value for a regulation row, sees it marked, and removes it", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  await page.goto("/settings");
+  await page.getByLabel("הוספת ערך של החברה").selectOption("retail.flatTariff.residential");
+  const price = page.getByLabel('מחיר לקוט"ש');
+  await price.fill("0.7");
+  await page.getByLabel("למה, ומה המקור").fill("בדיקה: עדכון תעריף לפי פרסום");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "שמירת הערך" }).click();
+  await expect(page.getByText("בדיקה: עדכון תעריף לפי פרסום")).toBeVisible();
+  const table = page.getByRole("region", { name: "טבלה: ערכת הרגולציה לישראל" });
+  await expect(table.getByText("הוגדר בחברה").first()).toBeVisible();
+  await page.getByRole("button", { name: "הסרה" }).click();
+  await expect(page.getByText("אין ערכים של החברה. החישובים לפי ערכי הפלטפורמה.")).toBeVisible();
   expect(problems).toEqual([]);
 });

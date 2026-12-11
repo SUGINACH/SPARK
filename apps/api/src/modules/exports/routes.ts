@@ -1,7 +1,6 @@
 import { DesignInput, MeterFileFields, oneMeterFile, type DesignSummary } from "@spark/domain";
 import { buildHourContext, RetailPlan, retailPrices, TimeZone } from "@spark/engine";
 import { createTranslator, type MessageKey } from "@spark/i18n";
-import { israelRegulation } from "@spark/regulation";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
@@ -27,6 +26,7 @@ import {
   type ProfileQuality,
 } from "../load-profiles/routes";
 import { loadCompanySettings } from "../settings/routes";
+import { regulationFor } from "../../util/regulation";
 
 const he = createTranslator("he");
 
@@ -205,7 +205,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
       const out = await tx(async (t) => {
         const p = await loadProfile(t, params.id);
         const { site } = await loadProjectContext(t, p.projectId);
-        const reg = israelRegulation();
+        const reg = regulationFor(await loadCompanySettings(t, principal.tenantId));
         const tz = TimeZone.of(reg.timezone);
         const hourly = p.hourly as (number | null)[];
         const grid = { startHour: p.startHour, length: hourly.length };
@@ -251,7 +251,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
       bodyLimit: 25 * 1024 * 1024,
     },
     async ({ body, principal, reply, tx }) => {
-      const reg = israelRegulation();
+      const reg = regulationFor(await tx((t) => loadCompanySettings(t, principal.tenantId)));
       const tz = TimeZone.of(reg.timezone);
       const ingested = ingestMeterFile(body, {
         tz,

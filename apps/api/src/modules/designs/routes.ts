@@ -7,7 +7,6 @@ import {
   LoadEstimateData,
 } from "@spark/domain";
 import { designSensitivity, ENGINE_VERSION, type SensitivityMetrics } from "@spark/engine";
-import { israelRegulation } from "@spark/regulation";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
@@ -33,6 +32,7 @@ import {
   type DesignContext,
   type StoredDesignResult,
 } from "./evaluate";
+import { regulationFor } from "../../util/regulation";
 
 const metricsDto = (m: SensitivityMetrics) => ({
   npvIls: m.npvEquity,
@@ -297,7 +297,8 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
           // when the engine or the regulation values changed since the design was saved, the base case is
           // evaluated with the current ones and may differ from the saved result
           current:
-            d.engineVersion === ENGINE_VERSION && d.regulationVersion === israelRegulation().pack.version,
+            d.engineVersion === ENGINE_VERSION &&
+            d.regulationVersion === regulationFor(settings).pack.version,
           saved: { npvIls: summary.npvIls, irr: summary.irr, paybackYears: summary.paybackYears },
           horizonYears: settings.finance.horizonYears,
           rows: r.rows.map((row) => ({

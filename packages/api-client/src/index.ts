@@ -28,6 +28,7 @@ import type {
   ProjectStage,
   ProposalInput,
   ProposalStatus,
+  RegulationOverride,
   Role,
   SiteInput,
   SizingInput,
@@ -919,6 +920,13 @@ export function createApiClient(options: ClientOptions) {
     },
     /** Customers, projects and proposals matching a text (F-02). */
     search: (q: string) => request<SearchResults>("GET", `/v1/search?q=${encodeURIComponent(q)}`),
+    regulationOverrides: {
+      /** Replaces the company's own regulation values; each is checked against the pack. */
+      save: (overrides: RegulationOverride[]) =>
+        request<{ overrides: RegulationOverride[]; version: string }>("PUT", "/v1/regulation/overrides", {
+          overrides,
+        }),
+    },
     loadEstimates: {
       list: (projectId: string) =>
         request<{ items: LoadEstimateDto[] }>("GET", `/v1/projects/${projectId}/load-estimates`),

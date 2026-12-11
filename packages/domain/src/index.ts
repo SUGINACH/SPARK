@@ -344,8 +344,29 @@ export const CompanySettings = z.object({
         .nullable(),
     })
     .prefault({}),
+  /**
+   * The company's own values for regulation families (B-08, F-11), on its responsibility: they win over the
+   * platform pack for their dates. The server checks each against the pack's schema before saving.
+   */
+  regulationOverrides: z
+    .array(
+      z.object({
+        family: z
+          .string()
+          .max(80)
+          .regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_]+)*$/),
+        validFrom: z.iso.date(),
+        validTo: z.iso.date().nullable(),
+        value: z.unknown(),
+        note: z.string().trim().min(3).max(500),
+        source: z.string().trim().max(500).optional(),
+      }),
+    )
+    .max(50)
+    .default([]),
 });
 export type CompanySettings = z.infer<typeof CompanySettings>;
+export type RegulationOverride = CompanySettings["regulationOverrides"][number];
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = CompanySettings.parse({});
 
 // ---- Designs (F-08, F-10) ----

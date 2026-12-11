@@ -1,7 +1,6 @@
 import type { ProposalStatus } from "@spark/domain";
 import { DesignInput, type DesignSummary, type ProposalInputParsed } from "@spark/domain";
 import { createTranslator, type MessageKey } from "@spark/i18n";
-import { israelRegulation } from "@spark/regulation";
 import {
   defaultTemplate,
   renderProposal,
@@ -20,6 +19,7 @@ import { evaluateProjectDesign, type StoredDesignResult } from "../designs/evalu
 import { designContext, loadDesign, loadProjectContext, loadContextFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 import { loadTemplate } from "../templates/routes";
+import { regulationFor } from "../../util/regulation";
 
 export { sha256 };
 
@@ -207,7 +207,7 @@ export async function buildVersion(
 
   const today = todayInIsrael();
   const validUntil = addDays(today, input.validityDays ?? settings.proposals.validityDays);
-  const vatRate = israelRegulation().vat(today, { nearest: true }).value.rate;
+  const vatRate = regulationFor(settings).vat(today, { nearest: true }).value.rate;
   const capex = designInput.capexExVat;
   const lines = [
     {

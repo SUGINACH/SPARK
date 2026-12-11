@@ -1,6 +1,5 @@
 import { LoadEstimateData, LoadEstimateInput } from "@spark/domain";
 import { buildHourContext, localYearGrid, meterBaseYear, TimeZone } from "@spark/engine";
-import { israelRegulation } from "@spark/regulation";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
@@ -13,6 +12,7 @@ import { resolveLocation } from "../designs/evaluate";
 import { designContext, loadProjectContext } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 import { estimateSeries, sourceShape, type SourceShape } from "./series";
+import { regulationFor } from "../../util/regulation";
 
 type EstimateRow = typeof loadEstimates.$inferSelect;
 
@@ -207,7 +207,7 @@ export function registerLoadEstimateRoutes(
         const settings = await loadCompanySettings(t, principal.tenantId);
         const today = todayInIsrael();
         const { location } = resolveLocation(designContext(customer, site, settings, today));
-        const reg = israelRegulation();
+        const reg = regulationFor(settings);
         const tz = TimeZone.of(reg.timezone);
         const baseYear = Number(today.slice(0, 4));
         const yearCtx = buildHourContext(localYearGrid(tz, baseYear), tz, reg, { assumeNearest: true });

@@ -8,7 +8,6 @@ import {
   type SizingRow,
 } from "@spark/domain";
 import { ENGINE_VERSION, EngineError, searchSizes, type DesignResult, type SearchInput } from "@spark/engine";
-import { israelRegulation } from "@spark/regulation";
 import { prepareProjectDesign, type DesignContext } from "../designs/evaluate";
 
 /** A failure the job reports with a code (translated in the interface). */
@@ -176,6 +175,6 @@ export function runSizing(
     })),
     estimate: prepared.estimate,
     engineVersion: ENGINE_VERSION,
-    regulationVersion: israelRegulation().pack.version,
+    regulationVersion: prepared.engine.regulation.pack.version,
   };
 }
