@@ -5,10 +5,33 @@ import { chromiumPdf } from "../src/modules/proposals/pdf";
 import { sha256 } from "../src/modules/proposals/service";
 import { todayInIsrael } from "../src/util/today";
 import { createTestEnv, customer, type Client, type TestEnv } from "./helpers";
+import { execFileSync } from "node:child_process";
+import { chromium } from "playwright-core";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const POPPLER = (() => {
+  try {
+    execFileSync("pdftoppm", ["-v"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 const CHROME =
   process.env.PLAYWRIGHT_CHROME_PATH ??
-  (existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined);
+  (existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined) ??
+  // the browser `playwright install chromium` put in its cache (CI)
+  (() => {
+    try {
+      const path = chromium.executablePath();
+      return existsSync(path) ? path : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
 
 let env: TestEnv;
 let owner: Client;
@@ -252,7 +275,71 @@ describe("proposals", () => {
     },
     60_000,
   );
+
+  it.skipIf(!CHROME || !POPPLER)(
+    "looks like the reference page: A4, and the first page close to the stored picture (Q-05)",
+    async () => {
+      const detail = (await owner("GET", `/v1/proposals/${proposalId}`)).json();
+      const r = await owner("GET", `/v1/proposals/${proposalId}/versions/${detail.current.id}/pdf`);
+      const dir = mkdtempSync(join(tmpdir(), "spark-pdf-"));
+      const file = join(dir, "proposal.pdf");
+      writeFileSync(file, r.rawPayload);
+      expect(execFileSync("pdfinfo", [file]).toString()).toMatch(/Page size:.*\(A4\)/);
+      // the first page in grey at 20 dpi: layout, not pixels, so fonts and dates may differ slightly
+      execFileSync("pdftoppm", [
+        "-r",
+        "20",
+        "-gray",
+        "-f",
+        "1",
+        "-l",
+        "1",
+        "-singlefile",
+        file,
+        join(dir, "page"),
+      ]);
+      const page = readPgm(readFileSync(join(dir, "page.pgm")));
+      const reference = new URL("./fixtures/proposal-page1.pgm", import.meta.url);
+      if (process.env.UPDATE_VISUAL === "1" || !existsSync(reference)) {
+        writeFileSync(reference, readFileSync(join(dir, "page.pgm")));
+        return;
+      }
+      const ref = readPgm(readFileSync(reference));
+      expect([page.width, page.height]).toEqual([ref.width, ref.height]);
+      // measured as ink (darkness) per block of 8×8 pixels (about 1 cm): an empty page, missing fonts or a
+      // moved section changes it a lot; a new date, or text a pixel to the side, hardly does
+      const B = 8;
+      const cols = Math.ceil(ref.width / B);
+      const ink = (img: typeof ref) => {
+        const out = new Float64Array(cols * Math.ceil(ref.height / B));
+        for (let y = 0; y < ref.height; y++)
+          for (let x = 0; x < ref.width; x++)
+            out[Math.floor(y / B) * cols + Math.floor(x / B)]! += 255 - img.pixels[y * ref.width + x]!;
+        return out;
+      };
+      const a = ink(ref);
+      const b = ink(page);
+      let total = 0;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) {
+        total += a[i]!;
+        diff += Math.abs(a[i]! - b[i]!);
+      }
+      expect(diff / total).toBeLessThan(0.35);
+    },
+    60_000,
+  );
 });
+
+/** A binary greyscale PGM (P5), as pdftoppm -gray writes it. */
+function readPgm(buf: Buffer): { width: number; height: number; pixels: Uint8Array } {
+  const header = buf.subarray(0, 64).toString("latin1");
+  const m = /^P5\s+(\d+)\s+(\d+)\s+(\d+)\s/.exec(header);
+  if (!m) throw new Error("not a PGM file");
+  const width = Number(m[1]);
+  const height = Number(m[2]);
+  return { width, height, pixels: new Uint8Array(buf.subarray(m[0].length, m[0].length + width * height)) };
+}
 
 describe("PDF rendering (Q-05)", () => {
   it.skipIf(!CHROME)(

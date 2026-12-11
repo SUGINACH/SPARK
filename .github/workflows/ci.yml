@@ -25,6 +25,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Chromium and poppler for the proposal PDF tests and their visual regression (Q-05)
+      - run: pnpm --filter @spark/web exec playwright install --with-deps chromium
+      - run: sudo apt-get install -y poppler-utils
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -95,6 +98,31 @@ jobs:
       - name: Logs
         if: failure()
         run: docker compose logs --no-color
+
+  images:
+    name: Known vulnerabilities in the container images (B-12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API and web images
+        run: |
+          docker build -t spark-api:ci -f apps/api/Dockerfile .
+          docker build -t spark-web:ci -f apps/web/Dockerfile .
+      - name: Scan the API image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: spark-api:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Scan the web image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: spark-web:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
 
   dependencies:
     name: Known vulnerabilities in production dependencies
