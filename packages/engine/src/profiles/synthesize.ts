@@ -1,3 +1,4 @@
+import { hebrewFromDays, isHebrewLeapYear } from "../calendar/hebrew";
 import { isYomTov } from "../calendar/holidays";
 import type { HourContext } from "../context/hour-context";
 import { Season } from "../context/hour-context";
@@ -281,9 +282,30 @@ export interface Device {
     fromHour: number;
     toHour: number;
     months?: number[];
+    /**
+     * Hebrew-date ranges, inclusive, when it runs (POR-03): a yeshiva term, a seasonal kitchen. Months as
+     * HebrewMonth (Nisan = 1, Tishrei = 7, Adar = 12, Adar II = 13); a range may run past Tishrei.
+     */
+    hebrewRanges?: { from: { month: number; day: number }; to: { month: number; day: number } }[];
     /** Not active on Shabbat and Yom Tov. */
     offOnHolyDays?: boolean;
   };
+}
+
+/** Month order in a Hebrew year, from Tishrei: the position of a date within its year. */
+const FROM_TISHREI = [7, 8, 9, 10, 11, 12, 13, 1, 2, 3, 4, 5, 6];
+const hebrewOrdinal = (month: number, day: number) => FROM_TISHREI.indexOf(month) * 100 + day;
+
+/** Whether a Hebrew date falls in a range; in a year without Adar II, a bound in Adar II means Adar. */
+export function inHebrewRange(
+  date: { month: number; day: number; leap: boolean },
+  range: { from: { month: number; day: number }; to: { month: number; day: number } },
+): boolean {
+  const fix = (m: number) => (m === 13 && !date.leap ? 12 : m);
+  const at = hebrewOrdinal(date.month, date.day);
+  const from = hebrewOrdinal(fix(range.from.month), range.from.day);
+  const to = hebrewOrdinal(fix(range.to.month), range.to.day);
+  return from <= to ? at >= from && at <= to : at >= from || at <= to;
 }
 
 const HP_TO_W = 745.7;
@@ -295,6 +317,17 @@ export function profileFromInventory(
   diversity = 1,
 ): HourlySeries {
   const values = new Float64Array(ctx.grid.length);
+  // the Hebrew date of each local day, worked out once per day
+  const hebrew = new Map<number, { month: number; day: number; leap: boolean }>();
+  const hebrewOf = (dayNumber: number) => {
+    let h = hebrew.get(dayNumber);
+    if (!h) {
+      const d = hebrewFromDays(dayNumber);
+      h = { month: d.month, day: d.day, leap: isHebrewLeapYear(d.year) };
+      hebrew.set(dayNumber, h);
+    }
+    return h;
+  };
   for (const d of devices) {
     const watts = d.watts ?? (d.horsepower !== undefined ? d.horsepower * HP_TO_W : Number.NaN);
     if (!Number.isFinite(watts))
@@ -307,6 +340,10 @@ export function profileFromInventory(
       const on = s.fromHour < s.toHour ? h >= s.fromHour && h < s.toHour : h >= s.fromHour || h < s.toHour;
       if (!on) continue;
       if (s.months && !s.months.includes(ctx.month[i]!)) continue;
+      if (s.hebrewRanges?.length) {
+        const h = hebrewOf(ctx.day[i]!);
+        if (!s.hebrewRanges.some((r) => inHebrewRange(h, r))) continue;
+      }
       if (s.offOnHolyDays && (ctx.weekday[i] === 6 || isYomTov(ctx.day[i]!))) continue;
       values[i]! += kw;
     }

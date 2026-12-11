@@ -27,6 +27,7 @@ export function estimateSeries(
         fromHour: d.schedule.fromHour,
         toHour: d.schedule.toHour,
         ...(d.schedule.months ? { months: d.schedule.months } : {}),
+        ...(d.schedule.hebrewRanges ? { hebrewRanges: d.schedule.hebrewRanges } : {}),
         offOnHolyDays: d.schedule.offOnHolyDays,
       },
     }));

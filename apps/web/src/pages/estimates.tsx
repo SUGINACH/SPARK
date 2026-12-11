@@ -133,6 +133,14 @@ export function LoadEstimatesSection({ projectId, canEdit }: { projectId: string
 // ---- the editor ----
 
 type Unit = "w" | "kw" | "hp";
+export interface HebrewRangeDraft {
+  fromMonth: number;
+  fromDay: number;
+  toMonth: number;
+  toDay: number;
+}
+const newRange = (): HebrewRangeDraft => ({ fromMonth: 8, fromDay: 1, toMonth: 1, toDay: 1 });
+
 export interface DeviceDraft {
   key: number;
   name: string;
@@ -147,6 +155,9 @@ export interface DeviceDraft {
   toHour: number;
   allYear: boolean;
   months: number[];
+  /** With allYear off: Hebrew-date ranges instead of Gregorian months (POR-03). */
+  hebrew?: boolean;
+  hebrewRanges?: HebrewRangeDraft[];
   offOnHolyDays: boolean;
 }
 
@@ -165,6 +176,8 @@ export const newDevice = (): DeviceDraft => ({
   toHour: 17,
   allYear: true,
   months: [...MONTHS],
+  hebrew: false,
+  hebrewRanges: [newRange()],
   offOnHolyDays: true,
 });
 
@@ -190,8 +203,17 @@ export function deviceFromData(
     days: [...d.schedule.days],
     fromHour: d.schedule.fromHour,
     toHour: d.schedule.toHour,
-    allYear: !d.schedule.months,
+    allYear: !d.schedule.months && !d.schedule.hebrewRanges,
     months: d.schedule.months ? [...d.schedule.months] : [...MONTHS],
+    hebrew: !!d.schedule.hebrewRanges,
+    hebrewRanges: d.schedule.hebrewRanges
+      ? d.schedule.hebrewRanges.map((r) => ({
+          fromMonth: r.from.month,
+          fromDay: r.from.day,
+          toMonth: r.to.month,
+          toDay: r.to.day,
+        }))
+      : [newRange()],
     offOnHolyDays: d.schedule.offOnHolyDays,
   };
 }
@@ -209,10 +231,31 @@ export function deviceToData(d: DeviceDraft) {
       days: [...d.days].sort(),
       fromHour: d.fromHour,
       toHour: d.toHour,
-      ...(d.allYear ? {} : { months: [...d.months].sort((a, b) => a - b) }),
+      ...(d.allYear
+        ? {}
+        : d.hebrew
+          ? {
+              hebrewRanges: (d.hebrewRanges ?? []).map((r) => ({
+                from: { month: r.fromMonth, day: r.fromDay },
+                to: { month: r.toMonth, day: r.toDay },
+              })),
+            }
+          : { months: [...d.months].sort((a, b) => a - b) }),
       offOnHolyDays: d.offOnHolyDays,
     },
   };
+}
+
+const FROM_TISHREI = [7, 8, 9, 10, 11, 12, 13, 1, 2, 3, 4, 5, 6];
+/** About how much of a year Hebrew-date ranges cover (months of 29.5 days, no leap month): for the rough total. */
+function hebrewShare(ranges: HebrewRangeDraft[]): number {
+  const at = (m: number, d: number) => FROM_TISHREI.indexOf(m === 13 ? 12 : m) * 29.5 + d;
+  const days = ranges.reduce((sum, r) => {
+    const a = at(r.fromMonth, r.fromDay);
+    const b = at(r.toMonth, r.toDay);
+    return sum + (b >= a ? b - a + 1 : 354 - a + b + 1);
+  }, 0);
+  return Math.min(1, days / 354);
 }
 
 /** A rough annual kWh while typing: the year's weeks, without holidays (the comparison has the exact one). */
@@ -226,8 +269,8 @@ export function roughKwh(devices: DeviceDraft[], diversity: number): number {
     const kw = (d.unit === "hp" ? p * 0.7457 : d.unit === "kw" ? p : p / 1000) * q * (duty / 100);
     const hours = d.fromHour < d.toHour ? d.toHour - d.fromHour : 24 - d.fromHour + d.toHour;
     const days = d.days.filter((x) => !(d.offOnHolyDays && x === 6)).length;
-    const months = d.allYear ? 12 : d.months.length;
-    kwh += kw * hours * days * (365 / 7) * (months / 12);
+    const share = d.allYear ? 1 : d.hebrew ? hebrewShare(d.hebrewRanges ?? []) : d.months.length / 12;
+    kwh += kw * hours * days * (365 / 7) * share;
   }
   return kwh * diversity;
 }
@@ -255,6 +298,105 @@ export function billsDraft(data?: Extract<LoadEstimateData, { kind: "bills" }>) 
 }
 
 export type BillsDraft = ReturnType<typeof billsDraft>;
+
+/** Hebrew day numbers as written: א׳ … ל׳. */
+const HEBREW_DAYS = [
+  "א׳",
+  "ב׳",
+  "ג׳",
+  "ד׳",
+  "ה׳",
+  "ו׳",
+  "ז׳",
+  "ח׳",
+  "ט׳",
+  "י׳",
+  "י״א",
+  "י״ב",
+  "י״ג",
+  "י״ד",
+  "ט״ו",
+  "ט״ז",
+  "י״ז",
+  "י״ח",
+  "י״ט",
+  "כ׳",
+  "כ״א",
+  "כ״ב",
+  "כ״ג",
+  "כ״ד",
+  "כ״ה",
+  "כ״ו",
+  "כ״ז",
+  "כ״ח",
+  "כ״ט",
+  "ל׳",
+];
+const HEBREW_MONTHS = [7, 8, 9, 10, 11, 12, 13, 1, 2, 3, 4, 5, 6];
+
+/** Ranges of Hebrew dates (POR-03): from a day of a month to a day of a month, past Tishrei if need be. */
+function HebrewRanges({
+  ranges,
+  onChange,
+}: {
+  ranges: HebrewRangeDraft[];
+  onChange: (r: HebrewRangeDraft[]) => void;
+}) {
+  const { t } = useApp();
+  const months = HEBREW_MONTHS.map((m) => ({
+    value: String(m),
+    label: t.t(`hebrewMonth.${m}` as MessageKey),
+  }));
+  const days = HEBREW_DAYS.map((label, k) => ({ value: String(k + 1), label }));
+  const set = (k: number, patch: Partial<HebrewRangeDraft>) =>
+    onChange(ranges.map((r, j) => (j === k ? { ...r, ...patch } : r)));
+  return (
+    <fieldset className="estimate-days">
+      <legend>{t.t("estimates.hebrewRanges")}</legend>
+      <p className="sp-muted">{t.t("estimates.hebrewRangesHint")}</p>
+      {ranges.map((r, k) => (
+        <div key={k} className="sp-form__row">
+          <SelectField
+            label={t.t("estimates.rangeFromDay", { n: k + 1 })}
+            value={String(r.fromDay)}
+            onChange={(e) => set(k, { fromDay: Number(e.target.value) })}
+            options={days}
+          />
+          <SelectField
+            label={t.t("estimates.rangeFromMonth", { n: k + 1 })}
+            value={String(r.fromMonth)}
+            onChange={(e) => set(k, { fromMonth: Number(e.target.value) })}
+            options={months}
+          />
+          <SelectField
+            label={t.t("estimates.rangeToDay", { n: k + 1 })}
+            value={String(r.toDay)}
+            onChange={(e) => set(k, { toDay: Number(e.target.value) })}
+            options={days}
+          />
+          <SelectField
+            label={t.t("estimates.rangeToMonth", { n: k + 1 })}
+            value={String(r.toMonth)}
+            onChange={(e) => set(k, { toMonth: Number(e.target.value) })}
+            options={months}
+          />
+          {ranges.length > 1 ? (
+            <Button variant="quiet" onClick={() => onChange(ranges.filter((_, j) => j !== k))}>
+              {t.t("estimates.removeRange", { n: k + 1 })}
+            </Button>
+          ) : null}
+        </div>
+      ))}
+      {ranges.length < 6 ? (
+        <div className="sp-cluster">
+          <Button variant="secondary" onClick={() => onChange([...ranges, newRange()])}>
+            {t.t("estimates.addRange")}
+          </Button>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
 
 /** The device lines of an inventory: used by the team's editor and by the customer's form. */
 export function DevicesFields({
@@ -371,12 +513,25 @@ export function DevicesFields({
             checked={d.offOnHolyDays}
             onChange={(e) => update(d.key, { offOnHolyDays: e.target.checked })}
           />
-          <Checkbox
-            label={t.t("estimates.allYear")}
-            checked={d.allYear}
-            onChange={(e) => update(d.key, { allYear: e.target.checked })}
+          <SelectField
+            label={t.t("estimates.scope")}
+            value={d.allYear ? "all" : d.hebrew ? "hebrew" : "months"}
+            onChange={(e) =>
+              update(d.key, { allYear: e.target.value === "all", hebrew: e.target.value === "hebrew" })
+            }
+            options={[
+              { value: "all", label: t.t("estimates.scope.all") },
+              { value: "months", label: t.t("estimates.scope.months") },
+              { value: "hebrew", label: t.t("estimates.scope.hebrew") },
+            ]}
           />
-          {!d.allYear ? (
+          {!d.allYear && d.hebrew ? (
+            <HebrewRanges
+              ranges={d.hebrewRanges ?? [newRange()]}
+              onChange={(hebrewRanges) => update(d.key, { hebrewRanges })}
+            />
+          ) : null}
+          {!d.allYear && !d.hebrew ? (
             <fieldset className="estimate-days">
               <legend>{t.t("estimates.months")}</legend>
               <div className="sp-cluster">

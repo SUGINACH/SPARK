@@ -92,6 +92,35 @@ describe("consumption estimates", () => {
     });
   });
 
+  it("runs a device in Hebrew-date ranges, such as a winter term (POR-03)", async () => {
+    // numbers in labels are isolated for right-to-left text
+    const range = (n: number, what: string) =>
+      new RegExp(`^טווח [\\u2066-\\u2069]?${n}[\\u2066-\\u2069]?: ${what}$`);
+    const calls = stubApi(() => ({ status: 201, body: saved() }));
+    editor("inventory");
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("מכשיר"), "תנור במטבח");
+    await user.type(screen.getByLabelText("הספק ליחידה"), "6");
+    await user.selectOptions(screen.getByLabelText("יחידה"), "kw");
+    await user.selectOptions(screen.getByLabelText("מתי בשנה"), "hebrew");
+    // the first range starts on 1 Cheshvan and ends on 1 Nisan; a second one covers Elul
+    expect((screen.getByLabelText(range(1, "מחודש")) as HTMLSelectElement).value).toBe("8");
+    await user.click(screen.getByRole("button", { name: "הוספת טווח" }));
+    await user.selectOptions(screen.getByLabelText(range(2, "מחודש")), "6");
+    await user.selectOptions(screen.getByLabelText(range(2, "עד חודש")), "7");
+    await user.selectOptions(screen.getByLabelText(range(2, "עד יום")), "10");
+    await user.click(screen.getByRole("button", { name: "שמירה" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const device = (calls[0]!.body as { data: { devices: { schedule: unknown }[] } }).data.devices[0]!;
+    expect(device.schedule).toMatchObject({
+      hebrewRanges: [
+        { from: { month: 8, day: 1 }, to: { month: 1, day: 1 } },
+        { from: { month: 6, day: 1 }, to: { month: 7, day: 10 } },
+      ],
+    });
+    expect(device.schedule).not.toHaveProperty("months");
+  });
+
   it("takes bimonthly bills, and sends only the periods that were typed", async () => {
     const calls = stubApi(() => ({ status: 201, body: saved({ kind: "bills" }) }));
     editor("bills");

@@ -1,9 +1,11 @@
 import { israelRegulation } from "@spark/regulation";
 import { describe, expect, it } from "vitest";
+import { hebrewFromDays } from "../src/calendar/hebrew";
 import { isYomTov } from "../src/calendar/holidays";
 import { buildHourContext, Season } from "../src/context/hour-context";
 import { propertyType, PROPERTY_TYPES } from "../src/profiles/property-types";
 import {
+  inHebrewRange,
   kwhFromBill,
   profileFromBills,
   profileFromInventory,
@@ -221,5 +223,55 @@ describe("bills and overnight schedules (DAT-06, CALC-05)", () => {
       on += s.values[i]!;
     }
     expect(on).toBeCloseTo(8 * 365, 6);
+  });
+});
+
+describe("Hebrew-date periods (POR-03)", () => {
+  it("runs a device only within a Hebrew-date range, also across Tishrei", () => {
+    // 1 Cheshvan (8) to 29 Adar (12): a winter term
+    const term = { from: { month: 8, day: 1 }, to: { month: 12, day: 29 } };
+    expect(inHebrewRange({ month: 9, day: 25, leap: false }, term)).toBe(true); // Chanukah
+    expect(inHebrewRange({ month: 1, day: 15, leap: false }, term)).toBe(false); // Pesach
+    // a bound in Adar II means Adar in a year without it
+    expect(
+      inHebrewRange(
+        { month: 12, day: 3, leap: false },
+        { from: { month: 11, day: 1 }, to: { month: 13, day: 5 } },
+      ),
+    ).toBe(true);
+    // from Elul to Tishrei: across the new year
+    const across = { from: { month: 6, day: 1 }, to: { month: 7, day: 10 } };
+    expect(inHebrewRange({ month: 7, day: 5, leap: true }, across)).toBe(true);
+    expect(inHebrewRange({ month: 7, day: 20, leap: true }, across)).toBe(false);
+    expect(inHebrewRange({ month: 5, day: 29, leap: true }, across)).toBe(false);
+  });
+
+  it("follows the Hebrew dates of the analysis year", () => {
+    const s = profileFromInventory(ctx, [
+      {
+        name: "summer term kitchen",
+        watts: 1000,
+        quantity: 1,
+        dutyFactor: 1,
+        // 1 Iyar to 9 Av
+        schedule: {
+          days: [0, 1, 2, 3, 4, 5, 6],
+          fromHour: 12,
+          toHour: 13,
+          hebrewRanges: [{ from: { month: 2, day: 1 }, to: { month: 5, day: 9 } }],
+        },
+      },
+    ]);
+    let days = 0;
+    for (let i = 0; i < s.values.length; i++) {
+      if (s.values[i]! > 0) {
+        days++;
+        const h = hebrewFromDays(ctx.day[i]!);
+        expect([2, 3, 4, 5]).toContain(h.month);
+        if (h.month === 5) expect(h.day).toBeLessThanOrEqual(9);
+      }
+    }
+    // Iyar 29 + Sivan 30 + Tammuz 29 + 9 days of Av = 97 days in 2026 (one calendar year holds them once)
+    expect(days).toBe(97);
   });
 });

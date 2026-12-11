@@ -394,6 +394,7 @@ export const DeviceCategory = z.enum([
 export type DeviceCategory = z.infer<typeof DeviceCategory>;
 
 const Month = z.number().int().min(1).max(12);
+const HebrewDay = z.object({ month: z.number().int().min(1).max(13), day: z.number().int().min(1).max(30) });
 
 /** One line of a consumer inventory: a device type, how many, and when it runs. */
 export const ConsumerDevice = z
@@ -414,6 +415,15 @@ export const ConsumerDevice = z
         /** Exclusive. A range that ends before it starts runs past midnight (22 → 6). */
         toHour: z.number().int().min(1).max(24),
         months: z.array(Month).min(1).max(12).optional(),
+        /**
+         * Hebrew-date ranges, inclusive (POR-03): a term, a season. Months: Nisan = 1 … Elul = 6, Tishrei = 7
+         * … Adar = 12, Adar II = 13 (Adar in a year without it). A range may run past Tishrei.
+         */
+        hebrewRanges: z
+          .array(z.object({ from: HebrewDay, to: HebrewDay }))
+          .min(1)
+          .max(6)
+          .optional(),
         /** Not running on Shabbat and Yom Tov. */
         offOnHolyDays: z.boolean().default(false),
       })

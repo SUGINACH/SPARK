@@ -117,6 +117,54 @@ describe("consumption estimates (DAT-05, DAT-06)", () => {
     expect(elsewhere.json().error.code).toBe("INVALID_LOAD_ESTIMATE");
   });
 
+  it("takes devices that run in Hebrew-date ranges (POR-03)", async () => {
+    const r = await owner("POST", `/v1/projects/${otherProjectId}/load-estimates`, {
+      name: "מטבח לפי זמנים",
+      data: {
+        kind: "inventory",
+        devices: [
+          {
+            name: "מטבח",
+            watts: 6000,
+            quantity: 1,
+            schedule: {
+              days: [0, 1, 2, 3, 4],
+              fromHour: 11,
+              toHour: 14,
+              hebrewRanges: [{ from: { month: 8, day: 1 }, to: { month: 1, day: 1 } }],
+            },
+          },
+        ],
+      },
+    });
+    expect(r.statusCode).toBe(201);
+    const cmp = (await owner("GET", `/v1/projects/${otherProjectId}/load-sources`)).json();
+    const months = cmp.sources[0].monthlyKwh as number[];
+    // nothing in the summer months, something in the winter
+    expect(months[6]).toBe(0);
+    expect(months[0]).toBeGreaterThan(0);
+    const bad = await owner("POST", `/v1/projects/${otherProjectId}/load-estimates`, {
+      name: "x",
+      data: {
+        kind: "inventory",
+        devices: [
+          {
+            name: "x",
+            watts: 1,
+            quantity: 1,
+            schedule: {
+              days: [0],
+              fromHour: 1,
+              toHour: 2,
+              hebrewRanges: [{ from: { month: 14, day: 1 }, to: { month: 1, day: 1 } }],
+            },
+          },
+        ],
+      },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it("compares the meter, the inventory and the bills, and flags the ones that disagree (E-07)", async () => {
     const meter = await owner("POST", `/v1/projects/${projectId}/load-profiles`, {
       name: "מונה ראשי",
