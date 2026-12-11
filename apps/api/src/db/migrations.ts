@@ -1059,6 +1059,17 @@ alter table files add constraint files_thumbnail_pair check ((thumbnail is null)
 alter table files add constraint files_thumbnail_size check (thumbnail is null or octet_length(thumbnail) <= 65536);
 `;
 
+// H-02: indexes under the foreign keys that reads follow. Found by the load test: right after a bulk load,
+// before the statistics caught up, the search joined projects to customers as a nested loop over every pair
+// (0.66 s a query with 2,000 customers); with the index the same plan costs one lookup a customer.
+const m0020 = String.raw`
+create index projects_customer on projects (tenant_id, customer_id);
+create index projects_site on projects (tenant_id, site_id) where site_id is not null;
+create index proposal_links_proposal on proposal_links (tenant_id, proposal_id);
+create index proposal_versions_design on proposal_versions (tenant_id, design_id);
+create index memberships_user on memberships (user_id);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1079,6 +1090,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0017_site_orientation", sql: m0017 },
   { id: "0018_connection_phases", sql: m0018 },
   { id: "0019_file_thumbnails", sql: m0019 },
+  { id: "0020_foreign_key_indexes", sql: m0020 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */

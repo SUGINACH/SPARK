@@ -41,6 +41,8 @@ pnpm --filter @spark/web build && pnpm bundle:check
 
 בדיקות הדפדפן מפעילות שרת API עם מסד בזיכרון וחברת הדגמה בדויה (`apps/api/src/dev/e2e-server.ts`) ואת האפליקציה הבנויה. אפשר להשתמש ב-Chrome מותקן דרך `PLAYWRIGHT_CHROME_PATH`.
 
+`e2e/performance.spec.ts` מודדת את זמן הטעינה של שבעה מסכים מול NFR-01 (2 שניות באחוזון 75): במחשב כמו שהוא, ובטלפון מואט (מעבד איטי פי 4, השהיה של 150 מ"ש, 1.6Mbit/s). הזמנים מודפסים ביומן ונשמרים כקובץ מצורף בדוח. התוצאות: [`docs/product/verification/load-test.md`](../../docs/product/verification/load-test.md).
+
 הבנייה מפיקה מפות מקור מוסתרות: הן משמשות את בדיקת החבילה ודיווח שגיאות, ואין להגיש קובצי `*.map` בפריסה.
 
 </div>

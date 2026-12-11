@@ -363,6 +363,9 @@ export function registerTeamRoutes(app: FastifyInstance, deps: AppDeps, registry
       url: "/v1/me/companies",
       summary: "The companies the signed-in person is an active member of",
       tag: "Identity",
+      // the app asks on every page load, and an office is often one address for many people: the API's
+      // general limit, not the stricter one of the routes that take a token from a link
+      rateLimitPerMinute: 600,
     },
     async ({ identity }) => {
       const rows = await deps.database.queryRaw<{ tenant_id: string; name: string; roles: string[] }>(

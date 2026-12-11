@@ -38,6 +38,9 @@ const app = await buildApp({
   logger: false,
   corsOrigins: [],
   pdf: chromiumPdf(chrome ? { executablePath: chrome } : {}),
+  // every browser test comes from one address, and the screen timings alone make a few hundred calls a
+  // minute; the limit itself is tested in the API tests
+  rateLimitPerMinute: 100_000,
 });
 mkdirSync(dirname(sessionFile), { recursive: true });
 writeFileSync(sessionFile, JSON.stringify({ ...session, invitee }));

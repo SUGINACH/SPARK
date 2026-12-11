@@ -231,4 +231,12 @@ describe("team", () => {
         .statusCode,
     ).toBe(404);
   });
+
+  it("answers the companies list on every page load, also for an office behind one address", async () => {
+    const person = await env.as("owner-a", env.tenantA);
+    const statuses = new Set<number>();
+    // more than the 30 a minute of the routes that take a token from a link
+    for (let i = 0; i < 45; i++) statuses.add((await person("GET", "/v1/me/companies")).statusCode);
+    expect([...statuses]).toEqual([200]);
+  });
 });

@@ -41,6 +41,19 @@ TEST_PG_ADMIN_URL="$ADMIN_URL" pnpm --filter @spark/api test   # a fresh databas
 
 ההרצה הזו מצאה שתי תקלות שלא נראו ב-PGlite (שבו המיגרציות רצות כמשתמש-על), ושתיהן תוקנו: פונקציית `SECURITY DEFINER` לאיתור קישורי פורטל לא מצאה דבר תחת `FORCE ROW LEVEL SECURITY`, והוחלפה במדיניות שמראה לשיחה רק את הקישור שה-hash שלו הוצג (מיגרציה 0005); ושגיאה בחיבור רדום הייתה מפילה את התהליך, ועכשיו היא נרשמת והחיבור מוחלף.
 
+### בדיקת עומס (H-02)
+
+`scripts/load-test.ts` ממלא מסד חדש ב-20 חברות בדויות (11,500 לקוחות ופרויקטים), מפעיל את השרת על פורט אמיתי ומודד מסכים, תכנון, קובץ מונה, חיפוש גודל ו-PDF מול התקציבים של NFR-01. התוצאות והממצאים: [`docs/product/verification/load-test.md`](../../docs/product/verification/load-test.md).
+
+<div dir="ltr">
+
+```bash
+TEST_PG_ADMIN_URL="$ADMIN_URL" pnpm --filter @spark/api exec tsx scripts/load-test.ts --breakdown --out load-results.json
+# --quick: less data and shorter runs; --no-pdf: without Chromium; --seed-only: keep the database to look at query plans
+```
+
+</div>
+
 ## משתני סביבה
 
 | משתנה | תפקיד |

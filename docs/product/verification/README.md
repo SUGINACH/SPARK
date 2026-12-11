@@ -32,3 +32,17 @@ python3 iec_independent.py "<folder>" 16:502=production                         
 git show origin/unified-server:consumption.html > /tmp/consumption.html
 TZ=Asia/Jerusalem npx tsx iec_prototype.mjs /tmp/consumption.html "<folder>" ../../../packages/engine/src/ingest/csv.ts
 ```
+
+<div dir="rtl">
+
+## עומס וביצועים (H-02)
+
+התוצאות: [`load-test.md`](load-test.md).
+
+</div>
+
+```bash
+TEST_PG_ADMIN_URL=postgresql://postgres@127.0.0.1:5433/postgres \
+  pnpm --filter @spark/api exec tsx scripts/load-test.ts --breakdown --out load-results.json   # the API under load
+pnpm --filter @spark/web exec playwright test e2e/performance.spec.ts                         # screens in the browser
+```
