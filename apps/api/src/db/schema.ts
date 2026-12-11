@@ -95,6 +95,8 @@ export const sites = pgTable("sites", {
   lat: doublePrecision("lat"),
   lon: doublePrecision("lon"),
   roofAreaM2: doublePrecision("roof_area_m2"),
+  pvTiltDeg: doublePrecision("pv_tilt_deg"),
+  pvAzimuthDeg: doublePrecision("pv_azimuth_deg"),
   connectionAmps: integer("connection_amps"),
   existingKwp: doublePrecision("existing_kwp").notNull(),
   tariffPlan: jsonb("tariff_plan"),

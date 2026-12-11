@@ -213,6 +213,8 @@ export function CustomerPage() {
             { name: "name", label: t.t("sites.field.name"), required: true },
             { name: "locality", label: t.t("customers.field.locality") },
             { name: "roof", label: t.t("sites.field.roof"), numeric: true },
+            { name: "tilt", label: t.t("sites.field.tilt"), numeric: true },
+            { name: "azimuth", label: t.t("sites.field.azimuth"), numeric: true },
             { name: "existing", label: t.t("sites.field.existing"), numeric: true },
           ]}
           submitLabel={t.t("common.save")}
@@ -222,6 +224,8 @@ export function CustomerPage() {
               name: v.name!,
               locality: v.locality || null,
               roofAreaM2: v.roof ? Number(v.roof) : null,
+              pvTiltDeg: v.tilt ? Number(v.tilt) : null,
+              pvAzimuthDeg: v.azimuth ? Number(v.azimuth) : null,
               existingKwp: v.existing ? Number(v.existing) : 0,
             });
             await refresh();

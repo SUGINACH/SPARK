@@ -139,6 +139,9 @@ export const SiteInput = z.object({
   lat: z.number().min(-90).max(90).optional().nullable(),
   lon: z.number().min(-180).max(180).optional().nullable(),
   roofAreaM2: z.number().positive().optional().nullable(),
+  /** The modules' tilt from horizontal and azimuth from north (180 = south), for typical-year production (E-09). */
+  pvTiltDeg: z.number().min(0).max(90).optional().nullable(),
+  pvAzimuthDeg: z.number().min(0).max(360).optional().nullable(),
   connectionAmps: z.number().int().positive().optional().nullable(),
   existingKwp: z.number().min(0).default(0),
   /** The customer's tariff plan (CALC-07): see @spark/engine RetailPlan. */
@@ -259,6 +262,17 @@ export const CompanySettings = z.object({
       shapeExponent: z.number().positive().max(4).default(1),
       pvDegradationAnnual: z.number().min(0).max(0.05).default(0.0025),
       m2PerKwp: z.number().positive().max(20).default(5.5),
+      /**
+       * Typical-year production (E-09): losses from the modules' DC to AC at the meter (PVGIS's default is
+       * 14%), the cell temperature model (NOCT) and the modules' power change per °C, ground reflectance, and the
+       * orientation used when a site has none. Typical values, for each company to set for its equipment.
+       */
+      systemLosses: Share.default(0.14),
+      noctC: z.number().min(30).max(60).default(45),
+      tempCoeffPerC: z.number().min(-0.01).max(0).default(-0.0035),
+      albedo: Share.default(0.2),
+      defaultTiltDeg: z.number().min(0).max(90).default(20),
+      defaultAzimuthDeg: z.number().min(0).max(360).default(180),
     })
     .prefault({}),
   battery: z
@@ -588,6 +602,8 @@ export type LoadProfileInput = z.infer<typeof LoadProfileInput>;
 export const DesignInput = z.object({
   name: z.string().trim().min(1).max(200),
   load: DesignLoad,
+  /** An EPW weather file of the project: production from the typical year instead of the company's yield (E-09). */
+  weatherFileId: Id.optional(),
   system: z.object({
     kwp: z.number().min(0).max(100_000),
     batteryKwh: z.number().min(0).max(100_000).default(0),
@@ -649,6 +665,7 @@ export const MAX_SIZING_CANDIDATES = 2_500;
 export const SizingInput = z
   .object({
     load: DesignLoad,
+    weatherFileId: Id.optional(),
     metering: MeteringModel,
     fitTrack: z.enum(["staircase", "accelerated"]).default("staircase"),
     urbanPremium: z.boolean().default(false),

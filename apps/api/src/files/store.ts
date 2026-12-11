@@ -11,7 +11,7 @@ import { sha256 } from "../util/hash";
  * Malware scanning is not here yet (T-05): it belongs to the deployment (for example ClamAV in front).
  */
 export interface Sniffed {
-  kind: "pdf" | "png" | "jpeg" | "webp" | "heic" | "xlsx" | "csv";
+  kind: "pdf" | "png" | "jpeg" | "webp" | "heic" | "xlsx" | "csv" | "epw";
   contentType: string;
 }
 
@@ -32,6 +32,13 @@ export function sniff(bytes: Uint8Array, name: string): Sniffed | null {
     return { kind: "xlsx", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
   if ((ext === "csv" || ext === "txt") && !bytes.subarray(0, 65_536).includes(0))
     return { kind: "csv", contentType: "text/csv" };
+  // a typical-year weather file (E-09): text, starting with its LOCATION line
+  if (
+    ext === "epw" &&
+    ascii(bytes, 0, 8).toUpperCase() === "LOCATION" &&
+    !bytes.subarray(0, 65_536).includes(0)
+  )
+    return { kind: "epw", contentType: "text/plain" };
   return null;
 }
 
@@ -46,7 +53,7 @@ export function readUpload(name: string, base64: string): { bytes: Uint8Array; t
     throw new HttpError(
       415,
       "UNSUPPORTED_FILE_TYPE",
-      "Send a PDF, a photo (JPEG, PNG, WebP, HEIC), or an IEC meter file (CSV or XLSX).",
+      "Send a PDF, a photo (JPEG, PNG, WebP, HEIC), an IEC meter file (CSV or XLSX), or an EPW weather file.",
     );
   }
   return { bytes, type };

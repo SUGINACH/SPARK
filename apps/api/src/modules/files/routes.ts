@@ -1,14 +1,19 @@
 import { FileUploadInput } from "@spark/domain";
-import { asc, eq } from "drizzle-orm";
+import { localYearGrid, pvPerKwpTmy, TimeZone } from "@spark/engine";
+import { israelRegulation } from "@spark/regulation";
+import { asc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { audit } from "../../audit/audit";
-import { files } from "../../db/schema";
+import { designs, files } from "../../db/schema";
 import { attachment } from "../../export/xlsx";
 import { FILE_COLUMNS, fileDto, loadFile, putFile, readUpload } from "../../files/store";
 import { HttpError } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
-import { loadProjectContext } from "../designs/routes";
+import { weatherYear } from "../designs/evaluate";
+import { loadProjectContext, weatherFor } from "../designs/routes";
+import { loadCompanySettings } from "../settings/routes";
+import { todayInIsrael } from "../../util/today";
 import { insertMeterProfile, readMeterProfile } from "../load-profiles/routes";
 
 const UPLOAD_LIMIT = 15 * 1024 * 1024;
@@ -125,9 +130,57 @@ export function registerFileRoutes(app: FastifyInstance, deps: AppDeps, registry
     async ({ params, principal, req, tx }) =>
       tx(async (t) => {
         const f = await loadFile(t, params.id);
+        const [used] = await t
+          .select({ id: designs.id })
+          .from(designs)
+          .where(sql`${designs.input} ->> 'weatherFileId' = ${f.id}`)
+          .limit(1);
+        if (used) throw new HttpError(409, "FILE_IN_USE", "A design uses this weather file, so it is kept.");
         await t.delete(files).where(eq(files.id, f.id));
         await audit(t, principal, req.id, "delete", "file", f.id, { name: { from: f.name, to: null } });
         return undefined;
+      }),
+  );
+
+  route(
+    {
+      method: "GET",
+      url: "/v1/files/:id/weather",
+      summary:
+        "What an EPW weather file gives on the project's site (E-09): place, irradiance and expected kWh per kWp",
+      tag: "Files",
+      permission: "projects:read",
+      params: IdParams,
+    },
+    async ({ params, principal, tx }) =>
+      tx(async (t) => {
+        const f = await loadFile(t, params.id);
+        const { site } = await loadProjectContext(t, f.projectId);
+        const settings = await loadCompanySettings(t, principal.tenantId);
+        const w = weatherYear(await weatherFor(t, f.id, f.projectId));
+        const tilt = site?.pvTiltDeg ?? null;
+        const azimuth = site?.pvAzimuthDeg ?? null;
+        const p = settings.production;
+        const tz = TimeZone.of(israelRegulation().timezone);
+        const pv = pvPerKwpTmy(localYearGrid(tz, Number(todayInIsrael().slice(0, 4))), w, {
+          tiltDeg: tilt ?? p.defaultTiltDeg,
+          azimuthDeg: azimuth ?? p.defaultAzimuthDeg,
+          albedo: p.albedo,
+          noctC: p.noctC,
+          tempCoeffPerC: p.tempCoeffPerC,
+          systemLosses: p.systemLosses,
+        });
+        return {
+          place: w.place,
+          lat: w.lat,
+          lon: w.lon,
+          ghiKwhPerM2: Math.round(w.ghi.reduce((a, v) => a + v, 0) / 1000),
+          kwhPerKwp: Math.round(pv.reduce((a, v) => a + v, 0)),
+          tiltDeg: tilt ?? p.defaultTiltDeg,
+          azimuthDeg: azimuth ?? p.defaultAzimuthDeg,
+          orientation: tilt === null || azimuth === null ? ("default" as const) : ("site" as const),
+          companyYield: p.yieldKwhPerKwp,
+        };
       }),
   );
 

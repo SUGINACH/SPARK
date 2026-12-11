@@ -26,6 +26,12 @@ const GROUPS: { title: MessageKey; note?: MessageKey; fields: FieldDef[] }[] = [
       { section: "production", key: "pvDegradationAnnual", label: "company.pvDegradation", pct: true },
       { section: "production", key: "shapeExponent", label: "company.shape" },
       { section: "production", key: "m2PerKwp", label: "company.m2PerKwp" },
+      { section: "production", key: "systemLosses", label: "company.systemLosses", pct: true },
+      { section: "production", key: "noctC", label: "company.noct" },
+      { section: "production", key: "tempCoeffPerC", label: "company.tempCoeff", pct: true },
+      { section: "production", key: "albedo", label: "company.albedo", pct: true },
+      { section: "production", key: "defaultTiltDeg", label: "company.defaultTilt" },
+      { section: "production", key: "defaultAzimuthDeg", label: "company.defaultAzimuth" },
     ],
   },
   {

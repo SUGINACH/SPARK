@@ -37,6 +37,8 @@ function siteDto(r: SiteRow) {
     lat: r.lat,
     lon: r.lon,
     roofAreaM2: r.roofAreaM2,
+    pvTiltDeg: r.pvTiltDeg,
+    pvAzimuthDeg: r.pvAzimuthDeg,
     connectionAmps: r.connectionAmps,
     existingKwp: r.existingKwp,
     tariffPlan: r.tariffPlan,

@@ -1,4 +1,10 @@
-import type { CatalogItemDto, LoadEstimateDto, LoadProfileDto, PriceListDto } from "@spark/api-client";
+import type {
+  CatalogItemDto,
+  FileDto,
+  LoadEstimateDto,
+  LoadProfileDto,
+  PriceListDto,
+} from "@spark/api-client";
 import {
   bomChecks,
   DesignRequest,
@@ -20,6 +26,7 @@ import {
   sourceValue,
   type LoadChoices,
 } from "../lib/load-source";
+import { ProductionSource } from "./production-source";
 import { BomEditor, itemFacts, lineKey, type BomDraft, type BomDraftLine } from "./bom";
 
 type CostMode = "bom" | "manual";
@@ -170,6 +177,8 @@ export function DesignForm({
   defaultName,
   profiles = [],
   estimates = [],
+  files = [],
+  companyYield = null,
   catalog,
   roofAreaM2 = null,
   onSubmit,
@@ -181,6 +190,10 @@ export function DesignForm({
   profiles?: LoadProfileDto[];
   /** Consumption estimates saved on the project. */
   estimates?: LoadEstimateDto[];
+  /** The project's files: its EPW weather files can give the production (E-09). */
+  files?: FileDto[];
+  /** The company's yield, kWh per kWp, for the production choice. */
+  companyYield?: number | null;
   /** The catalog for a bill of quantities; without it the investment is entered as amounts. */
   catalog?: DesignCatalog;
   /** The site's roof area, for the roof check. */
@@ -191,6 +204,7 @@ export function DesignForm({
   const { t } = useApp();
   const usable = !!catalog && catalog.items.some((i) => i.active && i.price);
   const [d, setD] = useState<Draft>(() => draftFrom(initial, defaultName, { profiles, estimates }, usable));
+  const [weatherFileId, setWeatherFileId] = useState(initial?.weatherFileId ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -217,6 +231,7 @@ export function DesignForm({
     const common = {
       name: d.name,
       load: loadFromSource(d.source, num(d.annualKwh), d.propertyType),
+      ...(weatherFileId ? { weatherFileId } : {}),
       system: { kwp, batteryKwh: battery },
       metering: d.metering,
       fitTrack: d.fitTrack,
@@ -282,6 +297,12 @@ export function DesignForm({
         value={d.name}
         onChange={(e) => set("name", e.target.value)}
         error={errors.name}
+      />
+      <ProductionSource
+        files={files}
+        value={weatherFileId}
+        onChange={setWeatherFileId}
+        companyYield={companyYield}
       />
       {profiles.length + estimates.length > 0 ? (
         <SelectField

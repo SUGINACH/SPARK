@@ -27,6 +27,7 @@ export * from "./profiles/synthesize";
 export * from "./profiles/unify";
 export * from "./profiles/base-year";
 export * from "./pv/sine";
+export * from "./pv/tmy";
 
 export * from "./analysis/stats";
 export * from "./analysis/analyze";

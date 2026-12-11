@@ -1,4 +1,4 @@
-import type { JobDto, LoadEstimateDto, LoadProfileDto } from "@spark/api-client";
+import type { FileDto, JobDto, LoadEstimateDto, LoadProfileDto } from "@spark/api-client";
 import {
   MAX_SIZING_CANDIDATES,
   MeteringModel,
@@ -26,6 +26,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { AssumptionList } from "../components/assumptions";
+import { ProductionSource } from "./production-source";
 import { errorMessage, fieldErrors, useApp } from "../lib/context";
 import {
   isEstimateSource,
@@ -65,6 +66,7 @@ export function SizingPage() {
     queryKey: ["load-estimates", projectId],
     queryFn: () => api.loadEstimates.list(projectId),
   });
+  const projectFiles = useQuery({ queryKey: ["files", projectId], queryFn: () => api.files.list(projectId) });
   const again = useQuery({
     queryKey: ["job", againId],
     queryFn: () => api.jobs.get(againId!),
@@ -101,6 +103,8 @@ export function SizingPage() {
             projectId={projectId}
             profiles={profiles.data?.items ?? []}
             estimates={estimates.data?.items ?? []}
+            files={projectFiles.data?.items ?? []}
+            companyYield={settings.data?.production.yieldKwhPerKwp ?? null}
             roofAreaM2={site?.roofAreaM2 ?? null}
             m2PerKwp={m2PerKwp}
             {...(again.data ? { initial: again.data.input } : {})}
@@ -131,6 +135,8 @@ function SizingForm({
   projectId,
   profiles,
   estimates = [],
+  files = [],
+  companyYield = null,
   roofAreaM2,
   m2PerKwp,
   initial,
@@ -139,6 +145,8 @@ function SizingForm({
   projectId: string;
   profiles: LoadProfileDto[];
   estimates?: LoadEstimateDto[];
+  files?: FileDto[];
+  companyYield?: number | null;
   roofAreaM2: number | null;
   m2PerKwp: number | null;
   /** A previous run's input, to change and run again. */
@@ -151,6 +159,7 @@ function SizingForm({
   const load = initial?.load;
   const [d, setD] = useState(() => ({
     source: sourceValue(load, { profiles, estimates }, !initial),
+    weatherFileId: initial?.weatherFileId ?? "",
     annualKwh: load?.kind === "annual" ? str(load.annualKwh) : "",
     propertyType: loadPropertyType(load),
     metering: initial?.metering ?? "selfConsumptionSurplus",
@@ -180,6 +189,7 @@ function SizingForm({
   const withStorage = storageMax > 0;
   const candidate = {
     load: loadFromSource(d.source, num(d.annualKwh), d.propertyType),
+    ...(d.weatherFileId ? { weatherFileId: d.weatherFileId } : {}),
     metering: d.metering,
     fitTrack: d.fitTrack,
     urbanPremium: d.urbanPremium,
@@ -272,6 +282,12 @@ function SizingForm({
     <form className="sp-form sizing-form" onSubmit={submit} noValidate>
       <fieldset className="settings-group">
         <legend>{t.t("sizing.load")}</legend>
+        <ProductionSource
+          files={files}
+          value={d.weatherFileId}
+          onChange={(v) => set("weatherFileId", v)}
+          companyYield={companyYield}
+        />
         {profiles.length + estimates.length > 0 ? (
           <SelectField
             label={t.t("designs.loadSource")}

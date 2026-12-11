@@ -1040,6 +1040,12 @@ alter table proposal_events add constraint proposal_events_kind_check check (kin
   ('created','versionCreated','submitted','approved','linkCreated','linkRevoked','viewed','signed','declined','otpSent'));
 `;
 
+// E-09: the modules' orientation on a site, for production from a typical year
+const m0017 = String.raw`
+alter table sites add column pv_tilt_deg double precision check (pv_tilt_deg between 0 and 90);
+alter table sites add column pv_azimuth_deg double precision check (pv_azimuth_deg between 0 and 360);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1057,6 +1063,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0014_files_intake", sql: m0014 },
   { id: "0015_job_queue", sql: m0015 },
   { id: "0016_signature_otp", sql: m0016 },
+  { id: "0017_site_orientation", sql: m0017 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */

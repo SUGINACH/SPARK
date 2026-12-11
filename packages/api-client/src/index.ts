@@ -467,6 +467,19 @@ export interface SearchResults {
   proposals: { id: string; number: string; status: ProposalStatus | null; customerName: string }[];
 }
 
+/** A typical year on the project's site (E-09). */
+export interface WeatherSummary {
+  place: string;
+  lat: number;
+  lon: number;
+  ghiKwhPerM2: number;
+  kwhPerKwp: number;
+  tiltDeg: number;
+  azimuthDeg: number;
+  orientation: "site" | "default";
+  companyYield: number;
+}
+
 /** A file of a project (B-06). */
 export interface FileDto {
   id: string;
@@ -983,6 +996,8 @@ export function createApiClient(options: ClientOptions) {
         request<FileDto>("POST", `/v1/projects/${projectId}/files`, input),
       content: (id: string) => requestBlob(`/v1/files/${id}/content`),
       remove: (id: string) => request<void>("DELETE", `/v1/files/${id}`),
+      /** What an EPW weather file gives on the project's site (E-09). */
+      weather: (id: string) => request<WeatherSummary>("GET", `/v1/files/${id}/weather`),
       /** Reads a stored CSV or XLSX meter export into a meter file of the project. */
       importMeter: (
         id: string,

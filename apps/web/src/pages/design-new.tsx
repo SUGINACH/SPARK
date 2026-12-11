@@ -39,6 +39,8 @@ export function DesignNewPage() {
     queryKey: ["load-estimates", projectId],
     queryFn: () => api.loadEstimates.list(projectId),
   });
+  const projectFiles = useQuery({ queryKey: ["files", projectId], queryFn: () => api.files.list(projectId) });
+  const companySettings = useQuery({ queryKey: ["company-settings"], queryFn: api.settings.company });
   const source = useQuery({
     queryKey: ["design", from],
     queryFn: () => api.designs.get(from!),
@@ -125,6 +127,8 @@ export function DesignNewPage() {
           key={base?.id ?? (seed ? `sizing-${sizingId}-${pick}` : "new")}
           profiles={profiles.data?.items ?? []}
           estimates={estimates.data?.items ?? []}
+          files={projectFiles.data?.items ?? []}
+          companyYield={companySettings.data?.production.yieldKwhPerKwp ?? null}
           {...(base ? { initial: base.input } : seed ? { initial: seed } : {})}
           // a string parameter: a saved name must not carry the directional marks used around numbers
           defaultName={

@@ -6,13 +6,14 @@ import {
   type DesignSummary,
   LoadEstimateData,
 } from "@spark/domain";
-import { designSensitivity, ENGINE_VERSION, type SensitivityMetrics } from "@spark/engine";
+import { designSensitivity, ENGINE_VERSION, type SensitivityMetrics, parseEpw } from "@spark/engine";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
 import type { Tx } from "../../db/database";
 import {
   customers,
+  files,
   designs,
   loadEstimates,
   loadProfiles,
@@ -30,6 +31,7 @@ import {
   evaluateProjectDesign,
   prepareProjectDesign,
   type DesignContext,
+  type WeatherContext,
   type StoredDesignResult,
 } from "./evaluate";
 import { regulationFor } from "../../util/regulation";
@@ -93,6 +95,8 @@ export function designContext(
           locality: site.locality,
           address: site.address,
           existingKwp: site.existingKwp,
+          pvTiltDeg: site.pvTiltDeg,
+          pvAzimuthDeg: site.pvAzimuthDeg,
           tariffPlan: site.tariffPlan,
         }
       : null,
@@ -103,6 +107,42 @@ export function designContext(
 
 /** What a design's load refers to: a saved meter file or a consumption estimate of the same project. */
 export async function loadContextFor(
+  tx: Tx,
+  input: Pick<DesignInputParsed, "load"> & { weatherFileId?: string | undefined },
+  projectId: string,
+): Promise<Pick<DesignContext, "meter" | "estimate" | "weather">> {
+  const weather = input.weatherFileId ? await weatherFor(tx, input.weatherFileId, projectId) : undefined;
+  const load = await loadOnlyFor(tx, input, projectId);
+  return weather ? { ...load, weather } : load;
+}
+
+/** A typical year from an EPW file of the project (E-09), as plain arrays. */
+export async function weatherFor(tx: Tx, fileId: string, projectId: string): Promise<WeatherContext> {
+  const [f] = await tx.select().from(files).where(eq(files.id, fileId));
+  if (!f || f.projectId !== projectId) {
+    throw new HttpError(400, "INVALID_WEATHER_FILE", "The weather file does not belong to this project.");
+  }
+  let w;
+  try {
+    w = parseEpw(new TextDecoder("utf-8").decode(new Uint8Array(f.data)));
+  } catch (e) {
+    throw new HttpError(400, "INVALID_WEATHER_FILE", e instanceof Error ? e.message : "Not an EPW file.");
+  }
+  const round = (a: Float32Array) => Array.from(a, (v) => Math.round(v * 10) / 10);
+  return {
+    name: f.name,
+    place: w.place,
+    lat: w.lat,
+    lon: w.lon,
+    tzHours: w.tzHours,
+    ghi: round(w.ghi),
+    dni: round(w.dni),
+    dhi: round(w.dhi),
+    tempC: round(w.tempC),
+  };
+}
+
+async function loadOnlyFor(
   tx: Tx,
   input: Pick<DesignInputParsed, "load">,
   projectId: string,

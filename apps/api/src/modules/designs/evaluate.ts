@@ -21,6 +21,8 @@ import {
   type EngineWarning,
   type HourGrid,
   type HourlySeries,
+  pvPerKwpTmy,
+  type WeatherYear,
 } from "@spark/engine";
 import { israelLocalities } from "@spark/regulation";
 import type { BomComponents } from "./bom";
@@ -45,8 +47,23 @@ export interface Assumption {
     | "BATTERY_POWER"
     | "PANELS_FROM_CATALOG"
     | "LOAD_INVENTORY"
-    | "LOAD_BILLS";
+    | "LOAD_BILLS"
+    | "PV_TMY"
+    | "PV_ORIENTATION_SITE"
+    | "PV_ORIENTATION_DEFAULT";
   params?: Record<string, string | number>;
+}
+
+export interface WeatherContext {
+  name: string;
+  place: string;
+  lat: number;
+  lon: number;
+  tzHours: number;
+  ghi: number[];
+  dni: number[];
+  dhi: number[];
+  tempC: number[];
 }
 
 export interface DesignContext {
@@ -63,6 +80,8 @@ export interface DesignContext {
     address: string | null;
     existingKwp: number;
     tariffPlan: unknown;
+    pvTiltDeg?: number | null;
+    pvAzimuthDeg?: number | null;
   } | null;
   settings: CompanySettings;
   /** Today in Israel (YYYY-MM-DD): the base year of the profile and the default request date. */
@@ -71,6 +90,8 @@ export interface DesignContext {
   meter?: { name: string; startHour: number; hourly: readonly (number | null)[] };
   /** The saved consumption estimate, for designs whose load is "estimate". */
   estimate?: { name: string; data: LoadEstimateData };
+  /** A typical year read from the design's EPW file (E-09); plain arrays, so a job can carry it as JSON. */
+  weather?: WeatherContext;
   /**
    * Investment the replacement costs are a share of, when it differs from the design's (a proposal's
    * discount lowers today's price, not the price of an inverter in year 14).
@@ -225,12 +246,41 @@ export function prepareProjectDesign(input: DesignInputParsed, c: DesignContext)
     };
   }
 
-  const pvPerKwp = pvPerKwpSine(grid, tz, {
-    annualKwhPerKwp: s.production.yieldKwhPerKwp,
-    monthlyFactors: PROTOTYPE_MONTHLY_FACTORS,
-    shapeExponent: s.production.shapeExponent,
-    location,
-  });
+  let pvPerKwp: Float64Array;
+  if (c.weather) {
+    // production from a typical year (E-09): the file's irradiance on the site's modules
+    const tilt = c.site?.pvTiltDeg ?? null;
+    const azimuth = c.site?.pvAzimuthDeg ?? null;
+    const system = {
+      tiltDeg: tilt ?? s.production.defaultTiltDeg,
+      azimuthDeg: azimuth ?? s.production.defaultAzimuthDeg,
+      albedo: s.production.albedo,
+      noctC: s.production.noctC,
+      tempCoeffPerC: s.production.tempCoeffPerC,
+      systemLosses: s.production.systemLosses,
+    };
+    pvPerKwp = pvPerKwpTmy(grid, weatherYear(c.weather), system);
+    assumptions.push({
+      code: "PV_TMY",
+      params: {
+        name: c.weather.name,
+        place: c.weather.place,
+        kwhPerKwp: Math.round(pvPerKwp.reduce((a, v) => a + v, 0)),
+        losses: String(Math.round(system.systemLosses * 100)),
+      },
+    });
+    assumptions.push({
+      code: tilt === null || azimuth === null ? "PV_ORIENTATION_DEFAULT" : "PV_ORIENTATION_SITE",
+      params: { tilt: String(system.tiltDeg), azimuth: String(system.azimuthDeg) },
+    });
+  } else {
+    pvPerKwp = pvPerKwpSine(grid, tz, {
+      annualKwhPerKwp: s.production.yieldKwhPerKwp,
+      monthlyFactors: PROTOTYPE_MONTHLY_FACTORS,
+      shapeExponent: s.production.shapeExponent,
+      location,
+    });
+  }
 
   const existingKwp = c.site?.existingKwp ?? 0;
   let existingPv: Float64Array | undefined;
@@ -392,5 +442,19 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
       profile,
       settings: s,
     },
+  };
+}
+
+/** The engine's weather year from the context's plain arrays. */
+export function weatherYear(w: WeatherContext): WeatherYear {
+  return {
+    lat: w.lat,
+    lon: w.lon,
+    tzHours: w.tzHours,
+    place: w.place,
+    ghi: Float32Array.from(w.ghi),
+    dni: Float32Array.from(w.dni),
+    dhi: Float32Array.from(w.dhi),
+    tempC: Float32Array.from(w.tempC),
   };
 }

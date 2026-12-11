@@ -21,6 +21,8 @@ import { toBase64 } from "../lib/files";
 
 /** Accepted by the server: PDF, photos, and IEC meter exports. */
 export const FILE_ACCEPT = ".pdf,.csv,.xlsx,.txt,image/jpeg,image/png,image/webp,image/heic,.heic";
+/** The team may also add an EPW weather file of a typical year (E-09). */
+const STAFF_FILE_ACCEPT = `${FILE_ACCEPT},.epw`;
 
 export const sizeLabel = (bytes: number) =>
   bytes >= 1024 * 1024
@@ -87,7 +89,7 @@ export function ProjectFiles({ projectId, canEdit }: { projectId: string; canEdi
       <input
         ref={input}
         type="file"
-        accept={FILE_ACCEPT}
+        accept={STAFF_FILE_ACCEPT}
         className="sp-visually-hidden"
         aria-label={t.t("files.upload")}
         onChange={(e) => {
