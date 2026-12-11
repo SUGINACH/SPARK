@@ -18,6 +18,8 @@ await build({
     // JOBS_MODE=worker: background work in its own processes (B-07)
     worker: "src/worker.ts",
     migrate: "src/db/migrate-cli.ts",
+    // onboarding: a company and its first owner's invitation (docs/guide/admin.md)
+    "create-company": "src/admin/create-company-cli.ts",
     seed: "src/dev/seed.ts",
     // worker threads load it next to server.mjs (src/jobs/runner.ts)
     "job-worker": "src/jobs/job-worker.ts",

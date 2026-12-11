@@ -10,6 +10,7 @@
     "build": "node build.mjs",
     "start": "node dist/server.mjs",
     "migrate": "tsx src/db/migrate-cli.ts",
+    "create-company": "tsx src/admin/create-company-cli.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "seed:dev": "tsx src/dev/seed.ts",

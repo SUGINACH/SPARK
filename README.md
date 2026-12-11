@@ -10,6 +10,10 @@
 
 | מסמך | תוכן |
 |---|---|
+| [`docs/guide/user.md`](docs/guide/user.md) | מדריך למשתמש: מליד ועד הצעה חתומה |
+| [`docs/guide/admin.md`](docs/guide/admin.md) | מדריך למנהל המערכת: התקנה, חברה חדשה, תצורה, פרטיות וניטור |
+| [`docs/guide/api.md`](docs/guide/api.md) | מדריך ל-API: כניסה, שגיאות, מוסכמות ודוגמה |
+| [`docs/methods/calculation-methods.md`](docs/methods/calculation-methods.md) | שיטות החישוב, לציבור |
 | [`docs/product/`](docs/product/README.md) | אפיון, תכנית בנייה, תכנית עבודה, ודוח אימות חישובים |
 | [`docs/PLAN.md`](docs/PLAN.md) | מצב התכנית |
 | [`docs/decisions.md`](docs/decisions.md) | החלטות המוצר D-01..D-15 |
@@ -21,13 +25,15 @@
 <div dir="ltr">
 
 ```text
-apps/       web, api, worker, desktop (Tauri), mobile (Capacitor)
+apps/       web (React), api (Fastify; also the background worker: dist/worker.mjs)
 packages/   engine, engine-lite, domain, regulation, ui, i18n, api-client, templates
-tools/      golden (reference values), legacy-import
-docs/       product, adr, security, external
+tools/      golden (reference values)
+docs/       guide, methods, product, adr, security, privacy, external
 ```
 
 </div>
+
+אפליקציות שולחן העבודה והטלפון (Tauri ו-Capacitor) מתוכננות לשלב 5, ודורשות מכונות בנייה וחשבונות בחנויות. עד אז, אפליקציית הרשת מותאמת לטלפון.
 
 ## הרצה
 

@@ -27,6 +27,7 @@ pnpm --filter @spark/api dev          # http://localhost:8080 ; OpenAPI at /open
 1. מנהל המסד יוצר את התפקידים פעם אחת: `scripts/postgres-roles.sql` (`spark_owner` מריץ מיגרציות, `spark_app` הוא השרת, ושניהם בלי `BYPASSRLS`).
 2. המיגרציות רצות בתפקיד `spark_owner`: `DATABASE_URL=postgres://spark_owner@… pnpm --filter @spark/api migrate` (או `node dist/migrate.mjs` מתוך הבנייה).
 3. השרת מתחבר בתפקיד `spark_app` עם `DB_ASSUME_ROLE=false`. התפקיד אינו הבעלים של הטבלאות, ולכן RLS חל על כל שאילתה.
+4. חברה חדשה נוצרת בתפקיד `spark_owner`: `node dist/create-company.mjs --name "…" --owner-email …` (או `pnpm --filter @spark/api create-company …`). הפקודה מדפיסה קישור הזמנה לבעלים הראשון (`docs/guide/admin.md`).
 
 כל בדיקות ה-API רצות גם מול PostgreSQL אמיתי עם התפקידים האלה (ב-CI: PostgreSQL 16):
 

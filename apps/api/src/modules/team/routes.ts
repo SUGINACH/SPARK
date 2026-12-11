@@ -1,4 +1,11 @@
-import { InvitationInput, InvitationToken, MemberPatch, MemberTransfer, Role } from "@spark/domain";
+import {
+  INVITATION_DAYS,
+  InvitationInput,
+  InvitationToken,
+  MemberPatch,
+  MemberTransfer,
+  Role,
+} from "@spark/domain";
 import { createTranslator } from "@spark/i18n";
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -28,7 +35,6 @@ const he = createTranslator("he");
  * member's projects to a colleague; and the companies a signed-in person belongs to (IAM-04).
  */
 
-const INVITATION_DAYS = 7;
 const UserParams = z.object({ userId: z.uuid() });
 
 type InvitationRow = typeof invitations.$inferSelect;

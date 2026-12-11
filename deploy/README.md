@@ -37,6 +37,8 @@ docker compose run --rm seed               # prints a company id and a dev token
 | תשתית | חשבון ענן ואזור (ברירת מחדל מומלצת: AWS il-central-1), PostgreSQL מנוהל עם גיבויים, TLS, וניהול סודות |
 | תפעול | ניטור, התראות ויעדי שירות (H-06), ונוהל שחזור (H-05) |
 
+חברה נוצרת בפקודה `create-company`, שמזמינה את הבעלים הראשון (`docs/guide/admin.md`).
+
 התמונות עצמן מוכנות לייצור: `apps/api/Dockerfile` (רץ כמשתמש לא מורשה, עם בדיקת בריאות) ו-`apps/web/Dockerfile`. משתני הסביבה של השרת מפורטים ב-`apps/api/README.md`.
 
 ## בדיקה ב-CI

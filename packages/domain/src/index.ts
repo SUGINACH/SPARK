@@ -74,6 +74,9 @@ const RoleSet = z
   .max(Role.options.length)
   .transform((roles) => Role.options.filter((r) => roles.includes(r)));
 
+/** How long an invitation link works (IAM-06). */
+export const INVITATION_DAYS = 7;
+
 /** An invitation to join the company (IAM-06): the link works only for this email. */
 export const InvitationInput = z.object({
   email: z
