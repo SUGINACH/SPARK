@@ -5,6 +5,7 @@ import { buildHourContext, Season } from "../src/context/hour-context";
 import { propertyType, PROPERTY_TYPES } from "../src/profiles/property-types";
 import {
   kwhFromBill,
+  profileFromBills,
   profileFromInventory,
   profileFromMatrix,
   profileFromTotal,
@@ -155,5 +156,70 @@ describe("PV sine model (CALC-10, V-34)", () => {
     expect(day[22]).toBe(0);
     const peakHour = day.indexOf(Math.max(...day));
     expect([12, 13]).toContain(peakHour); // ≈ 12:40 IDT solar noon
+  });
+});
+
+describe("bills and overnight schedules (DAT-06, CALC-05)", () => {
+  const home = propertyType("private_home");
+  const monthSum = (values: Float64Array, months: number[]) => {
+    let s = 0;
+    for (let i = 0; i < values.length; i++) if (months.includes(ctx.month[i]!)) s += values[i]!;
+    return s;
+  };
+
+  it("makes each bimonthly bill sum to its kWh, and scales the unbilled months by the billed ratio", () => {
+    const periods = [
+      { months: [1, 2], kwh: 1400 },
+      { months: [7, 8], kwh: 2100 },
+    ];
+    const r = profileFromBills(ctx, periods, home);
+    expect(monthSum(r.series.values, [1, 2])).toBeCloseTo(1400, 6);
+    expect(monthSum(r.series.values, [7, 8])).toBeCloseTo(2100, 6);
+    expect(r.coveredMonths).toEqual([1, 2, 7, 8]);
+    expect(r.warnings.map((w) => w.code)).toContain("BILLS_PARTIAL_YEAR");
+    // an unbilled month keeps the typical shape: its ratio to the typical profile is the billed ratio
+    const typical = profileFromTotal(ctx, 1000, home).series.values;
+    const ratio = (m: number[]) => monthSum(r.series.values, m) / monthSum(typical, m);
+    const billedRatio = 3500 / (monthSum(typical, [1, 2]) + monthSum(typical, [7, 8]));
+    expect(ratio([4])).toBeCloseTo(billedRatio, 6);
+    expect(ratio([11])).toBeCloseTo(billedRatio, 6);
+  });
+
+  it("matches twelve monthly bills exactly, and refuses overlapping or empty bills", () => {
+    const periods = Array.from({ length: 12 }, (_, k) => ({ months: [k + 1], kwh: 300 + 10 * k }));
+    const r = profileFromBills(ctx, periods, home);
+    for (const p of periods) expect(monthSum(r.series.values, [...p.months])).toBeCloseTo(p.kwh, 6);
+    expect(r.warnings.map((w) => w.code)).not.toContain("BILLS_PARTIAL_YEAR");
+    expect(() =>
+      profileFromBills(
+        ctx,
+        [
+          { months: [1, 2], kwh: 1 },
+          { months: [2], kwh: 1 },
+        ],
+        home,
+      ),
+    ).toThrow(/distinct months/);
+    expect(() => profileFromBills(ctx, [{ months: [3], kwh: 0 }], home)).toThrow(/no consumption/);
+  });
+
+  it("runs a schedule past midnight when it ends before it starts", () => {
+    const s = profileFromInventory(ctx, [
+      {
+        name: "night chiller",
+        watts: 1000,
+        quantity: 1,
+        dutyFactor: 1,
+        schedule: { days: [0, 1, 2, 3, 4, 5, 6], fromHour: 22, toHour: 6 },
+      },
+    ]);
+    let on = 0;
+    for (let i = 0; i < s.values.length; i++) {
+      const h = ctx.hour[i]!;
+      const expected = h >= 22 || h < 6 ? 1 : 0;
+      expect(s.values[i]).toBe(expected);
+      on += s.values[i]!;
+    }
+    expect(on).toBeCloseTo(8 * 365, 6);
   });
 });

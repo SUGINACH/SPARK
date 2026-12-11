@@ -267,10 +267,12 @@ function Results({ d }: { d: DesignDetail }) {
                 <dd>{t.t("common.yes")}</dd>
               </div>
             ) : null}
-            <div>
-              <dt>{t.t("designs.propertyType")}</dt>
-              <dd>{t.t(`propertyType.${d.input.load.propertyType}` as MessageKey)}</dd>
-            </div>
+            {"propertyType" in d.input.load ? (
+              <div>
+                <dt>{t.t("designs.propertyType")}</dt>
+                <dd>{t.t(`propertyType.${d.input.load.propertyType}` as MessageKey)}</dd>
+              </div>
+            ) : null}
             {d.input.load.kind === "annual" ? (
               <div>
                 <dt>{t.t("designs.annualKwh")}</dt>
@@ -279,7 +281,7 @@ function Results({ d }: { d: DesignDetail }) {
             ) : (
               <div>
                 <dt>{t.t("designs.loadSource")}</dt>
-                <dd>{t.t("profiles.title")}</dd>
+                <dd>{t.t(d.input.load.kind === "estimate" ? "estimates.title" : "profiles.title")}</dd>
               </div>
             )}
             <div>

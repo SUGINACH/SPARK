@@ -16,6 +16,7 @@ import { registerCustomerRoutes } from "./modules/customers/routes";
 import { registerDesignRoutes } from "./modules/designs/routes";
 import { registerEngineRoutes } from "./modules/engine/routes";
 import { registerLoadProfileRoutes } from "./modules/load-profiles/routes";
+import { registerLoadEstimateRoutes } from "./modules/load-estimates/routes";
 import { registerPortalRoutes } from "./modules/proposals/portal";
 import { registerCatalogImportRoutes } from "./modules/catalog/import-routes";
 import { registerCatalogRoutes } from "./modules/catalog/routes";
@@ -160,6 +161,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerSettingsRoutes(app, deps, registry);
   registerDesignRoutes(app, deps, registry);
   registerLoadProfileRoutes(app, deps, registry);
+  registerLoadEstimateRoutes(app, deps, registry);
   registerProposalRoutes(app, deps, registry);
   registerPortalRoutes(app, deps, registry);
   registerTeamRoutes(app, deps, registry);

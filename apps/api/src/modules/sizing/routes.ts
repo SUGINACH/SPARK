@@ -7,7 +7,7 @@ import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import type { JobRunner } from "../../jobs/runner";
 import { todayInIsrael } from "../../util/today";
-import { designContext, loadProjectContext, meterFor } from "../designs/routes";
+import { designContext, loadProjectContext, loadContextFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 
 type JobRow = typeof jobs.$inferSelect;
@@ -76,10 +76,10 @@ export function registerSizingRoutes(app: FastifyInstance, deps: AppDeps, regist
           throw new HttpError(429, "TOO_MANY_JOBS", "Wait for a running calculation to finish.");
         }
         const settings = await loadCompanySettings(t, principal.tenantId);
-        const meter = await meterFor(t, body, project.id);
+        const loadCtx = await loadContextFor(t, body, project.id);
         const context = {
           ...designContext(customer, site, settings, todayInIsrael()),
-          ...(meter ? { meter } : {}),
+          ...loadCtx,
         };
         const [row] = await t
           .insert(jobs)

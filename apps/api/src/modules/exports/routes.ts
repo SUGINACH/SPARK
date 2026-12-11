@@ -6,7 +6,7 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
-import { catalogItems, loadProfiles, priceLists, prices } from "../../db/schema";
+import { catalogItems, loadEstimates, loadProfiles, priceLists, prices } from "../../db/schema";
 import { catalogWorkbook } from "../../export/catalog-workbook";
 import { notFound } from "../../http/errors";
 import { todayInIsrael } from "../../util/today";
@@ -67,6 +67,12 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
             .from(loadProfiles)
             .where(eq(loadProfiles.id, input.load.profileId));
           meterName = p?.name ?? null;
+        } else if (input.load.kind === "estimate") {
+          const [e] = await t
+            .select({ name: loadEstimates.name })
+            .from(loadEstimates)
+            .where(eq(loadEstimates.id, input.load.estimateId));
+          meterName = e?.name ?? null;
         }
         const sheets = designWorkbook(he, {
           name: d.name,

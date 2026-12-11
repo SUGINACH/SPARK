@@ -17,7 +17,7 @@ import { sha256 } from "../../util/hash";
 import { todayInIsrael } from "../../util/today";
 import { componentsFromBom, type StoredBom } from "../designs/bom";
 import { evaluateProjectDesign, type StoredDesignResult } from "../designs/evaluate";
-import { designContext, loadDesign, loadProjectContext, meterFor } from "../designs/routes";
+import { designContext, loadDesign, loadProjectContext, loadContextFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 import { loadTemplate } from "../templates/routes";
 
@@ -184,7 +184,7 @@ export async function buildVersion(
   let result = stored;
   if (input.discountPct > 0) {
     const f = 1 - input.discountPct;
-    const meter = await meterFor(t, designInput, projectId);
+    const loadCtx = await loadContextFor(t, designInput, projectId);
     const evaluated = evaluateProjectDesign(
       {
         ...designInput,
@@ -196,7 +196,7 @@ export async function buildVersion(
       },
       {
         ...designContext(customer, site, stored.settings ?? settings, todayInIsrael(design.createdAt)),
-        ...(meter ? { meter } : {}),
+        ...loadCtx,
         replacementBaseExVat: { pv: designInput.capexExVat.pv, storage: designInput.capexExVat.storage },
         components: componentsFromBom(bom),
       },

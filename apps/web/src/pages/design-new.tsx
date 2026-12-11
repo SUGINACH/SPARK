@@ -35,6 +35,10 @@ export function DesignNewPage() {
     queryKey: ["load-profiles", projectId],
     queryFn: () => api.loadProfiles.list(projectId),
   });
+  const estimates = useQuery({
+    queryKey: ["load-estimates", projectId],
+    queryFn: () => api.loadEstimates.list(projectId),
+  });
   const source = useQuery({
     queryKey: ["design", from],
     queryFn: () => api.designs.get(from!),
@@ -120,6 +124,7 @@ export function DesignNewPage() {
           // a new form when the source design arrives, so it starts from it
           key={base?.id ?? (seed ? `sizing-${sizingId}-${pick}` : "new")}
           profiles={profiles.data?.items ?? []}
+          estimates={estimates.data?.items ?? []}
           {...(base ? { initial: base.input } : seed ? { initial: seed } : {})}
           // a string parameter: a saved name must not carry the directional marks used around numbers
           defaultName={

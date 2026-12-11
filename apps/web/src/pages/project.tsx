@@ -32,6 +32,7 @@ import {
 } from "../lib/files";
 import { STATUS_TONE } from "./proposal";
 import { ProposalForm } from "./proposal-form";
+import { LoadEstimatesSection } from "./estimates";
 
 const PATH: ProjectStage[] = [
   "lead",
@@ -64,6 +65,7 @@ export function ProjectPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["project", id] }),
   });
 
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   if (project.isLoading) return <Loading label={t.t("common.loading")} />;
   if (project.error || !project.data) return <Alert title={errorMessage(t, project.error)} />;
   const p = project.data;
@@ -111,6 +113,7 @@ export function ProjectPage() {
       </Section>
 
       <LoadProfiles projectId={p.id} />
+      <LoadEstimatesSection projectId={p.id} canEdit={!!me.data?.permissions.includes("projects:write")} />
 
       <Designs projectId={p.id} />
 

@@ -711,3 +711,16 @@
     overflow: auto;
   }
 }
+
+/* Consumption estimates (DAT-05): the days and months of a device line read as one field, not a nested box */
+.estimate-days {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.estimate-days > legend {
+  padding: 0;
+  margin-block-end: var(--sp-space-2);
+  font-weight: 600;
+}

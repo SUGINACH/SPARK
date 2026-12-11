@@ -64,6 +64,18 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("./pages/sizing")).SizingPage }),
       },
       {
+        path: "projects/:id/estimates/new",
+        lazy: async () => ({ Component: (await import("./pages/estimates")).EstimatePage }),
+      },
+      {
+        path: "estimates/:estimateId",
+        lazy: async () => ({ Component: (await import("./pages/estimates")).EstimatePage }),
+      },
+      {
+        path: "projects/:id/sources",
+        lazy: async () => ({ Component: (await import("./pages/sources")).SourcesPage }),
+      },
+      {
         path: "projects/:id/compare",
         lazy: async () => ({ Component: (await import("./pages/compare")).ComparePage }),
       },

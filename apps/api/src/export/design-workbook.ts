@@ -202,7 +202,15 @@ export function designWorkbook(t: Translator, d: DesignForExport): SheetSpec[] {
     [label("designs.fitTrack"), t.t(`designs.fitTrack.${input.fitTrack ?? "staircase"}` as MessageKey), null],
     [label("designs.holyBackup"), input.holyBackup ? t.t("common.yes") : t.t("common.no"), null],
     [label("designs.urbanPremium"), input.urbanPremium ? t.t("common.yes") : t.t("common.no"), null],
-    [label("designs.propertyType"), t.t(`propertyType.${input.load.propertyType}` as MessageKey), null],
+    ...("propertyType" in input.load
+      ? [
+          [
+            label("designs.propertyType"),
+            t.t(`propertyType.${input.load.propertyType}` as MessageKey),
+            null,
+          ] as Cell[],
+        ]
+      : []),
     input.load.kind === "annual"
       ? [label("designs.annualKwh"), { v: input.load.annualKwh, s: "int" }, null]
       : [label("designs.loadSource"), d.meterName ?? t.t("profiles.title"), null],

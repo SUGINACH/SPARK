@@ -275,7 +275,9 @@ export interface Device {
   /** Share of the active time the device actually draws power (0..1). */
   dutyFactor: number;
   schedule: {
+    /** Weekdays the device runs on: 0 = Sunday … 6 = Saturday. */
     days: number[];
+    /** Local hours [fromHour, toHour). When fromHour > toHour the range runs past midnight (22 → 6). */
     fromHour: number;
     toHour: number;
     months?: number[];
@@ -302,11 +304,73 @@ export function profileFromInventory(
       const h = ctx.hour[i]!;
       const s = d.schedule;
       if (!s.days.includes(ctx.weekday[i]!)) continue;
-      if (h < s.fromHour || h >= s.toHour) continue;
+      const on = s.fromHour < s.toHour ? h >= s.fromHour && h < s.toHour : h >= s.fromHour || h < s.toHour;
+      if (!on) continue;
       if (s.months && !s.months.includes(ctx.month[i]!)) continue;
       if (s.offOnHolyDays && (ctx.weekday[i] === 6 || isYomTov(ctx.day[i]!))) continue;
       values[i]! += kw;
     }
   }
   return { startHour: ctx.grid.startHour, length: ctx.grid.length, values };
+}
+
+/** Consumption of one billing period: the months it covers (1–12) and its kWh. */
+export interface BillPeriod {
+  months: readonly number[];
+  kwh: number;
+}
+
+/**
+ * Bills (DAT-06): the typical profile of the property type, scaled so that each billing period (a month, or
+ * two months on a bimonthly bill) sums to its kWh. Months that no bill covers keep the typical shape, scaled by
+ * the ratio of the billed kWh to the typical kWh of the billed months.
+ */
+export function profileFromBills(
+  ctx: HourContext,
+  periods: readonly BillPeriod[],
+  dist: PropertyTypeDistribution,
+  options: IpfOptions = {},
+): SynthesisResult & { coveredMonths: number[] } {
+  const seen = new Set<number>();
+  for (const p of periods) {
+    if (!(p.kwh >= 0) || !Number.isFinite(p.kwh) || p.months.length === 0)
+      throw new EngineError("INVALID_INPUT", "A billing period needs months and a kWh amount.");
+    for (const m of p.months) {
+      if (!Number.isInteger(m) || m < 1 || m > 12 || seen.has(m))
+        throw new EngineError("INVALID_INPUT", "Billing periods must cover distinct months 1–12.");
+      seen.add(m);
+    }
+  }
+  const billed = periods.reduce((a, p) => a + p.kwh, 0);
+  if (billed <= 0) throw new EngineError("INVALID_INPUT", "The bills have no consumption.");
+  // the typical shape at an annual total extrapolated from the billed months
+  const shape = profileFromTotal(ctx, (billed * 12) / seen.size, dist, options);
+  const byMonth = new Float64Array(13);
+  for (let i = 0; i < ctx.grid.length; i++) byMonth[ctx.month[i]!]! += shape.series.values[i]!;
+  const scale = new Float64Array(13);
+  let typicalBilled = 0;
+  for (const p of periods) {
+    const typical = p.months.reduce((a, m) => a + byMonth[m]!, 0);
+    if (typical <= 0) throw new EngineError("INVALID_INPUT", "A billing period has no hours in the year.");
+    typicalBilled += typical;
+    for (const m of p.months) scale[m] = p.kwh / typical;
+  }
+  const rest = billed / typicalBilled;
+  for (let m = 1; m <= 12; m++) if (!seen.has(m)) scale[m] = rest;
+  const values = new Float64Array(ctx.grid.length);
+  for (let i = 0; i < values.length; i++) values[i] = shape.series.values[i]! * scale[ctx.month[i]!]!;
+  const warnings = [...shape.warnings];
+  if (seen.size < 12) {
+    warnings.push({
+      code: "BILLS_PARTIAL_YEAR",
+      message: `The bills cover ${seen.size} of 12 months; the other months follow the property type's typical shape.`,
+      severity: "info",
+    });
+  }
+  return {
+    ...shape,
+    series: { startHour: ctx.grid.startHour, length: ctx.grid.length, values },
+    warnings,
+    coveredMonths: [...seen].sort((a, b) => a - b),
+  };
 }

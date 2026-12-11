@@ -353,6 +353,85 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = CompanySettings.parse({
 export const MeteringModel = z.enum(["fullSale", "selfConsumptionSurplus", "zeroExport"]);
 export type MeteringModel = z.infer<typeof MeteringModel>;
 
+// ---- Consumption estimates (DAT-05, DAT-06, E-07) ----
+
+/** Device categories of a consumer inventory (POR-02). */
+export const DeviceCategory = z.enum([
+  "hvac",
+  "lighting",
+  "kitchen",
+  "operations",
+  "office",
+  "general",
+  "other",
+]);
+export type DeviceCategory = z.infer<typeof DeviceCategory>;
+
+const Month = z.number().int().min(1).max(12);
+
+/** One line of a consumer inventory: a device type, how many, and when it runs. */
+export const ConsumerDevice = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    category: DeviceCategory.default("general"),
+    location: z.string().trim().max(80).optional(),
+    watts: z.number().positive().max(10_000_000).optional(),
+    horsepower: z.number().positive().max(100_000).optional(),
+    quantity: z.number().int().min(1).max(100_000),
+    /** Share of the running time the device draws its rated power (a compressor cycling, a dimmed light). */
+    dutyFactor: z.number().min(0).max(1).default(1),
+    schedule: z
+      .object({
+        /** 0 = Sunday … 6 = Saturday. */
+        days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+        fromHour: z.number().int().min(0).max(23),
+        /** Exclusive. A range that ends before it starts runs past midnight (22 → 6). */
+        toHour: z.number().int().min(1).max(24),
+        months: z.array(Month).min(1).max(12).optional(),
+        /** Not running on Shabbat and Yom Tov. */
+        offOnHolyDays: z.boolean().default(false),
+      })
+      .refine((s) => s.fromHour !== s.toHour % 24, {
+        message: "The running hours are empty.",
+        path: ["toHour"],
+      }),
+  })
+  .refine((d) => (d.watts === undefined) !== (d.horsepower === undefined), {
+    message: "Give the power in watts or in horsepower (one of them).",
+    path: ["watts"],
+  });
+export type ConsumerDevice = z.infer<typeof ConsumerDevice>;
+
+/** What an estimate is made of: a consumer inventory, or the kWh of bills with the property type. */
+export const LoadEstimateData = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("inventory"),
+    devices: z.array(ConsumerDevice).min(1).max(500),
+    /** Share of the devices that run at the same time (1 = all of them). */
+    diversity: z.number().min(0.1).max(1).default(1),
+  }),
+  z.object({
+    kind: z.literal("bills"),
+    propertyType: PropertyType,
+    periods: z
+      .array(z.object({ months: z.array(Month).min(1).max(12), kwh: z.number().min(0).max(1_000_000_000) }))
+      .min(1)
+      .max(12)
+      .refine((ps) => new Set(ps.flatMap((p) => p.months)).size === ps.flatMap((p) => p.months).length, {
+        message: "Each month can be on one bill only.",
+      })
+      .refine((ps) => ps.some((p) => p.kwh > 0), { message: "The bills have no consumption." }),
+  }),
+]);
+export type LoadEstimateData = z.infer<typeof LoadEstimateData>;
+
+/** A consumption estimate saved on a project: by the company, or sent by the customer from the portal. */
+export const LoadEstimateInput = z.object({
+  name: z.string().trim().min(1).max(200),
+  data: LoadEstimateData,
+});
+export type LoadEstimateInput = z.input<typeof LoadEstimateInput>;
+
 export const DesignLoad = z.discriminatedUnion("kind", [
   z.object({
     /** A typical profile for the property type, scaled to the annual consumption: an estimate. */
@@ -365,6 +444,11 @@ export const DesignLoad = z.discriminatedUnion("kind", [
     kind: z.literal("meter"),
     profileId: Id,
     propertyType: PropertyType,
+  }),
+  z.object({
+    /** A consumption estimate saved on the project (inventory or bills): an estimate. */
+    kind: z.literal("estimate"),
+    estimateId: Id,
   }),
 ]);
 export type DesignLoad = z.infer<typeof DesignLoad>;

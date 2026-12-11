@@ -440,6 +440,72 @@ test("a sizing run finds the best size and starts a design from it", async ({ pa
   expect(problems).toEqual([]);
 });
 
+test("a consumer inventory and bills are compared, and a design is made from the inventory", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  const customer = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "nonProfit",
+    name: "ישיבה להערכה (בדויה)",
+    vatReclaim: false,
+  });
+  const project = await callApi<{ id: string }>(page, "POST", "/v1/projects", {
+    customerId: customer.id,
+    title: "הערכת צריכה",
+  });
+  await page.goto(`/projects/${project.id}`);
+  await page.getByRole("link", { name: "מלאי צרכנים", exact: true }).click();
+  await page.getByLabel("מכשיר", { exact: true }).fill("מזגן");
+  await page.getByLabel("קטגוריה").selectOption("hvac");
+  await page.getByLabel("הספק ליחידה").fill("2.5");
+  await page.getByLabel("יחידה", { exact: true }).selectOption("kw");
+  await page.getByLabel("כמות", { exact: true }).fill("12");
+  await page.getByLabel(/אחוז פעולה/).fill("60");
+  await page.getByRole("button", { name: "הוספת מכשיר" }).click();
+  await page.getByLabel("מכשיר", { exact: true }).nth(1).fill("תאורה");
+  await page.getByLabel("הספק ליחידה").nth(1).fill("40");
+  await page.getByLabel("כמות", { exact: true }).nth(1).fill("80");
+  await page.getByLabel("משעה").nth(1).selectOption("18");
+  await page.getByLabel("עד שעה").nth(1).selectOption("2");
+  await expect(page.getByText("ההפעלה נמשכת אחרי חצות.")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "שמירה" }).click();
+  await page.waitForURL(new RegExp(`/projects/${project.id}$`));
+
+  await page.getByRole("link", { name: "חשבונות", exact: true }).click();
+  await page.getByLabel("סוג הנכס").selectOption("yeshiva_dormitory");
+  await page.getByLabel("מחזור החשבון").selectOption("bimonthly");
+  for (const [k, kwh] of ["5200", "4800", "6100", "8900", "7700", "5600"].entries()) {
+    await page
+      .getByLabel(/^קוט"ש /)
+      .nth(k)
+      .fill(kwh);
+  }
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "שמירה" }).click();
+  await page.waitForURL(new RegExp(`/projects/${project.id}$`));
+
+  await page.getByRole("link", { name: "השוואת מקורות הצריכה" }).click();
+  const table = page.getByRole("region", { name: "טבלה: המקורות" });
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByText("ראשי", { exact: true })).toHaveCount(1);
+  await expectAccessible(page);
+
+  await page.goto(`/projects/${project.id}/designs/new`);
+  await page.getByLabel("מקור הצריכה").selectOption({ label: "מלאי צרכנים: מלאי צרכנים" });
+  await expect(page.getByLabel(/סוג הנכס/)).toHaveCount(0);
+  const manual = page.getByLabel("סכומים ידניים");
+  if (await manual.count()) await manual.check();
+  await page.getByLabel(/הספק פאנלים/).fill("40");
+  await page.getByLabel(/עלות המערכת הסולארית/).fill("120000");
+  await page.getByRole("button", { name: "חישוב ושמירה" }).click();
+  await page.waitForURL(/\/designs\/[0-9a-f-]{36}$/);
+  await expect(page.getByText(/לפי מלאי הצרכנים/)).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test("a company copies a proposal template, edits it and makes it the default", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "runs once, on desktop");
   const problems = watchProblems(page);

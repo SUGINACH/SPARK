@@ -1,32 +1,34 @@
 import type {
+  BomCheck,
   CapexGroup,
   CatalogCategory,
   CatalogItemInput,
   CatalogUnit,
-  PriceInput,
-  PriceListInput,
   CompanySettings,
   ContactInput,
   CustomerInput,
-  BomCheck,
   DesignInput,
   DesignRequest,
   DesignSummary,
-  PricedBom,
-  PricedBomLine,
-  SizingInput,
-  SizingResult,
   InvitationInput,
+  LoadEstimateData,
+  LoadEstimateInput,
   LoadProfileInput,
   MemberPatch,
   Permission,
   PortalSignInput,
+  PricedBom,
+  PricedBomLine,
+  PriceInput,
+  PriceListInput,
   ProjectInput,
+  ProjectStage,
   ProposalInput,
   ProposalStatus,
-  ProjectStage,
   Role,
   SiteInput,
+  SizingInput,
+  SizingResult,
 } from "@spark/domain";
 
 /**
@@ -428,6 +430,42 @@ export interface ProposalVersionDto {
   /** The whole discount off the price list (the bill of quantities' and the proposal's); null before it was kept. */
   effectiveDiscountPct: number | null;
 }
+/** A consumption estimate saved on a project (DAT-05, DAT-06). */
+export interface LoadEstimateDto {
+  id: string;
+  projectId: string;
+  name: string;
+  kind: LoadEstimateData["kind"];
+  origin: "staff" | "portal";
+  data: LoadEstimateData;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One source in the comparison of a project's consumption sources (E-07). */
+export interface LoadSource {
+  id: string;
+  type: "meter" | "inventory" | "bills";
+  name: string;
+  origin: "staff" | "portal" | null;
+  annualKwh: number;
+  period: { from: string; to: string } | null;
+  coverage: number;
+  monthlyKwh: (number | null)[];
+  weekdayHourly: number[];
+  saturdayHourly: number[];
+  ratioToPrimary: number | null;
+  disagrees: boolean;
+}
+
+export interface LoadSources {
+  baseYear: number;
+  threshold: number;
+  primaryId: string | null;
+  sources: LoadSource[];
+  warnings: { source: string; code: string; message: string }[];
+}
+
 /** An outgoing email and how its delivery went (B-10). */
 export interface OutboxItem {
   id: string;
@@ -808,6 +846,18 @@ export function createApiClient(options: ClientOptions) {
       remove: (id: string) => request<void>("DELETE", `/v1/load-profiles/${id}`),
       holyBackup: (id: string) => request<HolyBackup>("GET", `/v1/load-profiles/${id}/holy-backup`),
       exportXlsx: (id: string) => requestBlob(`/v1/load-profiles/${id}/export.xlsx`),
+    },
+    loadEstimates: {
+      list: (projectId: string) =>
+        request<{ items: LoadEstimateDto[] }>("GET", `/v1/projects/${projectId}/load-estimates`),
+      get: (id: string) => request<LoadEstimateDto>("GET", `/v1/load-estimates/${id}`),
+      create: (projectId: string, input: LoadEstimateInput) =>
+        request<LoadEstimateDto>("POST", `/v1/projects/${projectId}/load-estimates`, input),
+      update: (id: string, input: LoadEstimateInput) =>
+        request<LoadEstimateDto>("PUT", `/v1/load-estimates/${id}`, input),
+      remove: (id: string) => request<void>("DELETE", `/v1/load-estimates/${id}`),
+      /** Every consumption source of the project side by side (E-07). */
+      compare: (projectId: string) => request<LoadSources>("GET", `/v1/projects/${projectId}/load-sources`),
     },
     proposals: {
       list: (projectId: string) =>

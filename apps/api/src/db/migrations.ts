@@ -731,6 +731,83 @@ grant execute on function app_outbox_done(uuid, text, int) to app_user;
 create policy outbox_sender on email_outbox to current_user using (true) with check (true);
 `;
 
+// DAT-05, DAT-06, E-07: consumption estimates on a project (a consumer inventory, or bills)
+const m0013 = String.raw`
+create table load_estimates (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  project_id uuid not null,
+  name text not null check (length(name) between 1 and 200),
+  kind text not null check (kind in ('inventory', 'bills')),
+  data jsonb not null,
+  origin text not null default 'staff' check (origin in ('staff', 'portal')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+create index load_estimates_project on load_estimates (tenant_id, project_id, created_at);
+alter table load_estimates enable row level security;
+alter table load_estimates force row level security;
+create policy tenant_isolation on load_estimates using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, update, delete on load_estimates to app_user;
+
+-- Erasing a customer (H-04) removes the project's estimates with its meter files: both count as meter data.
+create or replace function app_erase_customer(p_customer uuid) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare
+  v_tenant uuid := app_current_tenant();
+  v_projects uuid[];
+  v_proposals uuid[];
+  n_profiles int; n_estimates int; n_activities int; n_contacts int; n_links int; n_versions int; n_proposals int; n_kept int;
+begin
+  if v_tenant is null then raise exception 'app_erase_customer: no tenant'; end if;
+  if not exists (select 1 from customers where id = p_customer and tenant_id = v_tenant) then return null; end if;
+  select coalesce(array_agg(id), '{}') into v_projects
+    from projects where tenant_id = v_tenant and customer_id = p_customer;
+  select coalesce(array_agg(id), '{}') into v_proposals
+    from proposals where tenant_id = v_tenant and project_id = any(v_projects);
+
+  delete from load_profiles where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_profiles = row_count;
+  delete from load_estimates where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_estimates = row_count;
+  n_profiles := n_profiles + n_estimates;
+  delete from activities where tenant_id = v_tenant and project_id = any(v_projects);
+  get diagnostics n_activities = row_count;
+  delete from contacts where tenant_id = v_tenant and customer_id = p_customer;
+  get diagnostics n_contacts = row_count;
+  delete from proposal_links where tenant_id = v_tenant and proposal_id = any(v_proposals);
+  get diagnostics n_links = row_count;
+
+  delete from proposal_events e where e.tenant_id = v_tenant and e.proposal_id = any(v_proposals)
+    and (e.version_id is null or e.version_id not in
+      (select id from proposal_versions where tenant_id = v_tenant and status = 'signed'));
+  update proposals set current_version_id = null where tenant_id = v_tenant and id = any(v_proposals);
+  delete from proposal_versions where tenant_id = v_tenant and proposal_id = any(v_proposals) and status <> 'signed';
+  get diagnostics n_versions = row_count;
+  select count(*) into n_kept from proposal_versions where tenant_id = v_tenant and proposal_id = any(v_proposals);
+  update proposals p set current_version_id = (
+      select v.id from proposal_versions v where v.proposal_id = p.id order by v.version desc limit 1)
+    where p.tenant_id = v_tenant and p.id = any(v_proposals);
+  delete from proposals where tenant_id = v_tenant and id = any(v_proposals) and current_version_id is null;
+  get diagnostics n_proposals = row_count;
+
+  update sites set name = '-', address = null, locality = null, lat = null, lon = null
+    where tenant_id = v_tenant and customer_id = p_customer;
+  update projects set title = '-' where tenant_id = v_tenant and customer_id = p_customer;
+  update customers set name = '-', tax_id = null, phone = null, email = null, address = null, locality = null,
+      notes = null, erased_at = now(), deleted_at = coalesce(deleted_at, now())
+    where tenant_id = v_tenant and id = p_customer;
+
+  return jsonb_build_object('loadProfiles', n_profiles, 'activities', n_activities, 'contacts', n_contacts,
+    'links', n_links, 'versionsRemoved', n_versions, 'proposalsRemoved', n_proposals, 'signedKept', n_kept);
+end $$;
+revoke all on function app_erase_customer(uuid) from public;
+grant execute on function app_erase_customer(uuid) to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -744,6 +821,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0010_proposal_templates", sql: m0010 },
   { id: "0011_privacy", sql: m0011 },
   { id: "0012_email_outbox", sql: m0012 },
+  { id: "0013_load_estimates", sql: m0013 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -767,4 +845,5 @@ export const TENANT_TABLES = [
   "jobs",
   "proposal_templates",
   "email_outbox",
+  "load_estimates",
 ] as const;

@@ -225,6 +225,19 @@ export const loadProfiles = pgTable("load_profiles", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+export const loadEstimates = pgTable("load_estimates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(),
+  data: jsonb("data").notNull(),
+  origin: text("origin").notNull().default("staff"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 export const catalogItems = pgTable("catalog_items", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull(),
@@ -329,6 +342,7 @@ export const schema = {
   proposalLinks,
   proposalEvents,
   loadProfiles,
+  loadEstimates,
   jobs,
   proposalTemplates,
   emailOutbox,

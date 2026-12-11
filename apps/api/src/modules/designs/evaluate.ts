@@ -1,4 +1,4 @@
-import type { CompanySettings, DesignInputParsed, DesignSummary } from "@spark/domain";
+import type { CompanySettings, DesignInputParsed, DesignSummary, LoadEstimateData } from "@spark/domain";
 import {
   buildHourContext,
   DEFAULT_HOLY_SETTINGS,
@@ -24,6 +24,7 @@ import {
 } from "@spark/engine";
 import { israelLocalities, israelRegulation } from "@spark/regulation";
 import type { BomComponents } from "./bom";
+import { estimateSeries } from "../load-estimates/series";
 
 /** Something the server decided on the user's behalf; shown with the result (codes are translated in the UI). */
 export interface Assumption {
@@ -41,7 +42,9 @@ export interface Assumption {
     | "OPEX_NOT_SET"
     | "BATTERY_FROM_CATALOG"
     | "BATTERY_POWER"
-    | "PANELS_FROM_CATALOG";
+    | "PANELS_FROM_CATALOG"
+    | "LOAD_INVENTORY"
+    | "LOAD_BILLS";
   params?: Record<string, string | number>;
 }
 
@@ -65,6 +68,8 @@ export interface DesignContext {
   today: string;
   /** The saved meter file, for designs whose load is "meter". */
   meter?: { name: string; startHour: number; hourly: readonly (number | null)[] };
+  /** The saved consumption estimate, for designs whose load is "estimate". */
+  estimate?: { name: string; data: LoadEstimateData };
   /**
    * Investment the replacement costs are a share of, when it differs from the design's (a proposal's
    * discount lowers today's price, not the price of an inverter in year 14).
@@ -179,6 +184,27 @@ export function prepareProjectDesign(input: DesignInputParsed, c: DesignContext)
         params: { hours: String(unified.filledHours), propertyType: input.load.propertyType },
       });
     }
+  } else if (input.load.kind === "estimate") {
+    if (!c.estimate)
+      throw new EngineError("MISSING_PARAMETER", "The design's consumption estimate was not provided.");
+    assumptions.push({ code: "BASE_YEAR", params: { year: String(baseYear) } });
+    grid = localYearGrid(tz, baseYear);
+    const hourCtx = buildHourContext(grid, tz, reg, { assumeNearest: true });
+    const built = estimateSeries(hourCtx, c.estimate.data, location);
+    load = built.series;
+    estimate = true;
+    loadWarnings.push(...built.warnings);
+    assumptions.push({
+      code: c.estimate.data.kind === "inventory" ? "LOAD_INVENTORY" : "LOAD_BILLS",
+      params:
+        c.estimate.data.kind === "inventory"
+          ? { name: c.estimate.name, devices: c.estimate.data.devices.length }
+          : {
+              name: c.estimate.name,
+              months: c.estimate.data.periods.reduce((a, p) => a + p.months.length, 0),
+              propertyType: c.estimate.data.propertyType,
+            },
+    });
   } else {
     // a year is a label, not a quantity: a string keeps the UI from formatting it as 2,026
     assumptions.push({ code: "BASE_YEAR", params: { year: String(baseYear) } });

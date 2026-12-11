@@ -4,6 +4,7 @@ import {
   type CompanySettings,
   type DesignInputParsed,
   type DesignSummary,
+  LoadEstimateData,
 } from "@spark/domain";
 import { designSensitivity, ENGINE_VERSION, type SensitivityMetrics } from "@spark/engine";
 import { israelRegulation } from "@spark/regulation";
@@ -11,7 +12,15 @@ import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { audit } from "../../audit/audit";
 import type { Tx } from "../../db/database";
-import { customers, designs, loadProfiles, projects, proposalVersions, sites } from "../../db/schema";
+import {
+  customers,
+  designs,
+  loadEstimates,
+  loadProfiles,
+  projects,
+  proposalVersions,
+  sites,
+} from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { todayInIsrael } from "../../util/today";
@@ -92,6 +101,28 @@ export function designContext(
   };
 }
 
+/** What a design's load refers to: a saved meter file or a consumption estimate of the same project. */
+export async function loadContextFor(
+  tx: Tx,
+  input: Pick<DesignInputParsed, "load">,
+  projectId: string,
+): Promise<Pick<DesignContext, "meter" | "estimate">> {
+  if (input.load.kind === "estimate") {
+    const [e] = await tx.select().from(loadEstimates).where(eq(loadEstimates.id, input.load.estimateId));
+    const data = e ? LoadEstimateData.safeParse(e.data) : null;
+    if (!e || e.projectId !== projectId || !data?.success) {
+      throw new HttpError(
+        400,
+        "INVALID_LOAD_ESTIMATE",
+        "The consumption estimate does not belong to this project.",
+      );
+    }
+    return { estimate: { name: e.name, data: data.data } };
+  }
+  const meter = await meterFor(tx, input, projectId);
+  return meter ? { meter } : {};
+}
+
 /** The saved meter file a design's load refers to (it must belong to the same project). */
 export async function meterFor(
   tx: Tx,
@@ -155,10 +186,10 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
           );
         }
         const settings: CompanySettings = await loadCompanySettings(t, principal.tenantId);
-        const meter = await meterFor(t, input, project.id);
+        const loadCtx = await loadContextFor(t, input, project.id);
         const evaluated = evaluateProjectDesign(input, {
           ...designContext(customer, site, settings, today),
-          ...(meter ? { meter } : {}),
+          ...loadCtx,
           components: componentsFromBom(bom),
         });
         const [row] = await t
@@ -252,10 +283,10 @@ export function registerDesignRoutes(app: FastifyInstance, deps: AppDeps, regist
         const stored = d.result as StoredDesignResult;
         // the design's own assumptions and date, so the base case is the design as it was evaluated
         const settings = stored.settings ?? (await loadCompanySettings(t, principal.tenantId));
-        const meter = await meterFor(t, input, d.projectId);
+        const loadCtx = await loadContextFor(t, input, d.projectId);
         const prepared = prepareProjectDesign(input, {
           ...designContext(customer, site, settings, todayInIsrael(d.createdAt)),
-          ...(meter ? { meter } : {}),
+          ...loadCtx,
           components: componentsFromBom(d.bom as StoredBom | null),
         });
         const r = designSensitivity(prepared.engine);

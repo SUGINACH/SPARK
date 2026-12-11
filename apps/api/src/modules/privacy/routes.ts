@@ -10,6 +10,7 @@ import {
   activities,
   contacts,
   customers,
+  loadEstimates,
   loadProfiles,
   projects,
   proposalEvents,
@@ -116,6 +117,16 @@ export async function personalData(t: Tx, id: string) {
       })
       .from(loadProfiles)
       .where(inProjects(loadProfiles.projectId)),
+    consumptionEstimates: await t
+      .select({
+        name: loadEstimates.name,
+        kind: loadEstimates.kind,
+        origin: loadEstimates.origin,
+        data: loadEstimates.data,
+        createdAt: loadEstimates.createdAt,
+      })
+      .from(loadEstimates)
+      .where(inProjects(loadEstimates.projectId)),
     proposals: proposalRows.map((p) => ({
       number: p.number,
       versions: versions.filter((v) => v.proposalId === p.id).map(({ proposalId: _drop, ...v }) => v),

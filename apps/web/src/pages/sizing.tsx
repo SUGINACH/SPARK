@@ -1,4 +1,4 @@
-import type { JobDto, LoadProfileDto } from "@spark/api-client";
+import type { JobDto, LoadEstimateDto, LoadProfileDto } from "@spark/api-client";
 import {
   MAX_SIZING_CANDIDATES,
   MeteringModel,
@@ -27,6 +27,13 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { AssumptionList } from "../components/assumptions";
 import { errorMessage, fieldErrors, useApp } from "../lib/context";
+import {
+  isEstimateSource,
+  loadFromSource,
+  loadPropertyType,
+  sourceOptions,
+  sourceValue,
+} from "../lib/load-source";
 
 type T = ReturnType<typeof useApp>["t"];
 
@@ -53,6 +60,10 @@ export function SizingPage() {
   const profiles = useQuery({
     queryKey: ["load-profiles", projectId],
     queryFn: () => api.loadProfiles.list(projectId),
+  });
+  const estimates = useQuery({
+    queryKey: ["load-estimates", projectId],
+    queryFn: () => api.loadEstimates.list(projectId),
   });
   const again = useQuery({
     queryKey: ["job", againId],
@@ -89,6 +100,7 @@ export function SizingPage() {
             key={againId ?? "new"}
             projectId={projectId}
             profiles={profiles.data?.items ?? []}
+            estimates={estimates.data?.items ?? []}
             roofAreaM2={site?.roofAreaM2 ?? null}
             m2PerKwp={m2PerKwp}
             {...(again.data ? { initial: again.data.input } : {})}
@@ -118,6 +130,7 @@ function niceStep(max: number): number {
 function SizingForm({
   projectId,
   profiles,
+  estimates = [],
   roofAreaM2,
   m2PerKwp,
   initial,
@@ -125,6 +138,7 @@ function SizingForm({
 }: {
   projectId: string;
   profiles: LoadProfileDto[];
+  estimates?: LoadEstimateDto[];
   roofAreaM2: number | null;
   m2PerKwp: number | null;
   /** A previous run's input, to change and run again. */
@@ -136,9 +150,9 @@ function SizingForm({
   const fromRoof = !initial && roofAreaM2 && m2PerKwp ? Math.floor(roofAreaM2 / m2PerKwp) : null;
   const load = initial?.load;
   const [d, setD] = useState(() => ({
-    source: load?.kind === "meter" ? load.profileId : !initial && profiles[0] ? profiles[0].id : "annual",
+    source: sourceValue(load, { profiles, estimates }, !initial),
     annualKwh: load?.kind === "annual" ? str(load.annualKwh) : "",
-    propertyType: load?.propertyType ?? "",
+    propertyType: loadPropertyType(load),
     metering: initial?.metering ?? "selfConsumptionSurplus",
     fitTrack: initial?.fitTrack ?? "staircase",
     urbanPremium: initial?.urbanPremium ?? false,
@@ -165,10 +179,7 @@ function SizingForm({
   const storageMax = num(d.storageMax) ?? 0;
   const withStorage = storageMax > 0;
   const candidate = {
-    load:
-      d.source === "annual"
-        ? { kind: "annual", annualKwh: num(d.annualKwh), propertyType: d.propertyType || undefined }
-        : { kind: "meter", profileId: d.source, propertyType: d.propertyType || undefined },
+    load: loadFromSource(d.source, num(d.annualKwh), d.propertyType),
     metering: d.metering,
     fitTrack: d.fitTrack,
     urbanPremium: d.urbanPremium,
@@ -261,37 +272,33 @@ function SizingForm({
     <form className="sp-form sizing-form" onSubmit={submit} noValidate>
       <fieldset className="settings-group">
         <legend>{t.t("sizing.load")}</legend>
-        {profiles.length > 0 ? (
+        {profiles.length + estimates.length > 0 ? (
           <SelectField
             label={t.t("designs.loadSource")}
             value={d.source}
             onChange={(e) => set("source", e.target.value)}
-            options={[
-              ...profiles.map((p) => ({
-                value: p.id,
-                label: t.t("designs.loadSource.meter", { name: p.name }),
-              })),
-              { value: "annual", label: t.t("designs.loadSource.annual") },
-            ]}
+            options={sourceOptions(t, { profiles, estimates })}
           />
         ) : null}
         <div className="sp-form__row">
           {d.source === "annual"
             ? field("annualKwh", t.t("designs.annualKwh"), errors["load.annualKwh"])
             : null}
-          <SelectField
-            label={d.source === "annual" ? t.t("designs.propertyType") : t.t("designs.propertyTypeGaps")}
-            value={d.propertyType}
-            onChange={(e) => set("propertyType", e.target.value)}
-            error={errors["load.propertyType"]}
-            options={[
-              { value: "", label: "—" },
-              ...PropertyType.options.map((p) => ({
-                value: p,
-                label: t.t(`propertyType.${p}` as MessageKey),
-              })),
-            ]}
-          />
+          {!isEstimateSource(d.source) ? (
+            <SelectField
+              label={d.source === "annual" ? t.t("designs.propertyType") : t.t("designs.propertyTypeGaps")}
+              value={d.propertyType}
+              onChange={(e) => set("propertyType", e.target.value)}
+              error={errors["load.propertyType"]}
+              options={[
+                { value: "", label: "—" },
+                ...PropertyType.options.map((p) => ({
+                  value: p,
+                  label: t.t(`propertyType.${p}` as MessageKey),
+                })),
+              ]}
+            />
+          ) : null}
         </div>
         <div className="sp-form__row">
           <SelectField

@@ -1,4 +1,4 @@
-import type { CatalogItemDto, LoadProfileDto, PriceListDto } from "@spark/api-client";
+import type { CatalogItemDto, LoadEstimateDto, LoadProfileDto, PriceListDto } from "@spark/api-client";
 import {
   bomChecks,
   DesignRequest,
@@ -12,6 +12,14 @@ import type { MessageKey } from "@spark/i18n";
 import { Alert, Button, Checkbox, SelectField, TextField } from "@spark/ui";
 import { useMemo, useState, type FormEvent } from "react";
 import { errorMessage, fieldErrors, useApp } from "../lib/context";
+import {
+  isEstimateSource,
+  loadFromSource,
+  loadPropertyType,
+  sourceOptions,
+  sourceValue,
+  type LoadChoices,
+} from "../lib/load-source";
 import { BomEditor, itemFacts, lineKey, type BomDraft, type BomDraftLine } from "./bom";
 
 type CostMode = "bom" | "manual";
@@ -96,15 +104,15 @@ function bomDraftFrom(initial: DesignInput | undefined): BomDraft {
 function draftFrom(
   initial: DesignInput | undefined,
   name: string,
-  profiles: LoadProfileDto[],
+  choices: LoadChoices,
   catalogUsable: boolean,
 ): Draft {
   const load = initial?.load;
   return {
     name,
-    source: load?.kind === "meter" ? load.profileId : !initial && profiles[0] ? profiles[0].id : "annual",
+    source: sourceValue(load, choices, !initial),
     annualKwh: load?.kind === "annual" ? str(load.annualKwh) : "",
-    propertyType: load?.propertyType ?? "",
+    propertyType: loadPropertyType(load),
     kwp: str(initial?.system.kwp),
     batteryKwh: str(initial?.system.batteryKwh ?? 0),
     metering: initial?.metering ?? "selfConsumptionSurplus",
@@ -161,6 +169,7 @@ export function DesignForm({
   initial,
   defaultName,
   profiles = [],
+  estimates = [],
   catalog,
   roofAreaM2 = null,
   onSubmit,
@@ -170,6 +179,8 @@ export function DesignForm({
   defaultName: string;
   /** Meter files saved on the project. */
   profiles?: LoadProfileDto[];
+  /** Consumption estimates saved on the project. */
+  estimates?: LoadEstimateDto[];
   /** The catalog for a bill of quantities; without it the investment is entered as amounts. */
   catalog?: DesignCatalog;
   /** The site's roof area, for the roof check. */
@@ -179,7 +190,7 @@ export function DesignForm({
 }) {
   const { t } = useApp();
   const usable = !!catalog && catalog.items.some((i) => i.active && i.price);
-  const [d, setD] = useState<Draft>(() => draftFrom(initial, defaultName, profiles, usable));
+  const [d, setD] = useState<Draft>(() => draftFrom(initial, defaultName, { profiles, estimates }, usable));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -205,10 +216,7 @@ export function DesignForm({
     const kwp = bomMode ? priced.system.kwp : num(d.kwp);
     const common = {
       name: d.name,
-      load:
-        d.source === "annual"
-          ? { kind: "annual", annualKwh: num(d.annualKwh), propertyType: d.propertyType || undefined }
-          : { kind: "meter", profileId: d.source, propertyType: d.propertyType || undefined },
+      load: loadFromSource(d.source, num(d.annualKwh), d.propertyType),
       system: { kwp, batteryKwh: battery },
       metering: d.metering,
       fitTrack: d.fitTrack,
@@ -275,18 +283,12 @@ export function DesignForm({
         onChange={(e) => set("name", e.target.value)}
         error={errors.name}
       />
-      {profiles.length > 0 ? (
+      {profiles.length + estimates.length > 0 ? (
         <SelectField
           label={t.t("designs.loadSource")}
           value={d.source}
           onChange={(e) => set("source", e.target.value)}
-          options={[
-            ...profiles.map((p) => ({
-              value: p.id,
-              label: t.t("designs.loadSource.meter", { name: p.name }),
-            })),
-            { value: "annual", label: t.t("designs.loadSource.annual") },
-          ]}
+          options={sourceOptions(t, { profiles, estimates })}
         />
       ) : null}
       <div className="sp-form__row">
@@ -300,16 +302,21 @@ export function DesignForm({
             dir="ltr"
           />
         ) : null}
-        <SelectField
-          label={d.source === "annual" ? t.t("designs.propertyType") : t.t("designs.propertyTypeGaps")}
-          value={d.propertyType}
-          onChange={(e) => set("propertyType", e.target.value)}
-          error={errors["load.propertyType"]}
-          options={[
-            { value: "", label: "—" },
-            ...PropertyType.options.map((p) => ({ value: p, label: t.t(`propertyType.${p}` as MessageKey) })),
-          ]}
-        />
+        {!isEstimateSource(d.source) ? (
+          <SelectField
+            label={d.source === "annual" ? t.t("designs.propertyType") : t.t("designs.propertyTypeGaps")}
+            value={d.propertyType}
+            onChange={(e) => set("propertyType", e.target.value)}
+            error={errors["load.propertyType"]}
+            options={[
+              { value: "", label: "—" },
+              ...PropertyType.options.map((p) => ({
+                value: p,
+                label: t.t(`propertyType.${p}` as MessageKey),
+              })),
+            ]}
+          />
+        ) : null}
       </div>
       <div className="sp-form__row">
         <TextField
