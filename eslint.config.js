@@ -48,6 +48,8 @@ export default tseslint.config(
       "**/src-tauri/target/**",
       "**/android/**",
       "**/ios/**",
+      // generated from the OpenAPI document (B-09)
+      "packages/api-client/src/generated/**",
     ],
   },
   js.configs.recommended,

@@ -155,5 +155,9 @@ describe("regulation and API description", () => {
       ]),
     );
     expect(doc.paths["/v1/customers"].post["x-permission"]).toBe("customers:write");
+    // the company header is a credential: required with the token on company routes, absent elsewhere
+    expect(doc.components.securitySchemes.tenant).toMatchObject({ in: "header", name: "X-Tenant-Id" });
+    expect(doc.paths["/v1/customers"].post.security).toEqual([{ bearer: [], tenant: [] }]);
+    expect(doc.paths["/v1/me/companies"].get.security).toEqual([{ bearer: [] }]);
   });
 });

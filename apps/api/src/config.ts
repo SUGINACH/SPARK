@@ -46,6 +46,12 @@ export const Config = z
     JOB_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(1),
     /** Set by the worker entry point: a worker process does not sign anyone in. */
     SPARK_PROCESS: z.enum(["server", "worker"]).default("server"),
+    /** Tracing (B-11): an OTLP/HTTP collector, e.g. http://localhost:4318. Unset: no tracing. */
+    OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
+    /** The service name on the traces; default spark-api, or spark-worker in a worker. */
+    OTEL_SERVICE_NAME: z.string().min(1).max(100).optional(),
+    /** Share of new traces kept, 0..1 (a request whose caller sampled it is always kept). */
+    OTEL_TRACES_SAMPLER_ARG: z.coerce.number().min(0).max(1).default(1),
   })
   .superRefine((c, ctx) => {
     if (c.MAIL_MODE !== "off" && (!c.MAIL_FROM || !c.PUBLIC_APP_URL)) {

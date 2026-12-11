@@ -6,14 +6,16 @@
   "description": "Typed client for the SPARK API (web, desktop, mobile)",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./typed": "./src/typed.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
-    "@spark/domain": "workspace:*"
+    "@spark/domain": "workspace:*",
+    "openapi-fetch": "0.17.0"
   },
   "devDependencies": {
     "typescript": "6.0.3",

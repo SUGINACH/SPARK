@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { createTransport } from "nodemailer";
 import type { Database, Tx } from "../db/database";
 import { emailOutbox } from "../db/schema";
+import { traced } from "../telemetry";
 
 /**
  * Outgoing email (B-10). Messages are written to an outbox in the same transaction as the change that sends
@@ -129,13 +130,15 @@ export async function deliverOutbox(
   for (const m of claimed) {
     let error: string | null = null;
     try {
-      await mailer.transport.send(mailer.from, {
-        to: m.to_address,
-        replyTo: m.reply_to,
-        subject: m.subject,
-        html: m.html,
-        text: m.text_body,
-      });
+      await traced("email.send", { "spark.outbox_id": m.id }, () =>
+        mailer.transport.send(mailer.from, {
+          to: m.to_address,
+          replyTo: m.reply_to,
+          subject: m.subject,
+          html: m.html,
+          text: m.text_body,
+        }),
+      );
       sent++;
     } catch (e) {
       error = (e as Error).message.slice(0, 500) || "send failed";

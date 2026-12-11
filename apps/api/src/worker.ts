@@ -2,6 +2,7 @@ import { mailerFrom, startBackground } from "./background";
 import { loadConfig } from "./config";
 import { openPostgres } from "./db/postgres";
 import { JobRunner } from "./jobs/runner";
+import { startTelemetry } from "./telemetry";
 
 /**
  * A worker process (B-07, JOBS_MODE=worker): takes jobs from the shared queue in PostgreSQL, delivers the
@@ -10,6 +11,11 @@ import { JobRunner } from "./jobs/runner";
 async function main(): Promise<void> {
   process.env.SPARK_PROCESS = "worker";
   const config = loadConfig();
+  const telemetry = startTelemetry({
+    serviceName: config.OTEL_SERVICE_NAME ?? "spark-worker",
+    endpoint: config.OTEL_EXPORTER_OTLP_ENDPOINT,
+    sampleRatio: config.OTEL_TRACES_SAMPLER_ARG,
+  });
   if (!config.DATABASE_URL)
     throw new Error("A worker needs DATABASE_URL: the queue is shared in PostgreSQL.");
   const log = {
@@ -28,6 +34,7 @@ async function main(): Promise<void> {
     stop();
     await runner.close();
     await database.close();
+    await telemetry?.shutdown();
     process.exit(0);
   };
   process.on("SIGTERM", close);

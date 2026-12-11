@@ -4,6 +4,7 @@ import { Worker } from "node:worker_threads";
 import { withTenant, type Database } from "../db/database";
 import { jobs } from "../db/schema";
 import type { JobMessage, WorkerReply } from "./job-worker";
+import { traced } from "../telemetry";
 
 export interface JobSpec {
   id: string;
@@ -178,6 +179,14 @@ export class JobRunner {
   }
 
   private async run(job: JobSpec, worker: Worker): Promise<void> {
+    await traced(
+      "job.run",
+      { "spark.job_id": job.id, "spark.job_kind": job.message?.kind ?? "unknown" },
+      () => this.runTraced(job, worker),
+    );
+  }
+
+  private async runTraced(job: JobSpec, worker: Worker): Promise<void> {
     let settled = false;
     let lastWrite = 0;
     let lastProgress = 0;

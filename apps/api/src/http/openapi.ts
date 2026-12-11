@@ -5,18 +5,8 @@ import type { RouteRegistry } from "./route";
 export function buildOpenApi(registry: RouteRegistry): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const op of registry.operations) {
-    const parameters: unknown[] =
-      op.public || op.identityOnly
-        ? []
-        : [
-            {
-              name: "X-Tenant-Id",
-              in: "header",
-              required: true,
-              schema: { type: "string", format: "uuid" },
-              description: "Company id",
-            },
-          ];
+    // the company header is a credential (scheme "tenant"), not a parameter of each call
+    const parameters: unknown[] = [];
     for (const [where, schema] of [
       ["path", op.params],
       ["query", op.query],
@@ -37,8 +27,9 @@ export function buildOpenApi(registry: RouteRegistry): Record<string, unknown> {
     paths[op.path]![op.method] = {
       summary: op.summary,
       tags: [op.tag],
-      // public routes (the customer portal) are authorised by a link token in the path
-      security: op.public ? [] : [{ bearer: [] }],
+      // public routes (the customer portal) are authorised by a link token in the path; before choosing a
+      // company, a signed-in person sends the bearer token alone
+      security: op.public ? [] : op.identityOnly ? [{ bearer: [] }] : [{ bearer: [], tenant: [] }],
       ...(op.permission ? { "x-permission": op.permission } : {}),
       parameters,
       ...(op.body
@@ -64,7 +55,12 @@ export function buildOpenApi(registry: RouteRegistry): Record<string, unknown> {
       version: "0.1.0",
       description: `Engine ${ENGINE_VERSION}. Errors: { error: { code, message, details } }.`,
     },
-    components: { securitySchemes: { bearer: { type: "http", scheme: "bearer", bearerFormat: "JWT" } } },
+    components: {
+      securitySchemes: {
+        bearer: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+        tenant: { type: "apiKey", in: "header", name: "X-Tenant-Id", description: "Company id (uuid)" },
+      },
+    },
     paths,
   };
 }

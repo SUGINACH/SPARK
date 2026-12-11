@@ -1,4 +1,5 @@
 import { chromium, type Browser } from "playwright-core";
+import { traced } from "../../telemetry";
 
 /** Turns a self-contained HTML document into a PDF (Q-05). */
 export interface PdfRenderer {
@@ -29,28 +30,29 @@ export function chromiumPdf(options: { executablePath?: string; concurrency?: nu
       headless: true,
       ...(options.executablePath ? { executablePath: options.executablePath } : {}),
     });
-  return {
-    async render(html) {
-      await acquire();
+  async function renderNow(html: string): Promise<Buffer> {
+    await acquire();
+    try {
+      browser ??= launch().catch((e: unknown) => {
+        browser = null;
+        throw e;
+      });
+      const b = await browser;
+      const context = await b.newContext({ javaScriptEnabled: false });
       try {
-        browser ??= launch().catch((e: unknown) => {
-          browser = null;
-          throw e;
-        });
-        const b = await browser;
-        const context = await b.newContext({ javaScriptEnabled: false });
-        try {
-          await context.route("**/*", (route) => route.abort());
-          const page = await context.newPage();
-          await page.setContent(html, { waitUntil: "load" });
-          return await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
-        } finally {
-          await context.close();
-        }
+        await context.route("**/*", (route) => route.abort());
+        const page = await context.newPage();
+        await page.setContent(html, { waitUntil: "load" });
+        return await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
       } finally {
-        release();
+        await context.close();
       }
-    },
+    } finally {
+      release();
+    }
+  }
+  return {
+    render: (html) => traced("pdf.render", { "spark.html_bytes": html.length }, () => renderNow(html)),
     async close() {
       if (browser) await (await browser).close().catch(() => undefined);
       browser = null;

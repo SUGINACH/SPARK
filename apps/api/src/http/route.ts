@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Identity, TokenVerifier } from "../auth/tokens";
 import type { PdfRenderer } from "../modules/proposals/pdf";
 import { withTenant, type Database, type Tx } from "../db/database";
+import { inRequestSpan, traced } from "../telemetry";
 import type { Mailer } from "../email/mailer";
 import type { JobRunner } from "../jobs/runner";
 import { forbidden, HttpError, unauthorized } from "./errors";
@@ -145,22 +146,26 @@ export function defineRoute<B = undefined, Q = undefined, P = undefined>(
     method: spec.method,
     url: spec.url,
     ...(spec.bodyLimit ? { bodyLimit: spec.bodyLimit } : {}),
-    handler: async (req, reply) => {
-      const principal = await authenticate(req, deps);
-      if (spec.permission && !hasPermission(principal.roles, spec.permission)) throw forbidden();
-      const ctx: HandlerContext<B, Q, P> = {
-        req,
-        reply,
-        principal,
-        body: parseOrThrow(spec.body, req.body, "request body"),
-        query: parseOrThrow(spec.query, req.query, "query"),
-        params: parseOrThrow(spec.params, req.params, "path parameters"),
-        tx: (fn) => withTenant(deps.database, principal.tenantId, fn),
-      };
-      const result = await handler(ctx);
-      reply.code(spec.successStatus ?? 200);
-      return result ?? null;
-    },
+    handler: async (req, reply) =>
+      inRequestSpan(req, spec.url, async () => {
+        const principal = await authenticate(req, deps);
+        if (spec.permission && !hasPermission(principal.roles, spec.permission)) throw forbidden();
+        const ctx: HandlerContext<B, Q, P> = {
+          req,
+          reply,
+          principal,
+          body: parseOrThrow(spec.body, req.body, "request body"),
+          query: parseOrThrow(spec.query, req.query, "query"),
+          params: parseOrThrow(spec.params, req.params, "path parameters"),
+          tx: (fn) =>
+            traced("db.transaction", { "db.system.name": "postgresql" }, () =>
+              withTenant(deps.database, principal.tenantId, fn),
+            ),
+        };
+        const result = await handler(ctx);
+        reply.code(spec.successStatus ?? 200);
+        return result ?? null;
+      }),
   });
 }
 
@@ -208,16 +213,17 @@ export function definePublicRoute<B = undefined, P = undefined>(
     url: spec.url,
     ...(spec.bodyLimit ? { bodyLimit: spec.bodyLimit } : {}),
     config: { rateLimit: { max: spec.rateLimitPerMinute ?? 60, timeWindow: "1 minute" } },
-    handler: async (req, reply) => {
-      const result = await handler({
-        req,
-        reply,
-        body: parseOrThrow(spec.body, req.body, "request body"),
-        params: parseOrThrow(spec.params, req.params, "path parameters"),
-      });
-      reply.code(spec.successStatus ?? 200);
-      return result ?? null;
-    },
+    handler: async (req, reply) =>
+      inRequestSpan(req, spec.url, async () => {
+        const result = await handler({
+          req,
+          reply,
+          body: parseOrThrow(spec.body, req.body, "request body"),
+          params: parseOrThrow(spec.params, req.params, "path parameters"),
+        });
+        reply.code(spec.successStatus ?? 200);
+        return result ?? null;
+      }),
   });
 }
 
@@ -255,17 +261,18 @@ export function defineIdentityRoute<B = undefined, P = undefined>(
     method: spec.method,
     url: spec.url,
     config: { rateLimit: { max: spec.rateLimitPerMinute ?? 30, timeWindow: "1 minute" } },
-    handler: async (req, reply) => {
-      const identity = await verifyIdentity(req, deps);
-      const result = await handler({
-        req,
-        reply,
-        identity,
-        body: parseOrThrow(spec.body, req.body, "request body"),
-        params: parseOrThrow(spec.params, req.params, "path parameters"),
-      });
-      reply.code(spec.successStatus ?? 200);
-      return result ?? null;
-    },
+    handler: async (req, reply) =>
+      inRequestSpan(req, spec.url, async () => {
+        const identity = await verifyIdentity(req, deps);
+        const result = await handler({
+          req,
+          reply,
+          identity,
+          body: parseOrThrow(spec.body, req.body, "request body"),
+          params: parseOrThrow(spec.params, req.params, "path parameters"),
+        });
+        reply.code(spec.successStatus ?? 200);
+        return result ?? null;
+      }),
   });
 }

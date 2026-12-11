@@ -11,6 +11,7 @@ import type { Database } from "./db/database";
 import { HttpError } from "./http/errors";
 import { RouteRegistry, routeFactory, type AppDeps } from "./http/route";
 import { buildOpenApi } from "./http/openapi";
+import { endRequestSpan, traceIds } from "./telemetry";
 import { registerAuditRoutes } from "./modules/audit/routes";
 import { registerCustomerRoutes } from "./modules/customers/routes";
 import { registerDesignRoutes } from "./modules/designs/routes";
@@ -71,6 +72,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
           level: "info",
           // Never log credentials or request bodies (customer data, NFR-10).
           redact: ["req.headers.authorization", "req.headers.cookie"],
+          // log lines written inside a request carry its trace (B-11)
+          mixin: traceIds,
         }
       : false,
     genReqId: (req) => {
@@ -88,6 +91,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.addHook("onSend", async (req, reply) => {
     reply.header("x-request-id", req.id);
   });
+  // the request's trace span (B-11) ends with the response, or when the client goes away
+  app.addHook("onResponse", async (req, reply) => endRequestSpan(req, reply.statusCode));
+  app.addHook("onRequestAbort", async (req) => endRequestSpan(req, 499));
 
   app.setErrorHandler((error, req, reply) => {
     if (error instanceof HttpError) {

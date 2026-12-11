@@ -30,6 +30,7 @@ import { israelLocalities } from "@spark/regulation";
 import type { BomComponents } from "./bom";
 import { estimateSeries } from "../load-estimates/series";
 import { regulationFor } from "../../util/regulation";
+import { tracedSync } from "../../telemetry";
 
 /** Something the server decided on the user's behalf; shown with the result (codes are translated in the UI). */
 export interface Assumption {
@@ -406,6 +407,19 @@ export function prepareProjectDesign(input: DesignInputParsed, c: DesignContext)
 
 /** Evaluates a project design with the full engine; see `prepareProjectDesign` for what is assumed. */
 export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext): EvaluatedDesign {
+  return tracedSync(
+    "engine.evaluate_design",
+    {
+      "spark.kwp": input.system.kwp,
+      "spark.battery_kwh": input.system.batteryKwh,
+      "spark.metering": input.metering,
+      "spark.horizon_years": c.settings.finance.horizonYears,
+    },
+    () => evaluateNow(input, c),
+  );
+}
+
+function evaluateNow(input: DesignInputParsed, c: DesignContext): EvaluatedDesign {
   const { engine, assumptions, baseYear, firstYear, location, profile, estimate, loadWarnings } =
     prepareProjectDesign(input, c);
   const s = c.settings;

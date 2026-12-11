@@ -6,9 +6,16 @@ import { loadConfig } from "./config";
 import { migrate, type Database } from "./db/database";
 import { openPostgres } from "./db/postgres";
 import { chromiumPdf } from "./modules/proposals/pdf";
+import { startTelemetry } from "./telemetry";
 
 async function main(): Promise<void> {
   const config = loadConfig();
+  // tracing starts before the app, so every request is in a span (B-11)
+  const telemetry = startTelemetry({
+    serviceName: config.OTEL_SERVICE_NAME ?? "spark-api",
+    endpoint: config.OTEL_EXPORTER_OTLP_ENDPOINT,
+    sampleRatio: config.OTEL_TRACES_SAMPLER_ARG,
+  });
   let database: Database;
   if (config.DATABASE_URL) {
     database = openPostgres(config.DATABASE_URL, {
@@ -56,6 +63,7 @@ async function main(): Promise<void> {
   const close = async () => {
     await app.close();
     await database.close();
+    await telemetry?.shutdown();
     process.exit(0);
   };
   process.on("SIGTERM", close);
