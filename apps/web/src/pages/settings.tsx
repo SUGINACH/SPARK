@@ -5,6 +5,7 @@ import { errorMessage, useApp } from "../lib/context";
 import { CompanyProfileSection, CompanySettingsSection } from "./company-settings";
 import { TeamSection } from "./team";
 import { TemplatesSection } from "./templates";
+import { MailboxSection } from "./mailbox";
 import { CompanyPrivacySection } from "./privacy";
 
 interface Entry {
@@ -101,6 +102,7 @@ export function SettingsPage() {
       <CompanyProfileSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <CompanySettingsSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <TemplatesSection canEdit={!!me.data?.permissions.includes("settings:write")} />
+      <MailboxSection canView={!!me.data?.permissions.includes("settings:write")} />
       <CompanyPrivacySection
         canManage={!!me.data?.permissions.includes("privacy:manage")}
         canExport={!!me.data?.permissions.includes("company:export")}

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { openPglite } from "../src/db/pglite";
 import { openPostgres } from "../src/db/postgres";
 import type { PdfRenderer } from "../src/modules/proposals/pdf";
+import type { Mailer } from "../src/email/mailer";
 
 export const SECRET = "test-only-secret-0123456789-0123456789";
 
@@ -71,7 +72,9 @@ async function openDatabases(): Promise<{ database: Database; admin: Database; d
   };
 }
 
-export async function createTestEnv(options: { pdf?: PdfRenderer | null } = {}): Promise<TestEnv> {
+export async function createTestEnv(
+  options: { pdf?: PdfRenderer | null; mailer?: Mailer | null } = {},
+): Promise<TestEnv> {
   const { database, admin, drop } = await openDatabases();
   const one = async (sql: string, params: unknown[] = []) =>
     (await admin.queryRaw<{ id: string }>(sql, params))[0]!.id;
@@ -101,6 +104,7 @@ export async function createTestEnv(options: { pdf?: PdfRenderer | null } = {}):
     verifier: devVerifier(SECRET),
     rateLimitPerMinute: 10_000,
     pdf: options.pdf ?? null,
+    mailer: options.mailer ?? null,
   });
   return {
     database,

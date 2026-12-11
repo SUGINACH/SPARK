@@ -1,9 +1,13 @@
 import { ProposalInput, type ProposalStatus } from "@spark/domain";
+import { createTranslator } from "@spark/i18n";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { audit } from "../../audit/audit";
+import { companyForMail } from "../../email/company";
+import { enqueueMail } from "../../email/mailer";
+import { proposalLinkMail } from "../../email/templates";
 import type { Tx } from "../../db/database";
 import {
   customers,
@@ -16,6 +20,16 @@ import {
 import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { todayInIsrael } from "../../util/today";
+
+const he = createTranslator("he");
+
+/** A share link, optionally emailed to the customer with a short note (B-10). */
+const ShareLinkInput = z
+  .object({
+    email: z.email().max(320).optional(),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .default({});
 import { loadProjectContext } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
 import { withFonts } from "./fonts";
@@ -204,6 +218,7 @@ export function registerProposalRoutes(app: FastifyInstance, deps: AppDeps, regi
           ...proposalDto(p, cur),
           projectTitle: proj?.title ?? null,
           customerName: cust?.name ?? null,
+          customerEmail: cust?.email ?? null,
           versions: versions.map(versionDto),
           links: links.map((l) => ({
             id: l.id,
@@ -375,13 +390,15 @@ export function registerProposalRoutes(app: FastifyInstance, deps: AppDeps, regi
     {
       method: "POST",
       url: "/v1/proposals/:id/links",
-      summary: "Create a share link for the customer portal (the token is returned once)",
+      summary:
+        "Create a share link for the customer portal (the token is returned once), and optionally email it to the customer",
       tag: "Proposals",
       permission: "proposals:write",
       params: IdParams,
+      body: ShareLinkInput,
       successStatus: 201,
     },
-    async ({ params, principal, req, tx }) =>
+    async ({ params, body, principal, req, tx }) =>
       tx(async (t) => {
         const p = await loadProposal(t, params.id);
         const cur = await currentVersion(t, p);
@@ -411,8 +428,38 @@ export function registerProposalRoutes(app: FastifyInstance, deps: AppDeps, regi
           actorUserId: principal.userId,
           details: { linkId: link!.id, expiresAt: expiresAt.toISOString() },
         });
-        await audit(t, principal, req.id, "create", "proposal_link", link!.id, null);
-        return { id: link!.id, token, path: `/p/${token}`, expiresAt: expiresAt.toISOString() };
+        let emailed = false;
+        if (body.email) {
+          if (!deps.mailer) throw new HttpError(409, "MAIL_OFF", "This deployment does not send email.");
+          const company = await companyForMail(t, principal.tenantId);
+          await enqueueMail(
+            t,
+            principal.tenantId,
+            "proposalLink",
+            proposalLinkMail(he, {
+              to: body.email,
+              company: company.name,
+              number: p.number,
+              url: `${deps.mailer.appUrl}/p/${token}`,
+              validUntil: cur.validUntil,
+              note: body.note ?? null,
+              replyTo: company.replyTo,
+              accent: company.accent,
+            }),
+            principal.userId,
+          );
+          emailed = true;
+        }
+        await audit(
+          t,
+          principal,
+          req.id,
+          "create",
+          "proposal_link",
+          link!.id,
+          emailed ? { emailedTo: body.email } : null,
+        );
+        return { id: link!.id, token, path: `/p/${token}`, expiresAt: expiresAt.toISOString(), emailed };
       }),
   );
 

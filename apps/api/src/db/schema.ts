@@ -291,6 +291,24 @@ export const proposalTemplates = pgTable("proposal_templates", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
+export const emailOutbox = pgTable("email_outbox", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  kind: text("kind").notNull(),
+  toAddress: text("to_address").notNull(),
+  replyTo: text("reply_to"),
+  subject: text("subject").notNull(),
+  html: text("html").notNull(),
+  textBody: text("text_body").notNull(),
+  status: text("status").notNull(),
+  attempts: integer("attempts").notNull(),
+  lastError: text("last_error"),
+  nextAttemptAt: ts("next_attempt_at").notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  sentAt: ts("sent_at"),
+});
+
 export const schema = {
   tenants,
   users,
@@ -313,4 +331,5 @@ export const schema = {
   loadProfiles,
   jobs,
   proposalTemplates,
+  emailOutbox,
 };

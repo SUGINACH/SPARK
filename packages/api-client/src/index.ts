@@ -428,6 +428,19 @@ export interface ProposalVersionDto {
   /** The whole discount off the price list (the bill of quantities' and the proposal's); null before it was kept. */
   effectiveDiscountPct: number | null;
 }
+/** An outgoing email and how its delivery went (B-10). */
+export interface OutboxItem {
+  id: string;
+  kind: string;
+  to: string;
+  subject: string;
+  status: "queued" | "sending" | "sent" | "failed";
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  sentAt: string | null;
+}
+
 /** What erasing a customer's personal data did (H-04). */
 export interface EraseResult {
   loadProfiles: number;
@@ -531,6 +544,7 @@ export interface ProposalEventDto {
 export interface ProposalDetail extends ProposalDto {
   projectTitle: string | null;
   customerName: string | null;
+  customerEmail: string | null;
   versions: ProposalVersionDto[];
   links: { id: string; createdAt: string; expiresAt: string; revokedAt: string | null; active: boolean }[];
   events: ProposalEventDto[];
@@ -653,7 +667,11 @@ export function createApiClient(options: ClientOptions) {
     team: {
       get: () => request<Team>("GET", "/v1/team"),
       invite: (input: InvitationInput) =>
-        request<{ invitation: InvitationDto; token: string }>("POST", "/v1/invitations", input),
+        request<{ invitation: InvitationDto; token: string; emailed: boolean }>(
+          "POST",
+          "/v1/invitations",
+          input,
+        ),
       revoke: (id: string) => request<InvitationDto>("POST", `/v1/invitations/${id}/revoke`),
       update: (userId: string, patch: MemberPatch) =>
         request<{ userId: string; roles: Role[]; active: boolean; disabledAt: string | null }>(
@@ -738,6 +756,10 @@ export function createApiClient(options: ClientOptions) {
       exportXlsx: (id: string) => requestBlob(`/v1/designs/${id}/export.xlsx`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
     },
+    email: {
+      status: () => request<{ enabled: boolean }>("GET", "/v1/email/status"),
+      outbox: () => request<{ items: OutboxItem[] }>("GET", "/v1/email/outbox"),
+    },
     privacy: {
       /** Everything held about a customer, as a JSON file. */
       personalData: (customerId: string) => requestBlob(`/v1/customers/${customerId}/personal-data`),
@@ -797,10 +819,12 @@ export function createApiClient(options: ClientOptions) {
         request<ProposalDto>("POST", `/v1/proposals/${id}/versions`, input),
       submit: (id: string) => request<ProposalDto>("POST", `/v1/proposals/${id}/submit`),
       approve: (id: string) => request<ProposalDto>("POST", `/v1/proposals/${id}/approve`),
-      createLink: (id: string) =>
-        request<{ id: string; token: string; path: string; expiresAt: string }>(
+      /** A share link; with an address, the link is also emailed (when the deployment sends email). */
+      createLink: (id: string, send?: { email: string; note?: string }) =>
+        request<{ id: string; token: string; path: string; expiresAt: string; emailed: boolean }>(
           "POST",
           `/v1/proposals/${id}/links`,
+          send ?? {},
         ),
       revokeLink: (id: string, linkId: string) =>
         request<{ id: string; revokedAt: string }>("POST", `/v1/proposals/${id}/links/${linkId}/revoke`),

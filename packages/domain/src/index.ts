@@ -80,6 +80,8 @@ export const InvitationInput = z.object({
     .max(320)
     .transform((e) => e.toLowerCase()),
   roles: RoleSet,
+  /** Also email the link to the person (when the deployment sends email, B-10). */
+  sendEmail: z.boolean().default(false),
 });
 export type InvitationInput = z.input<typeof InvitationInput>;
 

@@ -9,11 +9,13 @@ import {
   Loading,
   PageHeader,
   Section,
+  TextAreaField,
+  TextField,
   useToast,
   type BadgeTone,
 } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { DocumentFrame, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
@@ -64,6 +66,8 @@ export function ProposalPage() {
       await refresh();
     },
   });
+  const mail = useQuery({ queryKey: ["email-status"], queryFn: api.email.status, staleTime: 300_000 });
+  const [emailing, setEmailing] = useState(false);
   const revoke = useMutation({
     mutationFn: (linkId: string) => api.proposals.revokeLink(id, linkId),
     onSuccess: async () => {
@@ -138,6 +142,7 @@ export function ProposalPage() {
           onSubmit={() => submit.mutate()}
           onApprove={() => approve.mutate()}
           onShare={() => share.mutate()}
+          onEmail={mail.data?.enabled ? () => setEmailing(true) : undefined}
           onRevise={() => setRevising(true)}
           busy={{ submit: submit.isPending, approve: approve.isPending, share: share.isPending }}
         />
@@ -145,6 +150,21 @@ export function ProposalPage() {
           e ? <Alert key={i} title={errorMessage(t, e)} /> : null,
         )}
         {link ? <ShareBox url={link} number={p.number} /> : null}
+        <Dialog open={emailing} title={t.t("proposals.emailTitle")} onClose={() => setEmailing(false)}>
+          {emailing ? (
+            <EmailForm
+              proposalId={p.id}
+              initialEmail={p.customerEmail ?? ""}
+              onSent={async (to, path) => {
+                setEmailing(false);
+                setLink(`${window.location.origin}${path}`);
+                await refresh();
+                toast.show(t.t("proposals.emailed", { email: to }));
+              }}
+              onClose={() => setEmailing(false)}
+            />
+          ) : null}
+        </Dialog>
       </Section>
 
       <Section title={t.t("proposals.preview")}>
@@ -246,6 +266,7 @@ function Actions({
   onSubmit,
   onApprove,
   onShare,
+  onEmail,
   onRevise,
   busy,
 }: {
@@ -254,6 +275,8 @@ function Actions({
   onSubmit: () => void;
   onApprove: () => void;
   onShare: () => void;
+  /** Present when the deployment sends email. */
+  onEmail?: (() => void) | undefined;
   onRevise: () => void;
   busy: { submit: boolean; approve: boolean; share: boolean };
 }) {
@@ -282,6 +305,11 @@ function Actions({
             {t.t("proposals.createLink")}
           </Button>
         ) : null}
+        {["approved", "sent", "viewed"].includes(s) && write && !p.current.expired && onEmail ? (
+          <Button variant="secondary" onClick={onEmail}>
+            {t.t("proposals.email")}
+          </Button>
+        ) : null}
         {s !== "signed" && write ? (
           <Button variant="secondary" onClick={onRevise}>
             {t.t("proposals.newVersion")}
@@ -289,6 +317,72 @@ function Actions({
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Emails a new share link to the customer, with an optional note (B-10). */
+export function EmailForm({
+  proposalId,
+  initialEmail,
+  onSent,
+  onClose,
+}: {
+  proposalId: string;
+  initialEmail: string;
+  onSent: (to: string, path: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { api, t } = useApp();
+  const [email, setEmail] = useState(initialEmail);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const send = useMutation({
+    mutationFn: () =>
+      api.proposals.createLink(proposalId, {
+        email: email.trim(),
+        ...(note.trim() ? { note: note.trim() } : {}),
+      }),
+    onSuccess: (r) => onSent(email.trim(), r.path),
+  });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError(t.t("errors.email"));
+      return;
+    }
+    setError(undefined);
+    send.mutate();
+  }
+  return (
+    <form className="sp-form" onSubmit={submit} noValidate>
+      <p className="sp-muted">{t.t("proposals.emailLead")}</p>
+      <TextField
+        label={t.t("proposals.emailTo")}
+        type="email"
+        dir="ltr"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        error={error}
+        autoComplete="off"
+      />
+      <TextAreaField
+        label={t.t("proposals.emailNote")}
+        optionalLabel={t.t("common.optional")}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        maxLength={1000}
+        rows={3}
+      />
+      {send.error ? <Alert title={errorMessage(t, send.error)} /> : null}
+      <div className="sp-form__actions">
+        <Button type="submit" variant="primary" busy={send.isPending}>
+          {t.t("proposals.emailSend")}
+        </Button>
+        <Button variant="quiet" onClick={onClose}>
+          {t.t("common.cancel")}
+        </Button>
+      </div>
+    </form>
   );
 }
 

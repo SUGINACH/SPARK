@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Identity, TokenVerifier } from "../auth/tokens";
 import type { PdfRenderer } from "../modules/proposals/pdf";
 import { withTenant, type Database, type Tx } from "../db/database";
+import type { Mailer } from "../email/mailer";
 import type { JobRunner } from "../jobs/runner";
 import { forbidden, HttpError, unauthorized } from "./errors";
 
@@ -26,6 +27,8 @@ export interface AppDeps {
   pdf: PdfRenderer | null;
   /** Background jobs (B-07). */
   jobs: JobRunner;
+  /** Outgoing email (B-10); null when the deployment sends none. */
+  mailer: Mailer | null;
 }
 
 export interface HandlerContext<B, Q, P> {

@@ -1,13 +1,18 @@
 import { PortalDeclineInput, PortalSignInput, STAGE_TRANSITIONS, type ProjectStage } from "@spark/domain";
+import { createTranslator } from "@spark/i18n";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { auditSystem } from "../../audit/audit";
 import { withTenant, type Tx } from "../../db/database";
-import { activities, projects, proposalVersions, tenants } from "../../db/schema";
+import { activities, projects, proposalVersions, tenants, users } from "../../db/schema";
+import { enqueueMail } from "../../email/mailer";
+import { signedMail } from "../../email/templates";
 import { HttpError } from "../../http/errors";
 import { definePublicRoute, type AppDeps, type RouteRegistry } from "../../http/route";
 import { withFonts } from "./fonts";
+
+const he = createTranslator("he");
 import {
   currentVersion,
   documentHtml,
@@ -167,6 +172,27 @@ export function registerPortalRoutes(app: FastifyInstance, deps: AppDeps, regist
           await auditSystem(t, tenantId, req.id, "update", "project", project.id, {
             stage: { from: project.stage, to: "won" },
           });
+        }
+        // the person who made the proposal hears about it (B-10)
+        if (deps.mailer && p.createdBy) {
+          const [creator] = await t
+            .select({ email: users.email })
+            .from(users)
+            .where(eq(users.id, p.createdBy));
+          if (creator) {
+            await enqueueMail(
+              t,
+              tenantId,
+              "proposalSigned",
+              signedMail(he, {
+                to: creator.email,
+                signer: body.name,
+                number: p.number,
+                url: `${deps.mailer.appUrl}/proposals/${p.id}`,
+              }),
+              null,
+            );
+          }
         }
         return { status: "signed", signedAt: signedAt.toISOString(), documentSha256: v.htmlSha256 };
       }),

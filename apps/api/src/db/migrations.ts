@@ -675,6 +675,62 @@ revoke all on function app_retention_tenants() from public;
 grant execute on function app_retention_tenants() to app_user;
 `;
 
+// B-10 outgoing email: a transactional outbox, delivered in the background with retries
+const m0012 = String.raw`
+create table email_outbox (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  kind text not null,
+  to_address text not null,
+  reply_to text,
+  subject text not null,
+  html text not null,
+  text_body text not null,
+  status text not null default 'queued',
+  attempts int not null default 0,
+  last_error text,
+  next_attempt_at timestamptz not null default now(),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  sent_at timestamptz
+);
+create index email_outbox_due on email_outbox (status, next_attempt_at);
+create index email_outbox_tenant on email_outbox (tenant_id, created_at desc);
+alter table email_outbox enable row level security;
+alter table email_outbox force row level security;
+create policy tenant_isolation on email_outbox using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert on email_outbox to app_user;
+
+-- The sender works across companies: it takes due messages (each by one sender only) and reports back.
+create or replace function app_outbox_claim(p_limit int) returns setof email_outbox
+  language sql security definer set search_path = public as $$
+  update email_outbox set status = 'sending', attempts = attempts + 1
+  where id in (
+    select id from email_outbox where status = 'queued' and next_attempt_at <= now()
+    order by next_attempt_at limit p_limit for update skip locked)
+  returning *
+$$;
+create or replace function app_outbox_done(p_id uuid, p_error text, p_max_attempts int) returns void
+  language sql security definer set search_path = public as $$
+  update email_outbox set
+    status = case when p_error is null then 'sent' when attempts >= p_max_attempts then 'failed' else 'queued' end,
+    sent_at = case when p_error is null then now() else sent_at end,
+    last_error = p_error,
+    next_attempt_at = now() + make_interval(mins => attempts * attempts)
+  where id = p_id
+$$;
+revoke all on function app_outbox_claim(int) from public;
+revoke all on function app_outbox_done(uuid, text, int) from public;
+grant execute on function app_outbox_claim(int) to app_user;
+grant execute on function app_outbox_done(uuid, text, int) to app_user;
+
+-- With FORCE ROW LEVEL SECURITY the table owner is filtered too, so the two functions above (owned by the
+-- migration role) found nothing on PostgreSQL. This policy lets that role, and only it, reach every company's
+-- outbox; the server's role still sees its own company's messages only, and only through these functions
+-- does the sender work across companies.
+create policy outbox_sender on email_outbox to current_user using (true) with check (true);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -687,6 +743,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0009_jobs", sql: m0009 },
   { id: "0010_proposal_templates", sql: m0010 },
   { id: "0011_privacy", sql: m0011 },
+  { id: "0012_email_outbox", sql: m0012 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -709,4 +766,5 @@ export const TENANT_TABLES = [
   "prices",
   "jobs",
   "proposal_templates",
+  "email_outbox",
 ] as const;

@@ -23,8 +23,33 @@ export const Config = z
     PDF_ENABLED: z.enum(["true", "false"]).default("true"),
     /** Behind a load balancer: take the client address from X-Forwarded-For (portal evidence). */
     TRUST_PROXY: z.enum(["true", "false"]).default("false"),
+    /**
+     * Outgoing email (B-10): "smtp" sends through SMTP_URL; "log" writes each message to the log instead (for
+     * development); "off" (the default) sends nothing, and the screens offer copying links instead.
+     */
+    MAIL_MODE: z.enum(["off", "log", "smtp"]).default("off"),
+    /** smtp://user:pass@host:587 or smtps://user:pass@host:465 */
+    SMTP_URL: z.string().optional(),
+    /** The sender, e.g. "Spark <no-reply@example.com>"; the company's own address is the reply-to. */
+    MAIL_FROM: z.string().optional(),
+    /** The web app's address, for links in emails, e.g. https://app.example.com */
+    PUBLIC_APP_URL: z.url().optional(),
   })
   .superRefine((c, ctx) => {
+    if (c.MAIL_MODE !== "off" && (!c.MAIL_FROM || !c.PUBLIC_APP_URL)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "MAIL_FROM and PUBLIC_APP_URL are required when MAIL_MODE is not off",
+        path: ["MAIL_MODE"],
+      });
+    }
+    if (c.MAIL_MODE === "smtp" && !c.SMTP_URL) {
+      ctx.addIssue({
+        code: "custom",
+        message: "SMTP_URL is required when MAIL_MODE=smtp",
+        path: ["SMTP_URL"],
+      });
+    }
     if (c.NODE_ENV === "production" && !c.DATABASE_URL) {
       ctx.addIssue({
         code: "custom",

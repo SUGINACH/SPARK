@@ -29,6 +29,8 @@ import { registerSettingsRoutes } from "./modules/settings/routes";
 import { registerSizingRoutes } from "./modules/sizing/routes";
 import { registerTemplateRoutes } from "./modules/templates/routes";
 import { registerPrivacyRoutes } from "./modules/privacy/routes";
+import { registerEmailRoutes } from "./modules/email/routes";
+import type { Mailer } from "./email/mailer";
 import { JobRunner } from "./jobs/runner";
 
 export interface AppOptions {
@@ -43,6 +45,8 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** Background jobs; by default a runner in worker threads of this process. */
   jobs?: JobRunner;
+  /** Outgoing email (B-10); none by default. */
+  mailer?: Mailer | null;
 }
 
 const ENGINE_STATUS: Record<string, number> = {
@@ -128,6 +132,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     verifier: options.verifier,
     pdf: options.pdf ?? null,
     jobs: options.jobs ?? new JobRunner(options.database),
+    mailer: options.mailer ?? null,
   };
   app.addHook("onClose", async () => {
     await deps.jobs.close();
@@ -164,6 +169,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerSizingRoutes(app, deps, registry);
   registerTemplateRoutes(app, deps, registry);
   registerPrivacyRoutes(app, deps, registry);
+  registerEmailRoutes(app, deps, registry);
 
   const openapi = buildOpenApi(registry);
   app.get("/openapi.json", async () => openapi);

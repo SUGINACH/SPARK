@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 
 const ALLOWED = new Set([
   "MIT",
+  // MIT without the attribution condition (nodemailer)
+  "MIT-0",
   "ISC",
   "BSD-2-Clause",
   "BSD-3-Clause",

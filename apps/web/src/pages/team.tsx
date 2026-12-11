@@ -287,11 +287,18 @@ function InviteForm({
   const [email, setEmail] = useState("");
   const [roles, setRoles] = useState<Role[]>(["sales"]);
   const [error, setError] = useState<string | null>(null);
-  const [link, setLink] = useState<{ url: string; email: string } | null>(null);
+  const [link, setLink] = useState<{ url: string; email: string; emailed: boolean } | null>(null);
+  const mail = useQuery({ queryKey: ["email-status"], queryFn: api.email.status, staleTime: 300_000 });
+  const [sendEmail, setSendEmail] = useState(true);
   const create = useMutation({
-    mutationFn: () => api.team.invite({ email, roles }),
+    mutationFn: () =>
+      api.team.invite({ email, roles, ...(mail.data?.enabled && sendEmail ? { sendEmail: true } : {}) }),
     onSuccess: async (r) => {
-      setLink({ url: `${window.location.origin}/invite/${r.token}`, email: r.invitation.email });
+      setLink({
+        url: `${window.location.origin}/invite/${r.token}`,
+        email: r.invitation.email,
+        emailed: !!r.emailed,
+      });
       await onDone();
     },
   });
@@ -311,7 +318,7 @@ function InviteForm({
   if (link) {
     return (
       <div className="share-box" role="status">
-        <p>{t.t("team.inviteReady", { email: isolate(link.email) })}</p>
+        <p>{t.t(link.emailed ? "team.inviteEmailed" : "team.inviteReady", { email: isolate(link.email) })}</p>
         <div className="sp-cluster">
           <bdi dir="ltr" className="share-url">
             {link.url}
@@ -359,6 +366,13 @@ function InviteForm({
         required
       />
       <RoleChoices value={roles} onChange={setRoles} isOwner={isOwner} />
+      {mail.data?.enabled ? (
+        <Checkbox
+          label={t.t("team.inviteByEmail")}
+          checked={sendEmail}
+          onChange={(e) => setSendEmail(e.target.checked)}
+        />
+      ) : null}
       {error && error !== t.t("errors.email") ? <Alert title={error} /> : null}
       {create.error ? <Alert title={errorMessage(t, create.error)} /> : null}
       <div className="sp-form__actions">

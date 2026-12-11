@@ -1,9 +1,13 @@
 import { InvitationInput, InvitationToken, MemberPatch, MemberTransfer, Role } from "@spark/domain";
+import { createTranslator } from "@spark/i18n";
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { audit } from "../../audit/audit";
+import { companyForMail } from "../../email/company";
+import { enqueueMail } from "../../email/mailer";
+import { invitationMail } from "../../email/templates";
 import type { Tx } from "../../db/database";
 import { invitations, memberships, projects, users } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
@@ -16,6 +20,8 @@ import {
   type RouteRegistry,
 } from "../../http/route";
 import { sha256 } from "../../util/hash";
+
+const he = createTranslator("he");
 
 /**
  * The team (IAM-06): members and their roles, invitations by link, immediate deactivation and handing a
@@ -186,12 +192,37 @@ export function registerTeamRoutes(app: FastifyInstance, deps: AppDeps, registry
             expiresAt: new Date(Date.now() + INVITATION_DAYS * 24 * 3600 * 1000),
           })
           .returning();
+        let emailed = false;
+        if (body.sendEmail) {
+          if (!deps.mailer) throw new HttpError(409, "MAIL_OFF", "This deployment does not send email.");
+          const company = await companyForMail(t, principal.tenantId);
+          const [inviter] = await t
+            .select({ name: users.displayName })
+            .from(users)
+            .where(eq(users.id, principal.userId));
+          await enqueueMail(
+            t,
+            principal.tenantId,
+            "invitation",
+            invitationMail(he, {
+              to: body.email,
+              company: company.name,
+              inviter: inviter?.name ?? null,
+              url: `${deps.mailer.appUrl}/invite/${token}`,
+              expiresAt: row!.expiresAt.toISOString(),
+              replyTo: company.replyTo,
+            }),
+            principal.userId,
+          );
+          emailed = true;
+        }
         await audit(t, principal, req.id, "create", "invitation", row!.id, {
           email: { from: null, to: body.email },
           roles: { from: null, to: body.roles },
           ...(replaced.length > 0 ? { replaces: { from: null, to: replaced.map((r) => r.id) } } : {}),
+          ...(emailed ? { emailed: { from: null, to: true } } : {}),
         });
-        return { invitation: invitationDto(row!), token };
+        return { invitation: invitationDto(row!), token, emailed };
       }),
   );
 
