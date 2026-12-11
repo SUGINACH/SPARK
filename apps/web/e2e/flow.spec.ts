@@ -675,3 +675,26 @@ test("a customer fills the data form on a phone, and the team gets an estimate a
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
+
+test("search finds a customer from anywhere with the / key", async ({ page }, info) => {
+  const problems = watchProblems(page);
+  // one customer per layout: both runs share the demo company
+  const name = `מפעל לחיפוש ${info.project.name === "mobile" ? "בטלפון" : "במחשב"} (בדוי)`;
+  const phone = info.project.name === "mobile" ? "03-555-0288" : "03-555-0199";
+  await signIn(page);
+  const c = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "business",
+    name,
+    vatReclaim: true,
+    phone,
+  });
+  await page.keyboard.press("/");
+  await page.waitForURL(/\/search$/);
+  await page.getByLabel("חיפוש לקוח, פרויקט או הצעה").fill(phone.replace(/\D/g, "").slice(1));
+  await page.getByRole("link", { name }).click();
+  await page.waitForURL(new RegExp(`/customers/${c.id}$`));
+  await page.goto("/search?q=" + encodeURIComponent(name.slice(0, 12)));
+  await expect(page.getByRole("link", { name })).toBeVisible();
+  await expectAccessible(page);
+  expect(problems).toEqual([]);
+});

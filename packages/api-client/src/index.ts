@@ -445,6 +445,20 @@ export interface LoadEstimateDto {
   updatedAt: string;
 }
 
+/** What a search found (F-02), up to eight of each. */
+export interface SearchResults {
+  q: string;
+  customers: {
+    id: string;
+    name: string;
+    phone: string | null;
+    email: string | null;
+    locality: string | null;
+  }[];
+  projects: { id: string; title: string; stage: ProjectStage; customerName: string }[];
+  proposals: { id: string; number: string; status: ProposalStatus | null; customerName: string }[];
+}
+
 /** A file of a project (B-06). */
 export interface FileDto {
   id: string;
@@ -903,6 +917,8 @@ export function createApiClient(options: ClientOptions) {
       holyBackup: (id: string) => request<HolyBackup>("GET", `/v1/load-profiles/${id}/holy-backup`),
       exportXlsx: (id: string) => requestBlob(`/v1/load-profiles/${id}/export.xlsx`),
     },
+    /** Customers, projects and proposals matching a text (F-02). */
+    search: (q: string) => request<SearchResults>("GET", `/v1/search?q=${encodeURIComponent(q)}`),
     loadEstimates: {
       list: (projectId: string) =>
         request<{ items: LoadEstimateDto[] }>("GET", `/v1/projects/${projectId}/load-estimates`),

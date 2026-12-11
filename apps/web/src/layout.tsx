@@ -1,13 +1,15 @@
 import type { MessageKey } from "@spark/i18n";
 import { TariffRibbon } from "@spark/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { NavLink, Outlet, useNavigate } from "react-router";
+import { useEffect } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import {
   IconCatalog,
   IconCustomers,
   IconHome,
   IconMeter,
   IconPipeline,
+  IconSearch,
   IconSettings,
   IconSun,
 } from "./components/icons";
@@ -85,8 +87,25 @@ function CompanySwitch() {
   );
 }
 
+/** "/" opens the search from anywhere outside a field, as in most web apps (F-02). */
+function useSearchShortcut() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      e.preventDefault();
+      navigate("/search");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
+}
+
 export function Shell() {
   const { t, signOut } = useApp();
+  useSearchShortcut();
   return (
     <div className="app">
       <a className="sp-skip" href="#main">
@@ -111,6 +130,10 @@ export function Shell() {
       </nav>
       <header className="app-header">
         <Ribbon />
+        <Link className="sp-button sp-button--quiet app-search-link" to="/search" aria-keyshortcuts="/">
+          <IconSearch />
+          <span>{t.t("search.open")}</span>
+        </Link>
         <CompanySwitch />
         <button type="button" className="sp-button sp-button--quiet" onClick={signOut}>
           {t.t("nav.signOut")}
