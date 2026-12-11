@@ -31,6 +31,8 @@ export const Permission = z.enum([
   "catalog:read",
   "catalog:write",
   "catalog:cost",
+  "privacy:manage",
+  "company:export",
 ]);
 export type Permission = z.infer<typeof Permission>;
 
@@ -52,6 +54,10 @@ export const ROLE_PERMISSIONS: Record<Permission, readonly Role[]> = {
   "catalog:read": ALL,
   "catalog:write": ["owner", "admin", "engineer"],
   "catalog:cost": ["owner", "admin", "engineer"],
+  // a customer's personal data: export it, erase it on request, and run the retention policy (H-04)
+  "privacy:manage": ["owner", "admin"],
+  // everything the company holds, in one file (PLT-04)
+  "company:export": ["owner"],
 };
 
 export function hasPermission(roles: readonly Role[], permission: Permission): boolean {
@@ -285,6 +291,12 @@ export const CompanySettings = z.object({
     .object({
       lat: z.number().min(29).max(34).default(32.0853),
       lon: z.number().min(34).max(36.5).default(34.7818),
+    })
+    .prefault({}),
+  /** How long personal data is kept (H-04, AUD-03): meter data in months after upload; null keeps it. */
+  privacy: z
+    .object({
+      loadProfileMonths: z.number().int().min(1).max(240).nullable().default(null),
     })
     .prefault({}),
   holy: z

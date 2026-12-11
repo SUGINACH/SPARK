@@ -17,6 +17,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
 import { CustomerForm } from "./customer-form";
+import { CustomerPrivacy } from "./privacy";
 
 type Panel = null | "edit" | "contact" | "site" | "project" | "delete";
 
@@ -33,6 +34,7 @@ export function CustomerPage() {
     queryFn: () => api.projects.list({ customerId: id }),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["customer", id] });
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me });
 
   if (customer.isLoading) return <Loading label={t.t("common.loading")} />;
   if (customer.error || !customer.data) return <Alert title={errorMessage(t, customer.error)} />;
@@ -159,6 +161,8 @@ export function CustomerPage() {
           </Button>
         </div>
       </Section>
+
+      {me.data?.permissions.includes("privacy:manage") ? <CustomerPrivacy customer={c} /> : null}
 
       <Dialog open={panel === "edit"} title={t.t("common.edit")} onClose={() => setPanel(null)}>
         <CustomerForm

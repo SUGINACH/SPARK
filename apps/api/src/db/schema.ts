@@ -69,6 +69,8 @@ export const customers = pgTable("customers", {
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
   deletedAt: ts("deleted_at"),
+  /** When the customer's personal data was erased on request (H-04). */
+  erasedAt: ts("erased_at"),
 });
 
 export const contacts = pgTable("contacts", {

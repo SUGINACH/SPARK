@@ -3,6 +3,7 @@ import { devVerifier, oidcVerifier } from "./auth/tokens";
 import { loadConfig } from "./config";
 import { migrate, type Database } from "./db/database";
 import { openPostgres } from "./db/postgres";
+import { sweepAllTenants } from "./modules/privacy/routes";
 import { chromiumPdf } from "./modules/proposals/pdf";
 
 async function main(): Promise<void> {
@@ -49,6 +50,15 @@ async function main(): Promise<void> {
   process.on("SIGTERM", close);
   process.on("SIGINT", close);
   await app.listen({ port: config.PORT, host: config.HOST });
+  // the retention policy (H-04) runs once a day, starting an hour after start-up
+  const sweep = () =>
+    sweepAllTenants(database)
+      .then((r) => app.log.info(r, "retention sweep"))
+      .catch((err: Error) => app.log.error({ err: err.message }, "retention sweep failed"));
+  setTimeout(() => {
+    void sweep();
+    setInterval(() => void sweep(), 24 * 3_600_000).unref();
+  }, 3_600_000).unref();
 }
 
 main().catch((err) => {

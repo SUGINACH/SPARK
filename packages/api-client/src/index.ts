@@ -428,6 +428,17 @@ export interface ProposalVersionDto {
   /** The whole discount off the price list (the bill of quantities' and the proposal's); null before it was kept. */
   effectiveDiscountPct: number | null;
 }
+/** What erasing a customer's personal data did (H-04). */
+export interface EraseResult {
+  loadProfiles: number;
+  activities: number;
+  contacts: number;
+  links: number;
+  versionsRemoved: number;
+  proposalsRemoved: number;
+  signedKept: number;
+}
+
 /** Conditions a template section can depend on (a closed list, Q-01). */
 export type TemplateShowIf = "hasBattery" | "hasDiscount" | "holyBackup" | "estimate" | "notEstimate";
 /** A proposal template section; the server checks it against the template schema. */
@@ -726,6 +737,16 @@ export function createApiClient(options: ClientOptions) {
       sensitivity: (id: string) => request<DesignSensitivity>("GET", `/v1/designs/${id}/sensitivity`),
       exportXlsx: (id: string) => requestBlob(`/v1/designs/${id}/export.xlsx`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
+    },
+    privacy: {
+      /** Everything held about a customer, as a JSON file. */
+      personalData: (customerId: string) => requestBlob(`/v1/customers/${customerId}/personal-data`),
+      erase: (customerId: string) =>
+        request<EraseResult>("POST", `/v1/customers/${customerId}/erase`, { confirm: true }),
+      runRetention: () =>
+        request<{ months: number | null; removed: number }>("POST", "/v1/privacy/retention"),
+      /** Everything the company holds, as a zip of JSON files (owner only). */
+      companyExport: () => requestBlob("/v1/company/export"),
     },
     templates: {
       list: () => request<TemplateList>("GET", "/v1/proposal-templates"),

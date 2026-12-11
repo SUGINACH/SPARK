@@ -12,6 +12,8 @@ interface FieldDef {
   label: MessageKey;
   /** Stored as a share (0.035), shown as a percentage (3.5). */
   pct?: boolean;
+  /** Empty means "not set" (null). */
+  nullable?: boolean;
 }
 
 const GROUPS: { title: MessageKey; note?: MessageKey; fields: FieldDef[] }[] = [
@@ -68,6 +70,13 @@ const GROUPS: { title: MessageKey; note?: MessageKey; fields: FieldDef[] }[] = [
     ],
   },
   {
+    title: "company.privacy",
+    note: "company.privacyNote",
+    fields: [
+      { section: "privacy", key: "loadProfileMonths", label: "company.retentionMonths", nullable: true },
+    ],
+  },
+  {
     title: "company.proposals",
     fields: [
       { section: "proposals", key: "validityDays", label: "company.validity" },
@@ -87,7 +96,10 @@ const show = (v: number, pct?: boolean) => String(pct ? Math.round(v * 100 * 1e6
 function toDraft(s: CompanySettings): Record<string, string> {
   const out: Record<string, string> = {};
   for (const g of GROUPS)
-    for (const f of g.fields) out[id(f)] = show((s[f.section] as Record<string, number>)[f.key]!, f.pct);
+    for (const f of g.fields) {
+      const v = (s[f.section] as Record<string, number | null>)[f.key];
+      out[id(f)] = v === null || v === undefined ? "" : show(v, f.pct);
+    }
   return out;
 }
 
@@ -120,7 +132,7 @@ export function CompanySettingsSection({ canEdit }: { canEdit: boolean }) {
       for (const f of g.fields) {
         const raw = (draft[id(f)] ?? "").replace(/[,\s]/g, "");
         const n = raw === "" ? Number.NaN : Number(raw);
-        (out[f.section] ??= {})[f.key] = f.pct ? n / 100 : n;
+        (out[f.section] ??= {})[f.key] = raw === "" && f.nullable ? null : f.pct ? n / 100 : n;
       }
     const parsed = CompanySettings.safeParse(out);
     if (!parsed.success) {

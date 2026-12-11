@@ -5,6 +5,7 @@ import { errorMessage, useApp } from "../lib/context";
 import { CompanyProfileSection, CompanySettingsSection } from "./company-settings";
 import { TeamSection } from "./team";
 import { TemplatesSection } from "./templates";
+import { CompanyPrivacySection } from "./privacy";
 
 interface Entry {
   validFrom: string;
@@ -100,6 +101,10 @@ export function SettingsPage() {
       <CompanyProfileSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <CompanySettingsSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <TemplatesSection canEdit={!!me.data?.permissions.includes("settings:write")} />
+      <CompanyPrivacySection
+        canManage={!!me.data?.permissions.includes("privacy:manage")}
+        canExport={!!me.data?.permissions.includes("company:export")}
+      />
       <Section title={t.t("settings.regulation")}>
         <p className="sp-muted" style={{ marginBlockEnd: "var(--sp-space-4)" }}>
           {t.t("settings.regulationHelp")}
