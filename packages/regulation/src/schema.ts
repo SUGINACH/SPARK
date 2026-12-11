@@ -137,7 +137,12 @@ export const IndividualTax = z.object({
   currency: z.literal("ILS"),
   exemption: z.object({
     ceiling: z.number().positive(),
-    phaseOut: z.literal("oneForOneAboveCeilingUntilZeroAtTwiceCeiling"),
+    /**
+     * Income above the ceiling: "none" (the enacted 2016 law as published: the exemption applies only while
+     * the year's income is within the ceiling), or the 2016 bill's adjusted ceiling (the exempt part falls
+     * one shekel per shekel of excess and is gone at twice the ceiling).
+     */
+    phaseOut: z.enum(["none", "oneForOneAboveCeilingUntilZeroAtTwiceCeiling"]),
     base: z.literal("electricitySalesIncome"),
   }),
   flatTrack: z.object({

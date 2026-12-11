@@ -160,7 +160,8 @@ describe("cross-check with the prototype's self-consumption model (V-27)", () =>
     [80, 80, 121_550, 29_700, 8_482],
   ];
   it.each(rows)(
-    "%i kWp + %i kWh within 2%% of the prototype",
+    // 3%: holiday eves are Fridays in the tariff book (no peak outside winter); the prototype priced them as weekdays
+    "%i kWp + %i kWh within 3%% of the prototype",
     (kwp, usable, produced, selfCons, discharged) => {
       const r = simulate(
         base({
@@ -173,8 +174,8 @@ describe("cross-check with the prototype's self-consumption model (V-27)", () =>
       );
       const t = r.totals;
       expect(Math.abs(t.pv / produced - 1)).toBeLessThan(0.02);
-      expect(Math.abs((t.direct + t.batteryToLoad) / selfCons - 1)).toBeLessThan(0.02);
-      if (discharged > 0) expect(Math.abs(t.batteryToLoad / discharged - 1)).toBeLessThan(0.02);
+      expect(Math.abs((t.direct + t.batteryToLoad) / selfCons - 1)).toBeLessThan(0.03);
+      if (discharged > 0) expect(Math.abs(t.batteryToLoad / discharged - 1)).toBeLessThan(0.03);
     },
   );
 });

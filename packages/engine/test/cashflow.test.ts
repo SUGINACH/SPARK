@@ -109,8 +109,31 @@ describe("VAT by customer status (V-05, V-37)", () => {
     const tracks = Object.fromEntries(selling.individualTracks!.map((t) => [t.track, t.totalTax / 10]));
     const ceiling = individual2026.exemption.ceiling;
     expect(tracks.flat).toBeCloseTo(0.1 * sales, 6);
-    expect(tracks.exemption).toBeCloseTo((sales - Math.max(0, ceiling - (sales - ceiling))) * 0.31, 6);
+    // above the ceiling the enacted law leaves no exemption: the whole income is taxed in that track
+    expect(individual2026.exemption.phaseOut).toBe("none");
+    expect(sales).toBeGreaterThan(ceiling);
+    expect(tracks.exemption).toBeCloseTo(sales * 0.31, 6);
     expect(selling.chosenTrack).toBe("flat");
+  });
+
+  it("exempts income within the ceiling, and can model the bill's shrinking exemption", () => {
+    const ceiling = individual2026.exemption.ceiling;
+    const sell = (ils: number, tax = individual2026) =>
+      runCashFlow({
+        ...input(false, "individual"),
+        tax: { individualByYear: [tax] },
+        energy: energy.map((e) => ({ ...e, soldKwh: ils / 0.48 })),
+      }).individualTracks!.find((t) => t.track === "exemption")!.totalTax / 10;
+    expect(sell(ceiling - 100)).toBeCloseTo(0, 6);
+    const bill = {
+      ...individual2026,
+      exemption: {
+        ...individual2026.exemption,
+        phaseOut: "oneForOneAboveCeilingUntilZeroAtTwiceCeiling" as const,
+      },
+    };
+    const income = ceiling + 1_000;
+    expect(sell(income, bill)).toBeCloseTo((income - (ceiling - 1_000)) * 0.31, 6);
   });
 
   it("warns when a non-profit's income tax is not set (D-01)", () => {

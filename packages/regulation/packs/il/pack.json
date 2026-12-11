@@ -80,14 +80,48 @@
     "DOC04": {
       "title": "SPARK calculation verification report (docs/product/04), 2026-12-10",
       "kind": "internal"
+    },
+    "LAW-RE-TAX-2016": {
+      "title": "Encouragement of Investment in Renewable Energy (Tax Benefits) Law, 5777-2016, text as reproduced by Efraty",
+      "url": "https://www.efraty.com/?p=1199",
+      "kind": "secondary"
+    },
+    "KNESSET-BILL-1076": {
+      "title": "Government bill 1076 (2016) for the renewable-energy tax benefits law, with explanatory notes",
+      "url": "https://fs.knesset.gov.il/20/law/20_ls1_347414.pdf",
+      "kind": "official-consultation"
+    },
+    "CALCALIST-2026-CEILING": {
+      "title": "Calcalist (2026): household solar income exempt up to 28,600 ILS in tax year 2026, indexed",
+      "url": "https://www.calcalist.co.il/article/b1mzqeulge",
+      "kind": "press"
+    },
+    "CPA-DRAY-2025": {
+      "title": "CPA firm summary of the law: exemption up to 27,900 ILS in 2025; 10% track up to the exempt-dealer ceiling",
+      "url": "https://cpa-dray.com/he/blog/חוק-עידוד-השקעה-באנרגיות-מתחדשות/",
+      "kind": "secondary"
+    },
+    "PWC-IL-CORPORATE": {
+      "title": "PwC Worldwide Tax Summaries: Israel corporate income tax rate",
+      "url": "https://taxsummaries.pwc.com/israel/corporate/taxes-on-corporate-income",
+      "kind": "secondary"
+    },
+    "BIZPORTAL-2008-DECISION": {
+      "title": "Bizportal: tax tracks for solar systems under government decision 2935 (2008), incl. 25% accelerated depreciation",
+      "url": "https://www.bizportal.co.il/general/news/article/313443",
+      "kind": "press"
     }
   },
   "vat": [
     {
       "validFrom": "2025-01-01",
       "validTo": null,
-      "value": { "rate": 0.18 },
-      "sources": ["DOC04"],
+      "value": {
+        "rate": 0.18
+      },
+      "sources": [
+        "DOC04"
+      ],
       "confidence": "high",
       "note": "V-18. 18% per 2026 publications."
     }
@@ -104,7 +138,10 @@
         "lowVoltageMinConnectionAmps": 200,
         "voluntaryForOthers": true
       },
-      "sources": ["EA-TARIFF-BOOK-2026-07", "THEMARKER-TOU"],
+      "sources": [
+        "EA-TARIFF-BOOK-2026-07",
+        "THEMARKER-TOU"
+      ],
       "confidence": "medium",
       "note": "V-16. Quoted via a secondary source."
     },
@@ -116,25 +153,90 @@
           "seasons": [
             {
               "id": "winter",
-              "months": [12, 1, 2],
-              "peakWindows": { "weekday": [[17, 22]], "friday": [[17, 22]], "restDay": [[17, 22]] }
+              "months": [
+                12,
+                1,
+                2
+              ],
+              "peakWindows": {
+                "weekday": [
+                  [
+                    17,
+                    22
+                  ]
+                ],
+                "friday": [
+                  [
+                    17,
+                    22
+                  ]
+                ],
+                "restDay": [
+                  [
+                    17,
+                    22
+                  ]
+                ]
+              }
             },
             {
               "id": "transition",
-              "months": [3, 4, 5, 10, 11],
-              "peakWindows": { "weekday": [[17, 22]], "friday": [], "restDay": [] }
+              "months": [
+                3,
+                4,
+                5,
+                10,
+                11
+              ],
+              "peakWindows": {
+                "weekday": [
+                  [
+                    17,
+                    22
+                  ]
+                ],
+                "friday": [],
+                "restDay": []
+              }
             },
             {
               "id": "summer",
-              "months": [6, 7, 8, 9],
-              "peakWindows": { "weekday": [[17, 23]], "friday": [], "restDay": [] }
+              "months": [
+                6,
+                7,
+                8,
+                9
+              ],
+              "peakWindows": {
+                "weekday": [
+                  [
+                    17,
+                    23
+                  ]
+                ],
+                "friday": [],
+                "restDay": []
+              }
             }
           ],
-          "weekdayDays": [0, 1, 2, 3, 4],
-          "fridayDays": [5],
-          "restDayDays": [6]
+          "weekdayDays": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "fridayDays": [
+            5
+          ],
+          "restDayDays": [
+            6
+          ]
         },
-        "sources": ["EA-TARIFF-BOOK-2026-07", "THEMARKER-TOU"],
+        "sources": [
+          "EA-TARIFF-BOOK-2026-07",
+          "THEMARKER-TOU"
+        ],
         "confidence": "medium",
         "note": "V-14. Table 5.1-1. Days: 0=Sunday..6=Saturday. Hours are local wall-clock [start, end). validFrom is the earliest date this layout was checked for, not its official start."
       }
@@ -143,10 +245,16 @@
       {
         "validFrom": "2025-01-01",
         "validTo": null,
-        "value": { "restDayHolidays": "yomTov", "holidayEveAs": "weekday" },
-        "sources": ["DOC04"],
-        "confidence": "unverified",
-        "note": "D-04 / V-17: the tariff book refers to 'holidays as defined in the electricity market rules'. Default treats only Yom Tov days as rest days. To verify against the Standards (Amot HaMida)."
+        "value": {
+          "restDayHolidays": "yomTov",
+          "holidayEveAs": "friday"
+        },
+        "sources": [
+          "EA-TARIFF-BOOK-2026-07",
+          "DOC04"
+        ],
+        "confidence": "low",
+        "note": "D-04 / V-17, checked 2026-12-11. Tariff book table 5.1-1 groups 'Friday and holiday eves' and 'Shabbat and holidays', with holidays 'as defined in Standard 1 of the electricity market rules'. Holiday eves are therefore treated as Fridays. Which days are holidays (Yom Tov only, or also Chol HaMoed and Independence Day) is still to verify in Standard 1; the default treats Yom Tov days only."
       }
     ],
     "touPrices": {
@@ -156,11 +264,22 @@
           "validTo": "2026-06-30",
           "value": {
             "unit": "agorot/kWh excl. VAT",
-            "winter": { "peak": 97.74, "offPeak": 40.22 },
-            "transition": { "peak": 42.93, "offPeak": 39.45 },
-            "summer": { "peak": 145.97, "offPeak": 43.58 }
+            "winter": {
+              "peak": 97.74,
+              "offPeak": 40.22
+            },
+            "transition": {
+              "peak": 42.93,
+              "offPeak": 39.45
+            },
+            "summer": {
+              "peak": 145.97,
+              "offPeak": 43.58
+            }
           },
-          "sources": ["PROTOTYPE"],
+          "sources": [
+            "PROTOTYPE"
+          ],
           "confidence": "low",
           "note": "Prototype values labelled 1.1.2026. To verify against the January 2026 tariff book."
         },
@@ -169,11 +288,23 @@
           "validTo": null,
           "value": {
             "unit": "agorot/kWh excl. VAT",
-            "winter": { "peak": 97.2, "offPeak": 39.52 },
-            "transition": { "peak": 42.02, "offPeak": 38.8 },
-            "summer": { "peak": 145.96, "offPeak": 42.73 }
+            "winter": {
+              "peak": 97.2,
+              "offPeak": 39.52
+            },
+            "transition": {
+              "peak": 42.02,
+              "offPeak": 38.8
+            },
+            "summer": {
+              "peak": 145.96,
+              "offPeak": 42.73
+            }
           },
-          "sources": ["EA-TARIFF-BOOK-2026-07", "THEMARKER-TOU"],
+          "sources": [
+            "EA-TARIFF-BOOK-2026-07",
+            "THEMARKER-TOU"
+          ],
           "confidence": "medium",
           "note": "Table 5.2-1. An update from 1.1.2027 was announced (EA-NOTICE-2027-01); set validTo when the new values are loaded."
         }
@@ -184,8 +315,14 @@
         {
           "validFrom": "2026-07-01",
           "validTo": null,
-          "value": { "unit": "agorot/kWh excl. VAT", "price": 53.83 },
-          "sources": ["EA-TARIFF-BOOK-2026-07", "THEMARKER-TOU"],
+          "value": {
+            "unit": "agorot/kWh excl. VAT",
+            "price": 53.83
+          },
+          "sources": [
+            "EA-TARIFF-BOOK-2026-07",
+            "THEMARKER-TOU"
+          ],
           "confidence": "medium",
           "note": "V-16. Earlier periods are not loaded; analyses before 2026-07-01 need a user-entered price."
         }
@@ -203,13 +340,31 @@
           "termYears": 26,
           "maxKw": 630,
           "tiers": [
-            { "fromKw": 0, "toKw": 15, "rate": 48 },
-            { "fromKw": 15, "toKw": 100, "rate": 41 },
-            { "fromKw": 100, "toKw": 300, "rate": 34.37 },
-            { "fromKw": 300, "toKw": 630, "rate": 28.44 }
+            {
+              "fromKw": 0,
+              "toKw": 15,
+              "rate": 48
+            },
+            {
+              "fromKw": 15,
+              "toKw": 100,
+              "rate": 41
+            },
+            {
+              "fromKw": 100,
+              "toKw": 300,
+              "rate": 34.37
+            },
+            {
+              "fromKw": 300,
+              "toKw": 630,
+              "rate": 28.44
+            }
           ]
         },
-        "sources": ["EA-70103"],
+        "sources": [
+          "EA-70103"
+        ],
         "confidence": "medium",
         "note": "V-09. Column 'until 31.1.2025'. validFrom is assumed to be the decision date (13.1.2025); the rates are high-confidence, the start of applicability is not verified. Requests before that date need the earlier regulation (not loaded)."
       },
@@ -222,13 +377,31 @@
           "termYears": 26,
           "maxKw": 630,
           "tiers": [
-            { "fromKw": 0, "toKw": 15, "rate": 48 },
-            { "fromKw": 15, "toKw": 100, "rate": 39.36 },
-            { "fromKw": 100, "toKw": 300, "rate": 34.37 },
-            { "fromKw": 300, "toKw": 630, "rate": 28.44 }
+            {
+              "fromKw": 0,
+              "toKw": 15,
+              "rate": 48
+            },
+            {
+              "fromKw": 15,
+              "toKw": 100,
+              "rate": 39.36
+            },
+            {
+              "fromKw": 100,
+              "toKw": 300,
+              "rate": 34.37
+            },
+            {
+              "fromKw": 300,
+              "toKw": 630,
+              "rate": 28.44
+            }
           ]
         },
-        "sources": ["EA-70103"],
+        "sources": [
+          "EA-70103"
+        ],
         "confidence": "high",
         "note": "V-09."
       },
@@ -241,13 +414,31 @@
           "termYears": 26,
           "maxKw": 630,
           "tiers": [
-            { "fromKw": 0, "toKw": 15, "rate": 48 },
-            { "fromKw": 15, "toKw": 100, "rate": 37.31 },
-            { "fromKw": 100, "toKw": 300, "rate": 34.37 },
-            { "fromKw": 300, "toKw": 630, "rate": 28.44 }
+            {
+              "fromKw": 0,
+              "toKw": 15,
+              "rate": 48
+            },
+            {
+              "fromKw": 15,
+              "toKw": 100,
+              "rate": 37.31
+            },
+            {
+              "fromKw": 100,
+              "toKw": 300,
+              "rate": 34.37
+            },
+            {
+              "fromKw": 300,
+              "toKw": 630,
+              "rate": 28.44
+            }
           ]
         },
-        "sources": ["EA-70103"],
+        "sources": [
+          "EA-70103"
+        ],
         "confidence": "high",
         "note": "V-09. The regulation for 2027 onwards is under consultation (D-05); no values are loaded for requests from 2027-01-01."
       }
@@ -261,11 +452,22 @@
         "value": {
           "unit": "agorot/kWh",
           "phases": [
-            { "fromYear": 1, "toYear": 5, "rate": 60 },
-            { "fromYear": 6, "toYear": 26, "rate": null }
+            {
+              "fromYear": 1,
+              "toYear": 5,
+              "rate": 60
+            },
+            {
+              "fromYear": 6,
+              "toYear": 26,
+              "rate": null
+            }
           ]
         },
-        "sources": ["CALCALIST-ADV-TRACKS", "BIZPORTAL-TAX-TRACKS"],
+        "sources": [
+          "CALCALIST-ADV-TRACKS",
+          "BIZPORTAL-TAX-TRACKS"
+        ],
         "confidence": "low",
         "note": "V-10. Enrollment reportedly closes 31.12.2026. The rate after year 5 is not known: the engine requires an explicit value. validFrom not verified."
       },
@@ -274,8 +476,14 @@
         "validFrom": "2025-02-01",
         "validTo": "2026-12-31",
         "keyedBy": "connectionRequestDate",
-        "value": { "unit": "agorot/kWh", "baseRate": null, "index": "CPI" },
-        "sources": ["CALCALIST-ADV-TRACKS"],
+        "value": {
+          "unit": "agorot/kWh",
+          "baseRate": null,
+          "index": "CPI"
+        },
+        "sources": [
+          "CALCALIST-ADV-TRACKS"
+        ],
         "confidence": "unverified",
         "note": "V-10. Track reported in the press; values not loaded."
       }
@@ -293,7 +501,10 @@
           "paymentEndDate": "2042-12-31",
           "eligibility": "localities above 50,000 residents or with approved plans for that size"
         },
-        "sources": ["EA-66406", "CALCALIST-ADV-TRACKS"],
+        "sources": [
+          "EA-66406",
+          "CALCALIST-ADV-TRACKS"
+        ],
         "confidence": "medium",
         "note": "V-13. Paid until the end of 2042 regardless of connection year. validFrom not verified."
       },
@@ -309,9 +520,13 @@
           "paymentEndDate": "2037-12-31",
           "eligibility": "localities above 50,000 residents or with approved plans for that size"
         },
-        "sources": ["BIZPORTAL-URBAN", "EA-CONSULT-LV-2026-10"],
+        "sources": [
+          "BIZPORTAL-URBAN",
+          "EA-CONSULT-LV-2026-10",
+          "EA-CONSULT-LV-2026-10"
+        ],
         "confidence": "low",
-        "note": "Consultation proposal, not in force. Selected only when proposals are explicitly allowed."
+        "note": "Consultation proposal, not in force. Selected only when proposals are explicitly allowed. Checked 2026-12-11: the October 2026 consultation does not extend the urban premium; a separate consultation is to examine a shorter extension, without storage."
       }
     ],
     "complementaryStorageTariff": [
@@ -324,11 +539,19 @@
           "reducedTariffRule": "generationComponentMinus",
           "reductionUpTo300Kw": 0.05,
           "reductionAbove300Kw": 0.15,
-          "reportedFixedRates": { "unit": "agorot/kWh", "upTo300Kw": 80.43, "from300To630Kw": 71.97 }
+          "reportedFixedRates": {
+            "unit": "agorot/kWh",
+            "upTo300Kw": 80.43,
+            "from300To630Kw": 71.97
+          }
         },
-        "sources": ["EA-65304", "CALCALIST-STORAGE"],
+        "sources": [
+          "EA-65304",
+          "CALCALIST-STORAGE",
+          "EA-CONSULT-LV-2026-10"
+        ],
         "confidence": "low",
-        "note": "V-12 / D-03. Mechanism: high confidence (decision text). Values and current rule: low (press report of a fixed seasonless tariff; enrollment reportedly ends 31.12.2026). Verify in the tariff book before use."
+        "note": "V-12 / D-03. Mechanism: high confidence (decision text). Values and current rule: low (press report of a fixed seasonless tariff; enrollment reportedly ends 31.12.2026). Verify in the tariff book before use. Checked 2026-12-11: the October 2026 consultation proposes not to extend it to 2027 joiners; plants with a distributor's answer before 1.1.2027 keep it for the full term (proposal, not final)."
       }
     ],
     "meteringModel": [
@@ -337,11 +560,19 @@
         "validTo": null,
         "value": {
           "default": "fullSale",
-          "options": ["fullSale", "selfConsumptionSurplus", "zeroExport"]
+          "options": [
+            "fullSale",
+            "selfConsumptionSurplus",
+            "zeroExport"
+          ]
         },
-        "sources": ["DOC04"],
-        "confidence": "unverified",
-        "note": "V-36 / D-02. Consumer publications describe payment for every kWh produced (full sale); the decision title mentions self-consumption and surplus export. Verify the metering and billing rules."
+        "sources": [
+          "EA-CONSULT-LV-2026-10",
+          "EA-70103",
+          "DOC04"
+        ],
+        "confidence": "low",
+        "note": "V-36 / D-02, checked 2026-12-11. The October 2026 consultation describes settlement options under Standards 175-176 (payment for production, payment for net injection, and the market model) and defines self-consumption as production minus export. Which option applies by default to a household under the 2026 regulation is not stated; fullSale stays the default and the project can choose another."
       }
     ]
   },
@@ -355,7 +586,7 @@
           "currency": "ILS",
           "exemption": {
             "ceiling": 28600,
-            "phaseOut": "oneForOneAboveCeilingUntilZeroAtTwiceCeiling",
+            "phaseOut": "none",
             "base": "electricitySalesIncome"
           },
           "flatTrack": {
@@ -365,9 +596,15 @@
             "aboveCap": "marginal"
           }
         },
-        "sources": ["CALCALIST-ADV-TRACKS", "GLOBES-2011", "KOLZCHUT-OSEK-PATUR", "BIZPORTAL-TAX-TRACKS"],
+        "sources": [
+          "LAW-RE-TAX-2016",
+          "KNESSET-BILL-1076",
+          "CALCALIST-2026-CEILING",
+          "CPA-DRAY-2025",
+          "KOLZCHUT-OSEK-PATUR"
+        ],
         "confidence": "low",
-        "note": "V-04 / D-01. Exemption ceiling from sponsored content (another secondary source cites 24,200 without a tax year). Phase-out mechanism from the 2011 law as reported; verify the current text. Flat-track cap = exempt-dealer ceiling 2026 (medium). Requires CPA approval."
+        "note": "V-04 / D-01, checked 2026-12-11. Law 5777-2016 s.2(b): exemption for income from electricity sales whose total for the year does not exceed the ceiling (24,000 ILS at 2016, indexed every 1 January, s.10); the published text has no adjusted ceiling for this track (the 2016 bill had one, with 30% on the excess), so above the ceiling the exemption track gives nothing. Ceiling 27,900 (2025) and 28,600 (2026) from secondary sources consistent with the indexation rule. 10% track: up to the exempt-dealer turnover (122,833 in 2026), no deductions. Not income for National Insurance and health tax. Kept at low confidence until a CPA confirms it against the official text."
       }
     ],
     "corporate": [
@@ -377,11 +614,19 @@
         "keyedBy": "taxYear",
         "value": {
           "rate": 0.23,
-          "depreciation": { "method": "straightLine", "ratePerYear": 0.25, "years": 4 }
+          "depreciation": {
+            "method": "straightLine",
+            "ratePerYear": 0.25,
+            "years": 4
+          }
         },
-        "sources": ["PROTOTYPE"],
+        "sources": [
+          "PWC-IL-CORPORATE",
+          "BIZPORTAL-2008-DECISION",
+          "PROTOTYPE"
+        ],
         "confidence": "low",
-        "note": "V-19 / D-01. Not verified in the 2026-12-10 review. Requires CPA approval."
+        "note": "V-19 / D-01, checked 2026-12-11. Rate 23%: verified (PwC). Depreciation 25% a year: reported for solar plants under government decision 2935 (2008); the depreciation regulations themselves were not checked. Requires CPA approval."
       }
     ],
     "nonProfit": [
@@ -389,8 +634,13 @@
         "validFrom": "2026-01-01",
         "validTo": "2026-12-31",
         "keyedBy": "taxYear",
-        "value": { "incomeTax": null, "vatReclaim": false },
-        "sources": ["DOC04"],
+        "value": {
+          "incomeTax": null,
+          "vatReclaim": false
+        },
+        "sources": [
+          "DOC04"
+        ],
         "confidence": "unverified",
         "note": "V-19 / D-01. Non-profits (institutions, associations, synagogues) do not reclaim VAT; income-tax treatment of electricity sales is not determined. Requires CPA approval."
       }

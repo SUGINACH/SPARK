@@ -44,8 +44,10 @@ describe("TOU classification (V-14) and day counts (V-25)", () => {
   const grid = localYearGrid(IL, 2026);
   const ctx = buildHourContext(grid, IL, reg);
 
-  it("counts peak days in 2026: winter 90, summer 86, transition 107", () => {
-    expect(peakDayCounts(ctx)).toEqual({ winter: 90, summer: 86, transition: 107 });
+  // holiday eves are Fridays (tariff book table 5.1-1): erev Pesach, erev the seventh day and erev Shavuot
+  // (transition) and erev Yom Kippur (summer) fall on weekdays in 2026 and have no peak
+  it("counts peak days in 2026: winter 90, summer 85, transition 104", () => {
+    expect(peakDayCounts(ctx)).toEqual({ winter: 90, summer: 85, transition: 104 });
   });
 
   const at = (iso: string, hour: number) => {

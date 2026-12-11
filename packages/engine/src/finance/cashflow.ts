@@ -135,7 +135,9 @@ function individualTax(
   switch (track) {
     case "exemption": {
       const e = p.exemption.ceiling;
-      const exempt = Math.max(0, e - Math.max(0, sales - e));
+      // above the ceiling: no exemption at all, or (the 2016 bill) an exemption that shrinks to nothing
+      const exempt =
+        p.exemption.phaseOut === "none" ? (sales <= e ? sales : 0) : Math.max(0, e - Math.max(0, sales - e));
       return Math.max(0, sales - exempt) * marginal;
     }
     case "flat":
