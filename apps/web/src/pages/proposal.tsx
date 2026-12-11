@@ -107,7 +107,7 @@ export function ProposalPage() {
         }
       />
       <p className="sp-cluster" style={{ marginBlockEnd: "var(--sp-space-5)" }}>
-        <Link to={`/projects/${p.projectId}`}>{p.projectTitle}</Link>
+        <Link to={`/projects/${p.projectId}?tab=proposals`}>{p.projectTitle}</Link>
         <Badge tone={STATUS_TONE[v.status] ?? "neutral"}>{status}</Badge>
         <span className="sp-muted">{t.t("proposals.version", { n: String(v.version) })}</span>
         {v.expired ? <Badge tone="warn">{t.t("proposals.expired")}</Badge> : null}

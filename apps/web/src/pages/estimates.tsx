@@ -695,7 +695,7 @@ export function EstimateEditor({
   const done = async () => {
     await qc.invalidateQueries({ queryKey: ["load-estimates", projectId] });
     toast.show(t.t("estimates.saved"));
-    navigate(`/projects/${projectId}`);
+    navigate(`/projects/${projectId}?tab=data`);
   };
   const save = useMutation({
     mutationFn: (asCopy: boolean) =>
@@ -776,7 +776,7 @@ export function EstimateEditor({
           <Button type="submit" variant="primary" busy={save.isPending}>
             {t.t("estimates.save")}
           </Button>
-          <Link className="sp-button sp-button--quiet" to={`/projects/${projectId}`}>
+          <Link className="sp-button sp-button--quiet" to={`/projects/${projectId}?tab=data`}>
             {t.t("common.cancel")}
           </Link>
         </div>

@@ -34,7 +34,7 @@ export function SourcesPage() {
     <>
       <PageHeader title={t.t("sources.title")} lead={t.t("sources.lead")} />
       <p>
-        <Link to={`/projects/${projectId}`}>{t.t("sources.back")}</Link>
+        <Link to={`/projects/${projectId}?tab=data`}>{t.t("sources.back")}</Link>
       </p>
       {data.isLoading ? <Loading label={t.t("common.loading")} /> : null}
       {data.error ? <Alert title={errorMessage(t, data.error)} /> : null}

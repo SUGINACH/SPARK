@@ -55,7 +55,7 @@ export function ComparePage() {
   });
   const back = (
     <p style={{ marginBlockEnd: "var(--sp-space-4)" }}>
-      <Link to={`/projects/${projectId}`}>{t.t("compare.back")}</Link>
+      <Link to={`/projects/${projectId}?tab=sizing`}>{t.t("compare.back")}</Link>
     </p>
   );
   if (queries.some((q) => q.isLoading)) return <Loading label={t.t("common.loading")} />;

@@ -38,10 +38,16 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await page.waitForURL(/\/projects\/[0-9a-f-]{36}$/);
   await page.getByRole("button", { name: "העברה לניתוח" }).click();
   await expect(page.locator('[aria-current="step"]')).toHaveText(/ניתוח/);
+  // in the analysis stage the project opens on its data
+  await expect(page.getByRole("tab", { name: "נתוני צריכה" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "פעילות" }).click();
+  await expect(page.getByText("ליד ← ניתוח")).toBeVisible();
   await page.getByLabel("מה קרה, או מה צריך לעשות").fill("התקבל קובץ מונה");
   await page.getByRole("button", { name: "הוספה" }).click();
   await expect(page.getByText("התקבל קובץ מונה")).toBeVisible();
   await expectAccessible(page);
+  await page.getByRole("tab", { name: "פעילות" }).press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "נתוני צריכה" })).toBeFocused();
 
   // a year of meter readings saved on the project
   const dir = mkdtempSync(join(tmpdir(), "spark-e2e-"));
@@ -71,6 +77,7 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await expect(profiles.getByText("main-meter")).toBeVisible();
 
   // a design on the measured year, evaluated by the server; no catalog yet, so the costs are typed
+  await page.getByRole("tab", { name: "מידוד ותכנונים" }).click();
   await page.getByRole("link", { name: "תכנון חדש" }).click();
   await page.waitForURL(/\/designs\/new$/);
   await expect(page.getByLabel("סכומים ידניים")).toBeChecked();
@@ -113,7 +120,6 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await page.getByRole("link", { name: 'מערכת 100 קוו"ט ואגירה לשבת' }).click();
   const designsTable = page.getByRole("region", { name: "טבלה: תכנונים" });
   await expect(designsTable.getByRole("link", { name: "חלופה 1", exact: true })).toBeVisible();
-  await expect(page.getByText("ליד ← ניתוח")).toBeVisible();
 
   // the two designs side by side
   await designsTable.getByLabel("בחירה להשוואה: חלופה 1", { exact: true }).check();
@@ -136,6 +142,7 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await expect(page.locator('[aria-current="step"]')).toHaveText(/הצעה/);
 
   // a proposal from the design, submitted, shared and signed by the customer in the portal
+  await page.getByRole("tab", { name: "הצעות" }).click();
   await page.getByRole("button", { name: "הצעה חדשה" }).click();
   await expectAccessible(page);
   await page.getByRole("button", { name: "יצירת ההצעה" }).click();
@@ -395,7 +402,7 @@ test("the catalog keeps items, a dated price list and prices", async ({ page }, 
     siteId: site.id,
     title: "מערכת מהקטלוג",
   });
-  await page.goto(`/projects/${project.id}`);
+  await page.goto(`/projects/${project.id}?tab=sizing`);
   await page.getByRole("link", { name: "תכנון חדש" }).click();
   await expect(page.getByLabel("כתב כמויות מהקטלוג")).toBeChecked();
   const add = page.getByRole("group", { name: "הוספת פריט מהקטלוג" });
@@ -450,7 +457,7 @@ test("a sizing run finds the best size and starts a design from it", async ({ pa
     siteId: site.id,
     title: "מידוד מערכת",
   });
-  await page.goto(`/projects/${project.id}`);
+  await page.goto(`/projects/${project.id}?tab=sizing`);
   await page.getByRole("link", { name: "מציאת גודל מיטבי" }).click();
   // 220 m² at 5.5 m² per kWp
   await expect(page.getByLabel(/הספק סולארי מרבי/)).toHaveValue("40");
@@ -493,7 +500,7 @@ test("a consumer inventory and bills are compared, and a design is made from the
     customerId: customer.id,
     title: "הערכת צריכה",
   });
-  await page.goto(`/projects/${project.id}`);
+  await page.goto(`/projects/${project.id}?tab=data`);
   await page.getByRole("link", { name: "מלאי צרכנים", exact: true }).click();
   await page.getByLabel("מכשיר", { exact: true }).fill("מזגן");
   await page.getByLabel("קטגוריה").selectOption("hvac");
@@ -510,7 +517,7 @@ test("a consumer inventory and bills are compared, and a design is made from the
   await expect(page.getByText("ההפעלה נמשכת אחרי חצות.")).toBeVisible();
   await expectAccessible(page);
   await page.getByRole("button", { name: "שמירה" }).click();
-  await page.waitForURL(new RegExp(`/projects/${project.id}$`));
+  await page.waitForURL(new RegExp(`/projects/${project.id}\\?tab=data$`));
 
   await page.getByRole("link", { name: "חשבונות", exact: true }).click();
   await page.getByLabel("סוג הנכס").selectOption("yeshiva_dormitory");
@@ -523,7 +530,7 @@ test("a consumer inventory and bills are compared, and a design is made from the
   }
   await expectAccessible(page);
   await page.getByRole("button", { name: "שמירה" }).click();
-  await page.waitForURL(new RegExp(`/projects/${project.id}$`));
+  await page.waitForURL(new RegExp(`/projects/${project.id}\\?tab=data$`));
 
   await page.getByRole("link", { name: "השוואת מקורות הצריכה" }).click();
   const table = page.getByRole("region", { name: "טבלה: המקורות" });
@@ -715,7 +722,7 @@ test("a customer fills the data form on a phone, and the team gets an estimate a
   );
   expect(files.items).toMatchObject([{ name: "חשבון.pdf", origin: "portal" }]);
   await signIn(page);
-  await page.goto(`/projects/${p.id}`);
+  await page.goto(`/projects/${p.id}?tab=data`);
   await expect(page.getByText("מה הלקוח שלח")).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);

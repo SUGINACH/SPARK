@@ -1,3 +1,4 @@
+import type { ActivityDto } from "@spark/api-client";
 import type { ProjectStage } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import {
@@ -11,13 +12,14 @@ import {
   Section,
   SelectField,
   TableScroll,
+  Tabs,
   TextAreaField,
   TextField,
   useToast,
 } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
 import { MeterQuestions, meterQuestion, type MeterAnswers } from "../components/meter-questions";
@@ -34,6 +36,7 @@ import { STATUS_TONE } from "./proposal";
 import { ProposalForm } from "./proposal-form";
 import { LoadEstimatesSection } from "./estimates";
 import { IntakeLinks, ProjectFiles } from "./project-files";
+import { SizingRuns } from "./sizing";
 
 const PATH: ProjectStage[] = [
   "lead",
@@ -47,8 +50,20 @@ const PATH: ProjectStage[] = [
   "operation",
 ];
 
+/** The project's tabs (F-04). Without `?tab=`, the tab that suits the project's stage opens. */
+export const PROJECT_TABS = ["activity", "data", "sizing", "proposals"] as const;
+export type ProjectTab = (typeof PROJECT_TABS)[number];
+const TAB_FOR_STAGE: Partial<Record<ProjectStage, ProjectTab>> = {
+  survey: "data",
+  analysis: "data",
+  design: "sizing",
+  proposal: "proposals",
+  negotiation: "proposals",
+};
+
 export function ProjectPage() {
   const { id = "" } = useParams();
+  const [params, setParams] = useSearchParams();
   const { api, t } = useApp();
   const toast = useToast();
   const qc = useQueryClient();
@@ -61,16 +76,16 @@ export function ProjectPage() {
       toast.show(t.t("projects.stageChanged", { stage: t.t(`projects.stage.${p.stage}` as MessageKey) }));
     },
   });
-  const done = useMutation({
-    mutationFn: (activityId: string) => api.projects.completeActivity(activityId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["project", id] }),
-  });
-
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   if (project.isLoading) return <Loading label={t.t("common.loading")} />;
   if (project.error || !project.data) return <Alert title={errorMessage(t, project.error)} />;
   const p = project.data;
   const currentIndex = PATH.indexOf(p.stage);
+  const asked = params.get("tab");
+  const tab: ProjectTab = PROJECT_TABS.includes(asked as ProjectTab)
+    ? (asked as ProjectTab)
+    : (TAB_FOR_STAGE[p.stage] ?? "activity");
+  const canEdit = !!me.data?.permissions.includes("projects:write");
 
   return (
     <>
@@ -113,56 +128,94 @@ export function ProjectPage() {
         {move.error ? <Alert title={errorMessage(t, move.error)} /> : null}
       </Section>
 
-      <LoadProfiles projectId={p.id} />
-      <LoadEstimatesSection projectId={p.id} canEdit={!!me.data?.permissions.includes("projects:write")} />
-      <IntakeLinks projectId={p.id} canEdit={!!me.data?.permissions.includes("projects:write")} />
-      <ProjectFiles projectId={p.id} canEdit={!!me.data?.permissions.includes("projects:write")} />
-
-      <Designs projectId={p.id} />
-
-      <Proposals projectId={p.id} />
-
-      <Section title={t.t("projects.activities")}>
-        <div className="split">
-          <ActivityForm
-            projectId={p.id}
-            onAdded={() => qc.invalidateQueries({ queryKey: ["project", id] })}
-          />
-          <div>
-            {p.activities.length === 0 ? (
-              <p className="sp-muted">{t.t("projects.noActivities")}</p>
-            ) : (
-              <ul className="timeline">
-                {p.activities.map((a) => (
-                  <li key={a.id} className={a.kind === "task" && !a.doneAt ? "is-task" : undefined}>
-                    <span className="sp-muted">
-                      {t.t(`projects.activity.${a.kind}` as MessageKey)}, {t.dateTime(a.createdAt)}
-                    </span>
-                    <span>{a.kind === "stageChange" ? stageChangeText(t, a.text) : a.text}</span>
-                    {a.kind === "task" ? (
-                      a.doneAt ? (
-                        <span className="sp-muted">{t.t("projects.done")}</span>
-                      ) : (
-                        <span className="sp-cluster">
-                          {a.dueAt ? <span className="sp-muted">{t.dateTime(a.dueAt)}</span> : null}
-                          <Button
-                            variant="quiet"
-                            busy={done.isPending && done.variables === a.id}
-                            onClick={() => done.mutate(a.id)}
-                          >
-                            {t.t("projects.markDone")}
-                          </Button>
-                        </span>
-                      )
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      </Section>
+      <Tabs
+        label={t.t("projects.tabs")}
+        items={PROJECT_TABS.map((x) => ({ id: x, label: t.t(`projects.tab.${x}`) }))}
+        selected={tab}
+        onSelect={(x) => setParams({ tab: x }, { replace: true })}
+      >
+        {tab === "data" ? (
+          <>
+            <LoadProfiles projectId={p.id} />
+            <LoadEstimatesSection projectId={p.id} canEdit={canEdit} />
+            <IntakeLinks projectId={p.id} canEdit={canEdit} />
+            <ProjectFiles projectId={p.id} canEdit={canEdit} />
+          </>
+        ) : tab === "sizing" ? (
+          <>
+            <Section
+              title={t.t("sizing.title")}
+              action={
+                <Link className="sp-button sp-button--secondary" to={`/projects/${p.id}/sizing`}>
+                  {t.t("sizing.open")}
+                </Link>
+              }
+            >
+              <p className="sp-muted" style={{ marginBlockStart: 0 }}>
+                {t.t("sizing.lead")}
+              </p>
+              <SizingRuns projectId={p.id} />
+            </Section>
+            <Designs projectId={p.id} />
+          </>
+        ) : tab === "proposals" ? (
+          <Proposals projectId={p.id} />
+        ) : (
+          <ProjectActivities projectId={p.id} activities={p.activities} />
+        )}
+      </Tabs>
     </>
+  );
+}
+
+function ProjectActivities({ projectId, activities }: { projectId: string; activities: ActivityDto[] }) {
+  const { api, t } = useApp();
+  const qc = useQueryClient();
+  const done = useMutation({
+    mutationFn: (activityId: string) => api.projects.completeActivity(activityId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["project", projectId] }),
+  });
+  return (
+    <Section title={t.t("projects.activities")}>
+      <div className="split">
+        <ActivityForm
+          projectId={projectId}
+          onAdded={() => qc.invalidateQueries({ queryKey: ["project", projectId] })}
+        />
+        <div>
+          {activities.length === 0 ? (
+            <p className="sp-muted">{t.t("projects.noActivities")}</p>
+          ) : (
+            <ul className="timeline">
+              {activities.map((a) => (
+                <li key={a.id} className={a.kind === "task" && !a.doneAt ? "is-task" : undefined}>
+                  <span className="sp-muted">
+                    {t.t(`projects.activity.${a.kind}` as MessageKey)}, {t.dateTime(a.createdAt)}
+                  </span>
+                  <span>{a.kind === "stageChange" ? stageChangeText(t, a.text) : a.text}</span>
+                  {a.kind === "task" ? (
+                    a.doneAt ? (
+                      <span className="sp-muted">{t.t("projects.done")}</span>
+                    ) : (
+                      <span className="sp-cluster">
+                        {a.dueAt ? <span className="sp-muted">{t.dateTime(a.dueAt)}</span> : null}
+                        <Button
+                          variant="quiet"
+                          busy={done.isPending && done.variables === a.id}
+                          onClick={() => done.mutate(a.id)}
+                        >
+                          {t.t("projects.markDone")}
+                        </Button>
+                      </span>
+                    )
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Section>
   );
 }
 
@@ -288,14 +341,9 @@ function Designs({ projectId }: { projectId: string }) {
     <Section
       title={t.t("designs.title")}
       action={
-        <div className="sp-cluster">
-          <Link className="sp-button sp-button--secondary" to={`/projects/${projectId}/sizing`}>
-            {t.t("sizing.open")}
-          </Link>
-          <Link className="sp-button sp-button--secondary" to={`/projects/${projectId}/designs/new`}>
-            {t.t("designs.new")}
-          </Link>
-        </div>
+        <Link className="sp-button sp-button--secondary" to={`/projects/${projectId}/designs/new`}>
+          {t.t("designs.new")}
+        </Link>
       }
     >
       {list.isLoading ? <Loading label={t.t("common.loading")} /> : null}

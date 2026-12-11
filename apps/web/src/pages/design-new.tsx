@@ -98,7 +98,7 @@ export function DesignNewPage() {
         }
       : undefined;
   const count = designs.data?.items.length ?? 0;
-  const back = `/projects/${projectId}`;
+  const back = `/projects/${projectId}?tab=sizing`;
 
   return (
     <>

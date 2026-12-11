@@ -102,7 +102,7 @@ describe("Shabbat and holiday backup page", () => {
     expect(within(windows).getByText("יום כיפור")).toBeTruthy();
     expect(screen.getByRole("img", { name: "צריכה בכל חלון" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "חזרה לפרויקט" }).getAttribute("href")).toBe(
-      `/projects/${PROJECT}`,
+      `/projects/${PROJECT}?tab=data`,
     );
   });
 

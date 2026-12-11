@@ -605,3 +605,36 @@ a {
     animation-duration: 3s;
   }
 }
+
+/* tabs (WAI-ARIA tabs pattern); on a phone the row scrolls instead of wrapping */
+.sp-tabs {
+  display: flex;
+  gap: var(--sp-space-1);
+  border-block-end: 1px solid var(--sp-line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  margin-block-end: var(--sp-space-5);
+}
+.sp-tab {
+  flex: none;
+  min-block-size: var(--sp-target);
+  padding-inline: var(--sp-space-4);
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: none;
+  color: var(--sp-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.sp-tab:hover {
+  color: var(--sp-ink);
+  border-block-end-color: var(--sp-line-strong);
+}
+.sp-tab[aria-selected="true"] {
+  color: var(--sp-ink);
+  font-weight: 600;
+  border-block-end-color: var(--sp-accent);
+}
+.sp-tab:focus-visible {
+  outline-offset: -3px;
+}

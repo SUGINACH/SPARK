@@ -91,7 +91,7 @@ export function SizingPage() {
     <>
       <PageHeader title={t.t("sizing.title")} lead={p.title} />
       <p style={{ marginBlockEnd: "var(--sp-space-5)" }}>
-        <Link to={`/projects/${projectId}`}>{t.t("designs.back")}</Link>
+        <Link to={`/projects/${projectId}?tab=sizing`}>{t.t("designs.back")}</Link>
       </p>
       {jobId ? (
         <SizingJob projectId={projectId} jobId={jobId} onAgain={() => setParams({ again: jobId })} />
@@ -110,7 +110,7 @@ export function SizingPage() {
             {...(again.data ? { initial: again.data.input } : {})}
             onStarted={(job) => setParams({ job: job.id })}
           />
-          <Runs projectId={projectId} />
+          <SizingRuns projectId={projectId} />
         </>
       )}
     </>
@@ -674,9 +674,9 @@ function ScanTable({ r }: { r: SizingResult }) {
 }
 
 /** The project's recent runs. */
-function Runs({ projectId }: { projectId: string }) {
+/** The project's sizing runs, each linked to its result; on the sizing page and in the project's sizing tab. */
+export function SizingRuns({ projectId }: { projectId: string }) {
   const { api, t } = useApp();
-  const [, setParams] = useSearchParams();
   const runs = useQuery({ queryKey: ["sizing", projectId], queryFn: () => api.sizing.list(projectId) });
   const items = runs.data?.items ?? [];
   if (items.length === 0) return null;
@@ -701,13 +701,13 @@ function Runs({ projectId }: { projectId: string }) {
                 <td>{t.t(`sizing.status.${run.status}`)}</td>
                 <td>{run.best ? sizeName(t, run.best) : ""}</td>
                 <td>
-                  <Button
-                    variant="quiet"
-                    onClick={() => setParams({ job: run.id })}
+                  <Link
+                    className="sp-button sp-button--quiet"
+                    to={`/projects/${projectId}/sizing?job=${run.id}`}
                     aria-label={t.t("sizing.showFor", { date: t.dateTime(run.createdAt) })}
                   >
                     {t.t("sizing.show")}
-                  </Button>
+                  </Link>
                 </td>
               </tr>
             ))}

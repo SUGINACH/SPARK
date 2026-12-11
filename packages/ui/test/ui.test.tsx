@@ -7,10 +7,12 @@ import {
   niceScale,
   niceTicks,
   StackedBars,
+  Tabs,
   TariffRibbon,
   TextField,
   Tornado,
 } from "../src/index";
+import { useState } from "react";
 
 afterEach(cleanup);
 
@@ -228,5 +230,60 @@ describe("sensitivity and comparison charts", () => {
         />,
       ),
     ).toThrow(/At most 3 series/);
+  });
+});
+
+describe("tabs", () => {
+  function Harness({ initial = "a" }: { initial?: string }) {
+    const [selected, setSelected] = useState(initial);
+    return (
+      <div dir="rtl">
+        <Tabs
+          label="לשוניות"
+          items={[
+            { id: "a", label: "ראשונה" },
+            { id: "b", label: "שנייה" },
+            { id: "c", label: "שלישית" },
+          ]}
+          selected={selected}
+          onSelect={setSelected}
+        >
+          <p>תוכן {selected}</p>
+        </Tabs>
+      </div>
+    );
+  }
+
+  it("marks the selected tab and labels the panel by it", () => {
+    render(<Harness initial="b" />);
+    const tab = screen.getByRole("tab", { name: "שנייה" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(tab.tabIndex).toBe(0);
+    expect(screen.getByRole("tab", { name: "ראשונה" }).tabIndex).toBe(-1);
+    const panel = screen.getByRole("tabpanel", { name: "שנייה" });
+    expect(panel.textContent).toBe("תוכן b");
+    expect(tab.getAttribute("aria-controls")).toBe(panel.id);
+  });
+
+  it("moves with the arrow keys in reading order (right to left), and Home and End", () => {
+    render(<Harness />);
+    const list = screen.getByRole("tablist", { name: "לשוניות" });
+    fireEvent.keyDown(list, { key: "ArrowLeft" });
+    expect(screen.getByRole("tab", { name: "שנייה" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "שנייה" }));
+    fireEvent.keyDown(list, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "ראשונה" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(list, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "שלישית" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(screen.getByRole("tab", { name: "ראשונה" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(list, { key: "End" });
+    expect(screen.getByRole("tabpanel").textContent).toBe("תוכן c");
+  });
+
+  it("selects on click", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("tab", { name: "שלישית" }));
+    expect(screen.getByRole("tabpanel", { name: "שלישית" })).toBeTruthy();
   });
 });

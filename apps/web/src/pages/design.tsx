@@ -48,7 +48,7 @@ export function DesignPage() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["designs", projectId] });
       toast.show(t.t("designs.deleted"));
-      navigate(projectId ? `/projects/${projectId}` : "/projects");
+      navigate(projectId ? `/projects/${projectId}?tab=sizing` : "/projects");
     },
   });
 
@@ -80,7 +80,7 @@ export function DesignPage() {
       />
       {xlsx.error ? <Alert title={errorMessage(t, xlsx.error)} /> : null}
       <p className="sp-cluster" style={{ marginBlockEnd: "var(--sp-space-5)" }}>
-        <Link to={`/projects/${d.projectId}`}>{d.projectTitle}</Link>
+        <Link to={`/projects/${d.projectId}?tab=sizing`}>{d.projectTitle}</Link>
         {d.summary.estimate ? <Badge tone="estimate">{t.t("common.estimate")}</Badge> : null}
       </p>
       <Alert

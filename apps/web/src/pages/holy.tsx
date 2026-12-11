@@ -43,7 +43,7 @@ export function HolyBackupPage() {
         lead={t.t("holy.lead", { name: b.profile.name, from: date(b.profile.from), to: date(b.profile.to) })}
       />
       <p style={{ marginBlockEnd: "var(--sp-space-4)" }}>
-        <Link to={`/projects/${b.profile.projectId}`}>{t.t("holy.back")}</Link>
+        <Link to={`/projects/${b.profile.projectId}?tab=data`}>{t.t("holy.back")}</Link>
       </p>
       <div style={{ marginBlockEnd: "var(--sp-space-5)" }}>
         <Alert
