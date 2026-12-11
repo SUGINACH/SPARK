@@ -1,3 +1,4 @@
+import type { MeterFileAnalysis } from "@spark/api-client";
 import type { MessageKey } from "@spark/i18n";
 import {
   Alert,
@@ -27,49 +28,7 @@ import {
 } from "../lib/files";
 import { localHours, monthLabel } from "../lib/time";
 
-interface Summary {
-  count: number;
-  median: number | null;
-  trimmedMean: number | null;
-  topMean: number | null;
-  bottomMean: number | null;
-}
-interface Analysis {
-  metadata: { customerName?: string; address?: string; meterType?: string; meterNumber?: string };
-  quality: {
-    resolutionMinutes: number;
-    readingsUsed: number;
-    meters: { code: string; label: string; role: string; readings: number; use: string }[];
-    coverage: { ratio: number; expectedHours: number };
-    warnings: {
-      code: string;
-      message: string;
-      severity: string;
-      details?: Record<string, string | number>;
-    }[];
-  };
-  load: { startHour: number; values: (number | null)[] };
-  aggregates: {
-    totalKwh: number;
-    totalCostIls: number;
-    byMonth: { month: string; kwh: number; peakKwh: number; offPeakKwh: number }[];
-    hourOfDayAverage: number[];
-  };
-  peakDays: { season: "winter" | "summer" | "combined"; consumption: Summary; cost: Summary }[];
-  exceptions: {
-    date: string;
-    kind: "calendar" | "statistical";
-    kwh: number | null;
-    direction?: "high" | "low";
-    reason: string;
-  }[];
-  yearOverYear: null | {
-    previous: { from: string; to: string; kwh: number };
-    current: { from: string; to: string; kwh: number };
-    changeRatio: number | null;
-    valid: boolean;
-  };
-}
+type Analysis = MeterFileAnalysis;
 
 type Choice = MeterAnswers;
 
@@ -82,7 +41,7 @@ export function AnalysisPage() {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const run = useMutation({
-    mutationFn: (args: MeterFileBody & Choice) => api.analysis.meterFile<Analysis>(args),
+    mutationFn: (args: MeterFileBody & Choice) => api.analysis.meterFile(args),
   });
 
   // the same file and answers as the analysis on screen, as a workbook; nothing is saved

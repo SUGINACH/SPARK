@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import openapiTS, { astToString } from "openapi-typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestEnv, type TestEnv } from "./helpers";
+import { buildResponseSchemas, generatedFile, responseSchemasText } from "../scripts/response-schemas";
+import type { TestEnv } from "./helpers";
 
 /**
  * The generated client (B-09): `packages/api-client/openapi.json` is the API's OpenAPI document, and
@@ -19,9 +20,14 @@ const HEADER = `/**
 `;
 
 let env: TestEnv;
+let responses: string;
 beforeAll(async () => {
+  // the response schemas first: the API reads them when it loads (hence the import below, not at the top)
+  responses = responseSchemasText(buildResponseSchemas());
+  if (process.env.UPDATE_OPENAPI) writeFileSync(generatedFile, responses);
+  const { createTestEnv } = await import("./helpers");
   env = await createTestEnv();
-});
+}, 60_000);
 afterAll(async () => env.close());
 
 async function build(): Promise<{ doc: string; types: string }> {
@@ -33,6 +39,10 @@ async function build(): Promise<{ doc: string; types: string }> {
 }
 
 describe("generated API client", () => {
+  it("has the response schemas of the client's types (E-01)", () => {
+    expect(readFileSync(generatedFile, "utf8")).toBe(responses);
+  });
+
   it("is up to date with the routes", async () => {
     const { doc, types } = await build();
     if (process.env.UPDATE_OPENAPI) {

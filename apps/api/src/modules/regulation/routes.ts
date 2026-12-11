@@ -9,7 +9,7 @@ import {
   SEASON_IDS,
   TimeZone,
 } from "@spark/engine";
-import { israelLocalities } from "@spark/regulation";
+import { israelLocalities, RegulationPack } from "@spark/regulation";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
@@ -26,6 +26,14 @@ import { checkOverrides, regulationFor } from "../../util/regulation";
  */
 const OverridesInput = z.object({ overrides: CompanySettings.shape.regulationOverrides });
 
+/** The pack as a company sees it: its own values in place, and its version marked with them. */
+const CompanyPackView = RegulationPack.extend({
+  version: z
+    .string()
+    .regex(/^\d+\.\d+\.\d+(\+t[0-9a-f]{8})?$/)
+    .describe("The platform pack's version; with +t and a hash of the company's own values when it has any"),
+});
+
 export function registerRegulationRoutes(app: FastifyInstance, deps: AppDeps, registry: RouteRegistry): void {
   const route = routeFactory(app, deps, registry);
 
@@ -35,6 +43,7 @@ export function registerRegulationRoutes(app: FastifyInstance, deps: AppDeps, re
       url: "/v1/regulation/packs/IL",
       summary: "The Israel regulation pack (values, validity, sources, confidence)",
       tag: "Regulation",
+      response: CompanyPackView,
     },
     async ({ principal, tx }) =>
       // the company's view: its overrides in place, marked with confidence "tenant"

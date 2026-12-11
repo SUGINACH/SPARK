@@ -208,8 +208,8 @@ describe("sizing (F-09)", () => {
   it("reports a job whose process stopped as interrupted", async () => {
     const [row] = await env.admin.queryRaw<{ id: string }>(
       `insert into jobs (tenant_id, project_id, kind, status, input, created_at)
-       values ($1, $2, 'sizing', 'running', '{}'::jsonb, now() - interval '11 minutes') returning id`,
-      [env.tenantA, projectId],
+       values ($1, $2, 'sizing', 'running', $3::jsonb, now() - interval '11 minutes') returning id`,
+      [env.tenantA, projectId, JSON.stringify(sizing())],
     );
     const job = (await owner("GET", `/v1/jobs/${row!.id}`)).json();
     expect(job).toMatchObject({ status: "failed", error: { code: "INTERRUPTED" } });

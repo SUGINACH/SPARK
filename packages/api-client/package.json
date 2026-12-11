@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@spark/domain": "workspace:*",
+    "@spark/engine-lite": "workspace:*",
     "openapi-fetch": "0.17.0"
   },
   "devDependencies": {

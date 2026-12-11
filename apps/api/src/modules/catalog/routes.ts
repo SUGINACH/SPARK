@@ -104,6 +104,17 @@ async function loadPriceList(t: Tx, id: string): Promise<PriceListRow> {
   return row;
 }
 
+/** An item's price in the list in force today, as the list of items shows it. */
+async function priceToday(t: Tx, itemId: string, cost: boolean) {
+  const list = await priceListOn(t, todayInIsrael());
+  if (!list) return null;
+  const [p] = await t
+    .select()
+    .from(prices)
+    .where(and(eq(prices.priceListId, list.id), eq(prices.itemId, itemId)));
+  return priceDto(p, cost);
+}
+
 export async function loadItem(t: Tx, id: string): Promise<ItemRow> {
   const [row] = await t.select().from(catalogItems).where(eq(catalogItems.id, id));
   if (!row) throw notFound("Catalog item");
@@ -259,7 +270,7 @@ export function registerCatalogRoutes(app: FastifyInstance, deps: AppDeps, regis
         }
         if (Object.keys(changes).length)
           await audit(t, principal, req.id, "update", "catalog_item", row.id, changes);
-        return itemDto(row);
+        return { ...itemDto(row), price: await priceToday(t, row.id, canSeeCost(principal)) };
       }),
   );
 
@@ -317,7 +328,8 @@ export function registerCatalogRoutes(app: FastifyInstance, deps: AppDeps, regis
         await audit(t, principal, req.id, "create", "catalog_item", row!.id, {
           duplicateOf: { from: null, to: src.id },
         });
-        return { ...itemDto(row!), price: null };
+        // the copy has the original's prices
+        return { ...itemDto(row!), price: await priceToday(t, row!.id, canSeeCost(principal)) };
       }),
   );
 

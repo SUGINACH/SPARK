@@ -35,10 +35,16 @@ import type {
   SizingInput,
   SizingResult,
 } from "@spark/domain";
+import type { QuickEstimate, QuickEstimateInput } from "@spark/engine-lite";
+import type { paths } from "./generated/paths";
 
 /**
  * Typed client for the SPARK API (used by web, desktop and mobile). Thin by design: one function per
- * endpoint, errors as ApiError with the server's code. Will be generated from /openapi.json later (B-09).
+ * endpoint, errors as ApiError with the server's code.
+ *
+ * The answer types declared here are the API's response contract (E-01): apps/api/scripts/response-schemas.ts
+ * turns them into the response schemas of the OpenAPI document, and the API tests check every answer against
+ * them. Change a type here, then run UPDATE_OPENAPI=1 on apps/api/test/openapi-client.test.ts.
  */
 
 export class ApiError extends Error {
@@ -294,30 +300,40 @@ export interface DesignDetail extends DesignDto {
   customerName: string;
   customerKind: "individual" | "business" | "nonProfit";
   vatReclaim: boolean;
-  result: {
-    year1: { project: EnergyTotals; baseline: EnergyTotals };
-    finance: {
-      capex0: number;
-      loanAmount: number;
-      vatFactor: number;
-      rows: CashFlowRow[];
-      chosenTrack?: string;
-    };
-    fitAgorotByYear: number[];
-    premiumAgorotByYear: number[];
-    provenance: Provenance[];
-    warnings: EngineWarning[];
-    assumptions: Assumption[];
-    baseYear: number;
-    firstYear: number;
-    location: { lat: number; lon: number };
-    /** The company assumptions the design was evaluated with (absent on designs saved before they were kept). */
-    settings?: CompanySettings;
-    /** "Why this number?" (CALC-21); absent on designs saved before it was kept. */
-    explain?: ExplainNode;
-  };
+  result: DesignResultDto;
   /** The bill of quantities as priced when the design was made, or null (DES-02). */
   bom: DesignBomDto | null;
+}
+
+/**
+ * A lifetime evaluation from inputs given in full (POST /v1/design/evaluate): energy in year 1, the cash
+ * flow, and what the numbers rest on.
+ */
+export interface EvaluationDto {
+  year1: { project: EnergyTotals; baseline: EnergyTotals };
+  finance: {
+    capex0: number;
+    loanAmount: number;
+    vatFactor: number;
+    rows: CashFlowRow[];
+    chosenTrack?: string;
+  };
+  fitAgorotByYear: number[];
+  premiumAgorotByYear: number[];
+  provenance: Provenance[];
+  warnings: EngineWarning[];
+}
+
+/** A saved design's evaluation: also what the server assumed, the years, the place and the settings used. */
+export interface DesignResultDto extends EvaluationDto {
+  assumptions: Assumption[];
+  baseYear: number;
+  firstYear: number;
+  location: { lat: number; lon: number };
+  /** The company assumptions the design was evaluated with (absent on designs saved before they were kept). */
+  settings?: CompanySettings;
+  /** "Why this number?" (CALC-21); absent on designs saved before it was kept. */
+  explain?: ExplainNode;
 }
 
 /** A priced bill of quantities; cost and margin are null (and absent per line) without `catalog:cost`. */
@@ -722,6 +738,75 @@ export interface Page<T> {
   limit: number;
   offset: number;
 }
+/** Statistics of the peak days of a season (ANL-04). */
+export interface PeakDaySummary {
+  count: number;
+  median: number | null;
+  trimmedMean: number | null;
+  topMean: number | null;
+  bottomMean: number | null;
+}
+
+/** A meter file read and analysed (ANL-01..08), without saving it. */
+export interface MeterFileAnalysis {
+  engineVersion: string;
+  regulationPack: { id: string; version: string };
+  metadata: { customerName?: string; address?: string; meterType?: string; meterNumber?: string };
+  quality: {
+    resolutionMinutes: number;
+    readingsUsed: number;
+    meters: { code: string; label: string; role: string; readings: number; use: string }[];
+    coverage: { ratio: number; expectedHours: number };
+    warnings: {
+      code: string;
+      message: string;
+      severity: string;
+      details?: Record<string, string | number>;
+    }[];
+  };
+  /** Hourly kWh from the first hour (UTC hours since the epoch); null where the file has no reading. */
+  load: { startHour: number; values: (number | null)[] };
+  production: { startHour: number; values: (number | null)[] } | null;
+  aggregates: {
+    totalKwh: number;
+    totalCostIls: number;
+    byMonth: { month: string; kwh: number; peakKwh: number; offPeakKwh: number }[];
+    hourOfDayAverage: number[];
+  };
+  peakDays: { season: "winter" | "summer" | "combined"; consumption: PeakDaySummary; cost: PeakDaySummary }[];
+  exceptions: {
+    date: string;
+    kind: "calendar" | "statistical";
+    kwh: number | null;
+    direction?: "high" | "low";
+    reason: string;
+  }[];
+  yearOverYear: null | {
+    previous: { from: string; to: string; kwh: number };
+    current: { from: string; to: string; kwh: number };
+    changeRatio: number | null;
+    valid: boolean;
+  };
+  provenance: Provenance[];
+}
+
+/** One change in the audit log: who, when, what, and the fields before and after. */
+export interface AuditEntry {
+  id: number;
+  occurredAt: string;
+  actorUserId: string | null;
+  requestId: string | null;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  changes: unknown;
+}
+
+/** The body of a lifetime evaluation without saving (a load series of its own, the system and the finance). */
+export type EvaluateDesignBody = NonNullable<
+  paths["/v1/design/evaluate"]["post"]["requestBody"]
+>["content"]["application/json"];
+
 export interface TouDay {
   date: string;
   hebrewDate: string;
@@ -875,6 +960,8 @@ export function createApiClient(options: ClientOptions) {
         request<ContactDto>("POST", `/v1/customers/${id}/contacts`, input),
       addSite: (id: string, input: Partial<SiteInput> & { name: string }) =>
         request<SiteDto>("POST", `/v1/customers/${id}/sites`, input),
+      updateSite: (siteId: string, patch: Partial<SiteInput>) =>
+        request<SiteDto>("PATCH", `/v1/sites/${siteId}`, patch),
     },
     projects: {
       list: (q?: { stage?: ProjectStage; customerId?: string; limit?: number; offset?: number }) =>
@@ -906,6 +993,16 @@ export function createApiClient(options: ClientOptions) {
       sensitivity: (id: string) => request<DesignSensitivity>("GET", `/v1/designs/${id}/sensitivity`),
       exportXlsx: (id: string) => requestBlob(`/v1/designs/${id}/export.xlsx`),
       remove: (id: string) => request<void>("DELETE", `/v1/designs/${id}`),
+      /** A lifetime evaluation without saving anything, for integrations. */
+      evaluate: (body: EvaluateDesignBody) => request<EvaluationDto>("POST", "/v1/design/evaluate", body),
+    },
+    estimate: {
+      /** The same quick estimate as the offline one (engine-lite), computed by the server. */
+      quick: (input: QuickEstimateInput) => request<QuickEstimate>("POST", "/v1/estimate/quick", input),
+    },
+    audit: {
+      list: (q?: { entity?: string; entityId?: string; limit?: number }) =>
+        request<{ items: AuditEntry[] }>("GET", `/v1/audit${qs({ ...q })}`),
     },
     email: {
       status: () => request<{ enabled: boolean }>("GET", "/v1/email/status"),
@@ -1078,13 +1175,13 @@ export function createApiClient(options: ClientOptions) {
     },
     analysis: {
       /** A meter file: CSV text, or an .xlsx workbook in base64 (one of the two). */
-      meterFile: <T = unknown>(
+      meterFile: (
         input: ({ csv: string; xlsx?: never } | { xlsx: string; csv?: never }) & {
           decimalFormat?: "dot" | "comma";
           productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
           meterRoles?: MeterRoles;
         },
-      ) => request<T>("POST", "/v1/analysis/meter-file", input),
+      ) => request<MeterFileAnalysis>("POST", "/v1/analysis/meter-file", input),
       /** The same file as an Excel workbook, without saving it. */
       exportXlsx: (
         input: ({ csv: string; xlsx?: never } | { xlsx: string; csv?: never }) & {

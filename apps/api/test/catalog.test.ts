@@ -182,7 +182,7 @@ describe("catalog", () => {
   it("copies an item with its prices, edits it within its category, and hides it when out of use", async () => {
     const copy = await owner("POST", `/v1/catalog/items/${ids.battery}/duplicate`);
     expect(copy.statusCode).toBe(201);
-    expect(copy.json()).toMatchObject({ model: "B-15 (עותק)", sku: null });
+    expect(copy.json()).toMatchObject({ model: "B-15 (עותק)", sku: null, price: { saleIls: 18_000 } });
     const again = (await owner("POST", `/v1/catalog/items/${ids.battery}/duplicate`)).json();
     expect(again.model).toBe("B-15 (עותק 2)");
     const priced = (await owner("GET", "/v1/catalog/items?category=battery")).json().items;
@@ -197,6 +197,8 @@ describe("catalog", () => {
       active: false,
     });
     expect(off.statusCode).toBe(200);
+    // the answer carries the item's price today, as the list does
+    expect(off.json().price).toMatchObject({ saleIls: 18_000 });
     const active = (await owner("GET", "/v1/catalog/items?category=battery")).json().items;
     expect(active.map((i: { id: string }) => i.id)).not.toContain(copy.json().id);
     const all = (await owner("GET", "/v1/catalog/items?category=battery&active=all")).json().items;

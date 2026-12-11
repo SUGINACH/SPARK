@@ -8,6 +8,7 @@ import { openPglite } from "../src/db/pglite";
 import { openPostgres } from "../src/db/postgres";
 import type { PdfRenderer } from "../src/modules/proposals/pdf";
 import type { Mailer } from "../src/email/mailer";
+import { responseContract } from "./contract";
 
 export const SECRET = "test-only-secret-0123456789-0123456789";
 
@@ -112,6 +113,8 @@ export async function createTestEnv(
     pdf: options.pdf ?? null,
     mailer: options.mailer ?? null,
     ...(options.jobs ? { jobs: options.jobs(database) } : {}),
+    // every JSON answer must match the API's own document (E-01)
+    checkResponses: responseContract,
   });
   return {
     database,

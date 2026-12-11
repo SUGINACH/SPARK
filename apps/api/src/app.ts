@@ -4,7 +4,7 @@ import rateLimit from "@fastify/rate-limit";
 import { hasPermission, Permission } from "@spark/domain";
 import { EngineError, ENGINE_VERSION } from "@spark/engine";
 import { RegulationLookupError } from "@spark/regulation";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type onSendAsyncHookHandler } from "fastify";
 import { randomUUID } from "node:crypto";
 import type { TokenVerifier } from "./auth/tokens";
 import type { Database } from "./db/database";
@@ -53,6 +53,11 @@ export interface AppOptions {
   jobs?: JobRunner;
   /** Outgoing email (B-10); none by default. */
   mailer?: Mailer | null;
+  /**
+   * For the tests: a check of every answer against the API's own document (E-01), given that document. It
+   * runs after the answer is serialised, so it sees exactly what a client would get.
+   */
+  checkResponses?: (openapi: Record<string, unknown>) => onSendAsyncHookHandler<unknown>;
 }
 
 const ENGINE_STATUS: Record<string, number> = {
@@ -189,5 +194,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const openapi = buildOpenApi(registry);
   app.get("/openapi.json", async () => openapi);
+  if (options.checkResponses) app.addHook("onSend", options.checkResponses(openapi));
   return app;
 }

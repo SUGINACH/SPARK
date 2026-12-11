@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import type { CustomerDetail } from "../src/index";
 import { createTypedClient } from "../src/typed";
 
 /** Records each request openapi-fetch makes (it passes a Request object). */
@@ -41,6 +42,20 @@ describe("generated client (B-09)", () => {
     expect(req.method).toBe("POST");
     expect(await req.json()).toEqual({ token: "x".repeat(43) });
     expect(req.headers.get("x-tenant-id")).toBeNull();
+  });
+
+  it("types the answers too, the same as the hand-written client (E-01)", async () => {
+    const body = { id: "c-1", name: "לקוח בדוי", contacts: [], sites: [] };
+    const api = createTypedClient({
+      baseUrl: "https://api.example.test",
+      token: "t",
+      fetch: recorder(200, body).fn,
+    });
+    const { data } = await api.GET("/v1/customers/{id}", { params: { path: { id: "c-1" } } });
+    type Answer = NonNullable<typeof data>;
+    expectTypeOf<Answer["name"]>().toEqualTypeOf<CustomerDetail["name"]>();
+    expectTypeOf<Answer["sites"][number]["id"]>().toEqualTypeOf<string>();
+    expect(data!.name).toBe("לקוח בדוי");
   });
 
   it("does not compile a call the API would reject", () => {

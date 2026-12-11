@@ -67,8 +67,8 @@ describe("the shared job queue (B-07)", () => {
   it("reports a job nobody took, or one whose worker stopped, as interrupted", async () => {
     const [queued] = await env.admin.queryRaw<{ id: string }>(
       `insert into jobs (tenant_id, project_id, kind, status, input, created_at)
-       values ($1, $2, 'sizing', 'queued', '{}'::jsonb, now() - interval '11 minutes') returning id`,
-      [env.tenantA, projectId],
+       values ($1, $2, 'sizing', 'queued', $3::jsonb, now() - interval '11 minutes') returning id`,
+      [env.tenantA, projectId, JSON.stringify(sizing)],
     );
     expect((await owner("GET", `/v1/jobs/${queued!.id}`)).json()).toMatchObject({
       status: "failed",
@@ -76,16 +76,16 @@ describe("the shared job queue (B-07)", () => {
     });
     const [silent] = await env.admin.queryRaw<{ id: string }>(
       `insert into jobs (tenant_id, project_id, kind, status, input, started_at, heartbeat_at)
-       values ($1, $2, 'sizing', 'running', '{}'::jsonb, now() - interval '5 minutes', now() - interval '3 minutes')
+       values ($1, $2, 'sizing', 'running', $3::jsonb, now() - interval '5 minutes', now() - interval '3 minutes')
        returning id`,
-      [env.tenantA, projectId],
+      [env.tenantA, projectId, JSON.stringify(sizing)],
     );
     expect((await owner("GET", `/v1/jobs/${silent!.id}`)).json().status).toBe("failed");
     const [alive] = await env.admin.queryRaw<{ id: string }>(
       `insert into jobs (tenant_id, project_id, kind, status, input, started_at, heartbeat_at)
-       values ($1, $2, 'sizing', 'running', '{}'::jsonb, now() - interval '5 minutes', now() - interval '10 seconds')
+       values ($1, $2, 'sizing', 'running', $3::jsonb, now() - interval '5 minutes', now() - interval '10 seconds')
        returning id`,
-      [env.tenantA, projectId],
+      [env.tenantA, projectId, JSON.stringify(sizing)],
     );
     expect((await owner("GET", `/v1/jobs/${alive!.id}`)).json().status).toBe("running");
   });

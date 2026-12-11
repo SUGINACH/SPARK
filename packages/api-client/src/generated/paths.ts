@@ -25,7 +25,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -98,7 +100,13 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["CustomerDto"][];
+                            limit: number;
+                            offset: number;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -168,7 +176,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CustomerDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -237,7 +247,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CustomerDetail"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -368,7 +380,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CustomerDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -444,7 +458,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ContactDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -535,7 +551,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["SiteDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -630,7 +648,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["SiteDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -699,7 +719,13 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ProjectDto"][];
+                            limit: number;
+                            offset: number;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -765,7 +791,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProjectDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -834,7 +862,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProjectDetail"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -904,7 +934,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProjectDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -979,7 +1011,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProjectDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1059,7 +1093,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ActivityDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1130,7 +1166,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ActivityDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1201,7 +1239,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AuditEntry"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1270,7 +1312,347 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            $comment?: string;
+                            /** @constant */
+                            schemaVersion: 1;
+                            id: string;
+                            /** @description The platform pack's version; with +t and a hash of the company's own values when it has any */
+                            version: string;
+                            asOf: string;
+                            currency: string;
+                            timezone: string;
+                            sources: {
+                                [key: string]: {
+                                    title: string;
+                                    /** Format: uri */
+                                    url?: string;
+                                    /** @enum {string} */
+                                    kind: "official" | "official-consultation" | "secondary" | "press" | "sponsored" | "internal";
+                                    note?: string;
+                                };
+                            };
+                            vat: {
+                                validFrom: string;
+                                validTo: string | null;
+                                sources: string[];
+                                /** @enum {string} */
+                                confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                note?: string;
+                                /** @enum {string} */
+                                status?: "inForce" | "proposed";
+                                /** @enum {string} */
+                                keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                value: {
+                                    rate: number;
+                                };
+                            }[];
+                            retail: {
+                                touApplicability: {
+                                    value: {
+                                        mandatoryFor: string[];
+                                        annualKwhThreshold: number;
+                                        lowVoltageMinConnectionAmps: number;
+                                        voluntaryForOthers: boolean;
+                                    };
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                };
+                                touCalendar: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        seasons: {
+                                            /** @enum {string} */
+                                            id: "winter" | "transition" | "summer";
+                                            months: number[];
+                                            peakWindows: {
+                                                weekday: [
+                                                    number,
+                                                    number
+                                                ][];
+                                                friday: [
+                                                    number,
+                                                    number
+                                                ][];
+                                                restDay: [
+                                                    number,
+                                                    number
+                                                ][];
+                                            };
+                                        }[];
+                                        weekdayDays: number[];
+                                        fridayDays: number[];
+                                        restDayDays: number[];
+                                    };
+                                }[];
+                                touHolidayDefinition: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        /** @enum {string} */
+                                        restDayHolidays: "yomTov" | "yomTovAndIndependenceDay" | "none";
+                                        /** @enum {string} */
+                                        holidayEveAs: "weekday" | "friday";
+                                    };
+                                }[];
+                                touPrices: {
+                                    [key: string]: {
+                                        validFrom: string;
+                                        validTo: string | null;
+                                        sources: string[];
+                                        /** @enum {string} */
+                                        confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                        note?: string;
+                                        /** @enum {string} */
+                                        status?: "inForce" | "proposed";
+                                        /** @enum {string} */
+                                        keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                        value: {
+                                            /** @constant */
+                                            unit: "agorot/kWh excl. VAT";
+                                            winter: {
+                                                peak: number;
+                                                offPeak: number;
+                                            };
+                                            transition: {
+                                                peak: number;
+                                                offPeak: number;
+                                            };
+                                            summer: {
+                                                peak: number;
+                                                offPeak: number;
+                                            };
+                                        };
+                                    }[];
+                                };
+                                flatTariff: {
+                                    [key: string]: {
+                                        validFrom: string;
+                                        validTo: string | null;
+                                        sources: string[];
+                                        /** @enum {string} */
+                                        confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                        note?: string;
+                                        /** @enum {string} */
+                                        status?: "inForce" | "proposed";
+                                        /** @enum {string} */
+                                        keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                        value: {
+                                            /** @constant */
+                                            unit: "agorot/kWh excl. VAT";
+                                            price: number;
+                                        };
+                                    }[];
+                                };
+                            };
+                            generation: {
+                                fitStaircase: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        /** @constant */
+                                        unit: "agorot/kWh";
+                                        termYears: number;
+                                        maxKw: number;
+                                        tiers: {
+                                            fromKw: number;
+                                            toKw: number;
+                                            rate: number;
+                                        }[];
+                                    };
+                                }[];
+                                fitTracks: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        /** @constant */
+                                        unit: "agorot/kWh";
+                                        phases: {
+                                            fromYear: number;
+                                            toYear: number;
+                                            rate: number | null;
+                                        }[];
+                                    } | {
+                                        /** @constant */
+                                        unit: "agorot/kWh";
+                                        baseRate: number | null;
+                                        /** @constant */
+                                        index: "CPI";
+                                    };
+                                    id: string;
+                                }[];
+                                urbanPremium: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        /** @constant */
+                                        unit: "agorot/kWh";
+                                        rate: number;
+                                        /** @constant */
+                                        appliesTo: "exportedEnergy";
+                                        paymentEndDate: string;
+                                        eligibility: string;
+                                    };
+                                }[];
+                                complementaryStorageTariff: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        mechanism: string;
+                                        /** @constant */
+                                        reducedTariffRule: "generationComponentMinus";
+                                        reductionUpTo300Kw: number;
+                                        reductionAbove300Kw: number;
+                                        reportedFixedRates?: {
+                                            /** @constant */
+                                            unit: "agorot/kWh";
+                                            upTo300Kw: number;
+                                            from300To630Kw: number;
+                                        };
+                                    };
+                                }[];
+                                meteringModel: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        /** @enum {string} */
+                                        default: "fullSale" | "selfConsumptionSurplus" | "zeroExport";
+                                        options: ("fullSale" | "selfConsumptionSurplus" | "zeroExport")[];
+                                    };
+                                }[];
+                            };
+                            tax: {
+                                individual: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        /** @constant */
+                                        currency: "ILS";
+                                        exemption: {
+                                            ceiling: number;
+                                            /** @enum {string} */
+                                            phaseOut: "none" | "oneForOneAboveCeilingUntilZeroAtTwiceCeiling";
+                                            /** @constant */
+                                            base: "electricitySalesIncome";
+                                        };
+                                        flatTrack: {
+                                            rate: number;
+                                            /** @constant */
+                                            base: "grossElectricitySales";
+                                            cap: number;
+                                            /** @constant */
+                                            aboveCap: "marginal";
+                                        };
+                                    };
+                                }[];
+                                corporate: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        rate: number;
+                                        depreciation: {
+                                            /** @constant */
+                                            method: "straightLine";
+                                            ratePerYear: number;
+                                            years: number;
+                                        };
+                                    };
+                                }[];
+                                nonProfit: {
+                                    validFrom: string;
+                                    validTo: string | null;
+                                    sources: string[];
+                                    /** @enum {string} */
+                                    confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+                                    note?: string;
+                                    /** @enum {string} */
+                                    status?: "inForce" | "proposed";
+                                    /** @enum {string} */
+                                    keyedBy?: "consumptionDate" | "connectionRequestDate" | "taxYear" | "transactionDate";
+                                    value: {
+                                        incomeTax: number | null;
+                                        vatReclaim: boolean;
+                                    };
+                                }[];
+                            };
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1355,7 +1737,19 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            overrides: {
+                                family: string;
+                                validFrom: string;
+                                validTo: null | string;
+                                value: unknown;
+                                note: string;
+                                source?: string;
+                            }[];
+                            version: string;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1425,7 +1819,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TouDay"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1496,7 +1892,15 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: {
+                                name: string;
+                                lat: number;
+                                lon: number;
+                            }[];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1612,7 +2016,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["MeterFileAnalysis"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1716,7 +2122,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["QuickEstimate"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1932,7 +2340,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["EvaluationDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -1999,7 +2409,85 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            production: {
+                                yieldKwhPerKwp: number;
+                                shapeExponent: number;
+                                pvDegradationAnnual: number;
+                                m2PerKwp: number;
+                                systemLosses: number;
+                                noctC: number;
+                                tempCoeffPerC: number;
+                                albedo: number;
+                                defaultTiltDeg: number;
+                                defaultAzimuthDeg: number;
+                            };
+                            battery: {
+                                depthOfDischarge: number;
+                                chargeEfficiency: number;
+                                dischargeEfficiency: number;
+                                cRate: number;
+                                degradationAnnual: number;
+                            };
+                            finance: {
+                                horizonYears: number;
+                                discountRate: number;
+                                cpiEscalation: number;
+                                retailEscalation: number;
+                                opexPvPerKwp: number;
+                                opexStoragePerKwh: number;
+                                opexFixed: number;
+                                insurance: number;
+                                inverterReplacementYear: number;
+                                inverterReplacementShare: number;
+                                batteryReplacementYear: number;
+                                batteryReplacementShare: number;
+                            };
+                            defaultLocation: {
+                                lat: number;
+                                lon: number;
+                            };
+                            privacy: {
+                                loadProfileMonths: null | number;
+                            };
+                            holy: {
+                                entryOffsetMinutes: number;
+                                exitOffsetMinutes: number;
+                                backupMargin: number;
+                            };
+                            proposals: {
+                                validityDays: number;
+                                discountApprovalThreshold: number;
+                                defaultTemplateId: string;
+                                /** @enum {unknown} */
+                                signatureOtp: "email" | "off";
+                            };
+                            profile: {
+                                legalName?: null | string;
+                                businessId?: null | string;
+                                address?: null | string;
+                                phone?: null | string;
+                                email?: null | string;
+                                website?: null | string;
+                                accessibilityContact?: null | string;
+                                accessibilityPhone?: null | string;
+                                accessibilityEmail?: null | string;
+                            };
+                            branding: {
+                                accent: string;
+                                logoDataUrl?: null | string;
+                            };
+                            regulationOverrides: {
+                                family: string;
+                                validFrom: string;
+                                validTo: null | string;
+                                value: unknown;
+                                note: string;
+                                source?: string;
+                            }[];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2184,7 +2672,85 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            production: {
+                                yieldKwhPerKwp: number;
+                                shapeExponent: number;
+                                pvDegradationAnnual: number;
+                                m2PerKwp: number;
+                                systemLosses: number;
+                                noctC: number;
+                                tempCoeffPerC: number;
+                                albedo: number;
+                                defaultTiltDeg: number;
+                                defaultAzimuthDeg: number;
+                            };
+                            battery: {
+                                depthOfDischarge: number;
+                                chargeEfficiency: number;
+                                dischargeEfficiency: number;
+                                cRate: number;
+                                degradationAnnual: number;
+                            };
+                            finance: {
+                                horizonYears: number;
+                                discountRate: number;
+                                cpiEscalation: number;
+                                retailEscalation: number;
+                                opexPvPerKwp: number;
+                                opexStoragePerKwh: number;
+                                opexFixed: number;
+                                insurance: number;
+                                inverterReplacementYear: number;
+                                inverterReplacementShare: number;
+                                batteryReplacementYear: number;
+                                batteryReplacementShare: number;
+                            };
+                            defaultLocation: {
+                                lat: number;
+                                lon: number;
+                            };
+                            privacy: {
+                                loadProfileMonths: null | number;
+                            };
+                            holy: {
+                                entryOffsetMinutes: number;
+                                exitOffsetMinutes: number;
+                                backupMargin: number;
+                            };
+                            proposals: {
+                                validityDays: number;
+                                discountApprovalThreshold: number;
+                                defaultTemplateId: string;
+                                /** @enum {unknown} */
+                                signatureOtp: "email" | "off";
+                            };
+                            profile: {
+                                legalName?: null | string;
+                                businessId?: null | string;
+                                address?: null | string;
+                                phone?: null | string;
+                                email?: null | string;
+                                website?: null | string;
+                                accessibilityContact?: null | string;
+                                accessibilityPhone?: null | string;
+                                accessibilityEmail?: null | string;
+                            };
+                            branding: {
+                                accent: string;
+                                logoDataUrl?: null | string;
+                            };
+                            regulationOverrides: {
+                                family: string;
+                                validFrom: string;
+                                validTo: null | string;
+                                value: unknown;
+                                note: string;
+                                source?: string;
+                            }[];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2254,7 +2820,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["DesignDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2399,7 +2969,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DesignDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2468,7 +3040,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DesignDetail"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2594,7 +3168,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DesignSensitivity"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2665,7 +3241,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["LoadProfileDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2737,7 +3317,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoadProfileDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2806,7 +3388,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["HolyBackup"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -2948,7 +3532,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["LoadEstimateDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3058,7 +3646,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoadEstimateDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3127,7 +3717,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoadEstimateDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3236,7 +3828,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoadEstimateDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3361,7 +3955,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoadSources"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3432,7 +4028,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["FileDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3497,7 +4097,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["FileDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3779,7 +4381,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["WeatherSummary"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3865,7 +4469,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoadProfileDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -3934,7 +4540,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["IntakeLinkDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4001,7 +4611,35 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {unknown} */
+                            status: "open" | "revoked" | "expired" | "submitted";
+                            reference: string;
+                            createdAt: string;
+                            expiresAt: string;
+                            submittedAt: null | string;
+                            submission: null | {
+                                contact?: {
+                                    name?: string;
+                                    phone?: string;
+                                    email?: string;
+                                };
+                                propertyType?: string;
+                                /** @enum {unknown} */
+                                tariff?: "unknown" | "flat" | "tou";
+                                /** @enum {unknown} */
+                                meter?: "unknown" | "regular" | "smart";
+                                notes?: string;
+                                estimates?: string[];
+                            };
+                            files: number;
+                            token: string;
+                            path: string;
+                            emailed: boolean;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4072,7 +4710,13 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @constant */
+                            status: "revoked";
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4141,7 +4785,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["IntakeForm"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4221,7 +4867,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            /** @constant */
+                            saved: true;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4301,7 +4952,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["IntakeFile"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4508,7 +5161,14 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            /** @constant */
+                            status: "submitted";
+                            reference: string;
+                            submittedAt: string;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4577,7 +5237,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["SearchResults"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4646,7 +5308,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["AccessibilityStatement"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4717,7 +5381,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["AccessibilityStatement"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4788,7 +5454,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ProposalDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4862,7 +5532,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProposalDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -4931,7 +5603,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProposalDetail"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5021,7 +5695,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProposalDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5092,7 +5768,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProposalDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5163,7 +5841,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProposalDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5242,7 +5922,15 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            id: string;
+                            token: string;
+                            path: string;
+                            expiresAt: string;
+                            emailed: boolean;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5314,7 +6002,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            id: string;
+                            revokedAt: string;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5384,7 +6077,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ProposalDocument"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5527,7 +6222,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PortalProposal"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5610,7 +6307,14 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            /** @constant */
+                            status: "signed";
+                            signedAt: string;
+                            documentSha256: string;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5688,7 +6392,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            sentTo: string;
+                            expiresAt: string;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5765,7 +6474,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            /** @constant */
+                            status: "declined";
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5903,7 +6617,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["MemberOption"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -5972,7 +6690,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Team"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6053,7 +6773,13 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            invitation: components["schemas"]["InvitationDto"];
+                            token: string;
+                            emailed: boolean;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6124,7 +6850,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["InvitationDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6206,7 +6934,14 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            userId: string;
+                            roles: ("owner" | "admin" | "sales" | "engineer" | "viewer")[];
+                            active: boolean;
+                            disabledAt: null | string;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6280,7 +7015,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            projects: number;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6347,7 +7086,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["CompanyChoice"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6424,7 +7167,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["InvitationPreview"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6499,7 +7244,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["InvitationAccepted"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -6901,7 +7648,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CatalogPage"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7183,7 +7932,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CatalogItemDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7480,7 +8231,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CatalogItemDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7552,7 +8305,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CatalogItemDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7619,7 +8374,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["PriceListDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7683,7 +8442,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PriceListDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7762,7 +8523,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CatalogPrice"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7897,7 +8660,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CatalogImportReport"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -7966,7 +8731,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["SizingRunDto"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8110,7 +8879,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["JobDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8179,7 +8950,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["JobDto"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8248,7 +9021,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TemplateList"];
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8310,7 +9085,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            template: components["schemas"]["ProposalTemplate"];
+                            builtIn: boolean;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8379,7 +9159,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            template: components["schemas"]["ProposalTemplate"];
+                            builtIn: boolean;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8504,7 +9289,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            template: components["schemas"]["ProposalTemplate"];
+                            builtIn: boolean;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8630,7 +9420,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            defaultId: string;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8769,7 +9563,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            html: string;
+                            unknownFields: string[];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -8998,7 +9797,12 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            months: null | number;
+                            removed: number;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -9134,7 +9938,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            enabled: boolean;
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -9203,7 +10011,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["OutboxItem"][];
+                        };
+                    };
                 };
                 /** @description Invalid request */
                 400: {
@@ -9253,7 +10065,1414 @@ export interface paths {
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
+    schemas: {
+        AccessibilityStatement: {
+            company: string;
+            contact: {
+                name: null | string;
+                phone: null | string;
+                email: null | string;
+                address: null | string;
+            };
+            updated: string;
+        };
+        ActivityDto: {
+            id: string;
+            projectId: string;
+            /** @enum {unknown} */
+            kind: "note" | "call" | "meeting" | "task" | "stageChange";
+            text: string;
+            dueAt: null | string;
+            doneAt: null | string;
+            createdBy: null | string;
+            createdAt: string;
+        };
+        Assumption: {
+            code: string;
+            params?: {
+                [key: string]: string | number;
+            };
+        };
+        AuditEntry: {
+            id: number;
+            occurredAt: string;
+            actorUserId: null | string;
+            requestId: null | string;
+            action: string;
+            entity: string;
+            entityId: null | string;
+            changes: unknown;
+        };
+        BomCheck: {
+            /** @enum {unknown} */
+            code: "NO_INVERTER" | "DC_AC_HIGH" | "BATTERY_NO_INVERTER" | "BATTERY_INCOMPATIBLE" | "BATTERY_PER_INVERTER" | "MAX_PARALLEL" | "ROOF_AREA";
+            params: {
+                [key: string]: string | number;
+            };
+        };
+        BomProblem: {
+            line: number;
+            /** @enum {unknown} */
+            code: "ITEM_NOT_FOUND" | "ITEM_INACTIVE" | "NO_PRICE" | "QUANTITY_REQUIRED";
+        };
+        CashFlowRow: {
+            year: number;
+            opYear: number;
+            sales: number;
+            premium: number;
+            savings: number;
+            generator: number;
+            opex: number;
+            replacement: number;
+            depreciation: number;
+            interest: number;
+            principal: number;
+            tax: number;
+            equityCf: number;
+            projectCf: number;
+            cumulativeEquity: number;
+        };
+        CatalogImportReport: {
+            applied: boolean;
+            created: number;
+            updated: number;
+            unchanged: number;
+            prices: number;
+            sheets: {
+                name: string;
+                category: null | string;
+                rows: number;
+            }[];
+            issues: {
+                sheet: string;
+                row: null | number;
+                column: null | string;
+                /** @enum {unknown} */
+                code: "NO_HEADER" | "REQUIRED" | "INVALID" | "DUPLICATE_IN_FILE" | "CATEGORY_MISMATCH" | "DUPLICATE_SKU";
+            }[];
+            ignoredColumns: string[];
+            lines: {
+                sheet: string;
+                row: number;
+                /** @enum {unknown} */
+                action: "create" | "update" | "unchanged";
+                name: string;
+            }[];
+        };
+        CatalogItemDto: {
+            id: string;
+            /** @enum {unknown} */
+            category: "panel" | "inverter" | "battery" | "mounting" | "installation" | "protection" | "addon" | "service";
+            manufacturer: string;
+            model: string;
+            sku: null | string;
+            /** @enum {unknown} */
+            unit: "unit" | "kwp" | "kwh" | "m2" | "meter" | "hour" | "lumpSum";
+            /** @enum {unknown} */
+            capexGroup: "pv" | "storage" | "other";
+            specs: {
+                [key: string]: unknown;
+            };
+            rules: {
+                [key: string]: unknown;
+            };
+            active: boolean;
+            footprintM2?: number;
+            createdAt: string;
+            updatedAt: string;
+            price: null | components["schemas"]["CatalogPrice"];
+        };
+        CatalogPage: {
+            priceList: null | components["schemas"]["PriceListDto"];
+            costVisible: boolean;
+            items: components["schemas"]["CatalogItemDto"][];
+        };
+        CatalogPrice: {
+            saleIls: number;
+            costIls?: null | number;
+            marginShare?: null | number;
+            supplier?: null | string;
+        };
+        Combination: {
+            panel: null | components["schemas"]["CombinationPart"];
+            inverter: null | components["schemas"]["CombinationPart"];
+            storageInverter: null | components["schemas"]["CombinationPart"];
+            battery: null | components["schemas"]["CombinationPart"];
+            kwp: number;
+            batteryKwh: number;
+            inverterAcKw: number;
+            dcAcRatio: null | number;
+            panelAreaM2: null | number;
+            priceIls: number;
+        };
+        CombinationPart: {
+            itemId: string;
+            count: number;
+        };
+        CompanyChoice: {
+            tenantId: string;
+            name: string;
+            roles: ("owner" | "admin" | "sales" | "engineer" | "viewer")[];
+        };
+        ContactDto: {
+            id: string;
+            customerId: string;
+            name: string;
+            role?: null | string;
+            phone?: null | string;
+            email?: null | string;
+        };
+        CustomerDetail: {
+            contacts: components["schemas"]["ContactDto"][];
+            sites: components["schemas"]["SiteDto"][];
+            id: string;
+            createdAt: string;
+            updatedAt: string;
+            /** @enum {unknown} */
+            kind: "individual" | "business" | "nonProfit";
+            name: string;
+            vatReclaim: boolean;
+            taxId?: null | string;
+            phone?: null | string;
+            email?: null | string;
+            address?: null | string;
+            locality?: null | string;
+            notes?: null | string;
+        };
+        CustomerDto: {
+            id: string;
+            createdAt: string;
+            updatedAt: string;
+            /** @enum {unknown} */
+            kind: "individual" | "business" | "nonProfit";
+            name: string;
+            vatReclaim: boolean;
+            taxId?: null | string;
+            phone?: null | string;
+            email?: null | string;
+            address?: null | string;
+            locality?: null | string;
+            notes?: null | string;
+        };
+        DesignBomDto: {
+            priceList: null | {
+                id: string;
+                name: string;
+                validFrom: string;
+            };
+            checks: components["schemas"]["BomCheck"][];
+            costVisible: boolean;
+            priced: {
+                system: {
+                    kwp: number;
+                    batteryKwh: number;
+                    kwpFromPanels: boolean;
+                    kwhFromBatteries: boolean;
+                };
+                discountPct: number;
+                problems: components["schemas"]["BomProblem"][];
+                panels: {
+                    count: number;
+                    areaM2: null | number;
+                };
+                inverterAcKw: number;
+                dcAcRatio: null | number;
+                listIls: number;
+                linesNetIls: number;
+                discountIls: number;
+                netIls: number;
+                byGroup: {
+                    pv: number;
+                    storage: number;
+                    other: number;
+                };
+                costIls: null | number;
+                marginIls: null | number;
+                marginShare: null | number;
+                lines: {
+                    /** @enum {unknown} */
+                    unit: "unit" | "kwp" | "kwh" | "m2" | "meter" | "hour" | "lumpSum";
+                    /** @enum {unknown} */
+                    kind: "custom" | "item";
+                    itemId: null | string;
+                    quantity: number;
+                    discountPct: number;
+                    /** @enum {unknown} */
+                    capexGroup: "pv" | "storage" | "other";
+                    unitPriceIls: number;
+                    description: string;
+                    listIls: number;
+                    netIls: number;
+                    /** @enum {unknown} */
+                    category: null | "panel" | "inverter" | "battery" | "mounting" | "installation" | "protection" | "addon" | "service";
+                    manufacturer: null | string;
+                    model: null | string;
+                    sku: null | string;
+                    count: null | number;
+                    /** @enum {unknown} */
+                    quantitySource: "batteryKwh" | "entered" | "panelKwp" | "systemKwp" | "systemKwh";
+                    unitCostIls?: null | number;
+                    costIls?: null | number;
+                }[];
+                linesWithoutCost: null | number;
+            };
+        };
+        DesignDetail: {
+            input: {
+                name: string;
+                load: {
+                    /** @constant */
+                    kind: "annual";
+                    annualKwh: number;
+                    /** @enum {unknown} */
+                    propertyType: "private_home" | "office" | "school" | "academic" | "yeshiva_dormitory" | "synagogue" | "hotel" | "guest_units" | "retail" | "industrial_day";
+                } | {
+                    /** @constant */
+                    kind: "meter";
+                    profileId: string;
+                    /** @enum {unknown} */
+                    propertyType: "private_home" | "office" | "school" | "academic" | "yeshiva_dormitory" | "synagogue" | "hotel" | "guest_units" | "retail" | "industrial_day";
+                } | {
+                    /** @constant */
+                    kind: "estimate";
+                    estimateId: string;
+                };
+                system: {
+                    kwp: number;
+                    batteryKwh?: number;
+                    batteryInverterKw?: number;
+                };
+                /** @enum {unknown} */
+                metering: "fullSale" | "selfConsumptionSurplus" | "zeroExport";
+                capexExVat: {
+                    pv: number;
+                    storage?: number;
+                    other?: number;
+                };
+                weatherFileId?: string;
+                /** @enum {unknown} */
+                fitTrack?: "staircase" | "accelerated";
+                urbanPremium?: boolean;
+                holyBackup?: boolean;
+                connectionRequestDate?: string;
+                firstYear?: number;
+                loan?: null | {
+                    fraction: number;
+                    rate: number;
+                    years: number;
+                };
+                bom?: null | {
+                    lines: ({
+                        /** @constant */
+                        kind: "item";
+                        itemId: string;
+                        quantity?: number;
+                        discountPct?: number;
+                    } | {
+                        /** @constant */
+                        kind: "custom";
+                        description: string;
+                        /** @enum {unknown} */
+                        capexGroup: "pv" | "storage" | "other";
+                        unitPriceIls: number;
+                        /** @enum {unknown} */
+                        unit?: "unit" | "kwp" | "kwh" | "m2" | "meter" | "hour" | "lumpSum";
+                        quantity?: number;
+                        unitCostIls?: null | number;
+                    })[];
+                    priceListId?: null | string;
+                    discountPct?: number;
+                };
+            };
+            projectTitle: string;
+            customerName: string;
+            /** @enum {unknown} */
+            customerKind: "individual" | "business" | "nonProfit";
+            vatReclaim: boolean;
+            result: components["schemas"]["DesignResultDto"];
+            bom: null | components["schemas"]["DesignBomDto"];
+            id: string;
+            projectId: string;
+            name: string;
+            summary: components["schemas"]["DesignSummary"];
+            engineVersion: string;
+            regulationVersion: string;
+            createdAt: string;
+        };
+        DesignDto: {
+            id: string;
+            projectId: string;
+            name: string;
+            summary: components["schemas"]["DesignSummary"];
+            engineVersion: string;
+            regulationVersion: string;
+            createdAt: string;
+        };
+        DesignResultDto: {
+            assumptions: components["schemas"]["Assumption"][];
+            baseYear: number;
+            firstYear: number;
+            location: {
+                lat: number;
+                lon: number;
+            };
+            settings?: {
+                production: {
+                    yieldKwhPerKwp: number;
+                    shapeExponent: number;
+                    pvDegradationAnnual: number;
+                    m2PerKwp: number;
+                    systemLosses: number;
+                    noctC: number;
+                    tempCoeffPerC: number;
+                    albedo: number;
+                    defaultTiltDeg: number;
+                    defaultAzimuthDeg: number;
+                };
+                battery: {
+                    depthOfDischarge: number;
+                    chargeEfficiency: number;
+                    dischargeEfficiency: number;
+                    cRate: number;
+                    degradationAnnual: number;
+                };
+                finance: {
+                    horizonYears: number;
+                    discountRate: number;
+                    cpiEscalation: number;
+                    retailEscalation: number;
+                    opexPvPerKwp: number;
+                    opexStoragePerKwh: number;
+                    opexFixed: number;
+                    insurance: number;
+                    inverterReplacementYear: number;
+                    inverterReplacementShare: number;
+                    batteryReplacementYear: number;
+                    batteryReplacementShare: number;
+                };
+                defaultLocation: {
+                    lat: number;
+                    lon: number;
+                };
+                privacy: {
+                    loadProfileMonths: null | number;
+                };
+                holy: {
+                    entryOffsetMinutes: number;
+                    exitOffsetMinutes: number;
+                    backupMargin: number;
+                };
+                proposals: {
+                    validityDays: number;
+                    discountApprovalThreshold: number;
+                    defaultTemplateId: string;
+                    /** @enum {unknown} */
+                    signatureOtp: "email" | "off";
+                };
+                profile: {
+                    legalName?: null | string;
+                    businessId?: null | string;
+                    address?: null | string;
+                    phone?: null | string;
+                    email?: null | string;
+                    website?: null | string;
+                    accessibilityContact?: null | string;
+                    accessibilityPhone?: null | string;
+                    accessibilityEmail?: null | string;
+                };
+                branding: {
+                    accent: string;
+                    logoDataUrl?: null | string;
+                };
+                regulationOverrides: {
+                    family: string;
+                    validFrom: string;
+                    validTo: null | string;
+                    value: unknown;
+                    note: string;
+                    source?: string;
+                }[];
+            };
+            explain?: components["schemas"]["ExplainNode"];
+            year1: {
+                project: components["schemas"]["EnergyTotals"];
+                baseline: components["schemas"]["EnergyTotals"];
+            };
+            finance: {
+                capex0: number;
+                loanAmount: number;
+                vatFactor: number;
+                rows: components["schemas"]["CashFlowRow"][];
+                chosenTrack?: string;
+            };
+            fitAgorotByYear: number[];
+            premiumAgorotByYear: number[];
+            provenance: components["schemas"]["Provenance"][];
+            warnings: components["schemas"]["EngineWarning"][];
+        };
+        DesignSensitivity: {
+            designId: string;
+            base: components["schemas"]["SensitivityMetrics"];
+            current: boolean;
+            saved: components["schemas"]["SensitivityMetrics"];
+            horizonYears: number;
+            rows: {
+                /** @enum {unknown} */
+                variable: "discountRate" | "retailEscalation" | "capex" | "yield" | "tariff" | "cpi" | "loanRate" | "batteryDegradation";
+                /** @enum {unknown} */
+                kind: "relative" | "absolute";
+                step: number;
+                base: number;
+                low: number;
+                high: number;
+                atLow: components["schemas"]["SensitivityMetrics"];
+                atHigh: components["schemas"]["SensitivityMetrics"];
+            }[];
+        };
+        DesignSummary: {
+            kwp: number;
+            batteryKwh: number;
+            /** @enum {unknown} */
+            metering: "fullSale" | "selfConsumptionSurplus" | "zeroExport";
+            annualPvKwh: number;
+            selfConsumptionShare: null | number;
+            year1BenefitIls: number;
+            investmentIls: number;
+            npvIls: number;
+            irr: null | number;
+            paybackYears: null | number;
+            lcoeIlsPerKwh: null | number;
+            totalProfitIls: number;
+            horizonYears: number;
+            discountRate: number;
+            estimate: boolean;
+        };
+        EnergyTotals: {
+            pv: number;
+            load: number;
+            direct: number;
+            pvToBattery: number;
+            pvExport: number;
+            curtailed: number;
+            gridToBattery: number;
+            batteryToLoad: number;
+            gridToLoad: number;
+            gridImport: number;
+            batteryInWindows: number;
+            loadInWindows: number;
+            equivalentFullCycles: number;
+            billIls: number;
+        };
+        EngineWarning: {
+            code: string;
+            message: string;
+            severity: string;
+        };
+        EraseResult: {
+            loadProfiles: number;
+            activities: number;
+            contacts: number;
+            links: number;
+            files: number;
+            versionsRemoved: number;
+            proposalsRemoved: number;
+            signedKept: number;
+        };
+        EvaluationDto: {
+            year1: {
+                project: components["schemas"]["EnergyTotals"];
+                baseline: components["schemas"]["EnergyTotals"];
+            };
+            finance: {
+                capex0: number;
+                loanAmount: number;
+                vatFactor: number;
+                rows: components["schemas"]["CashFlowRow"][];
+                chosenTrack?: string;
+            };
+            fitAgorotByYear: number[];
+            premiumAgorotByYear: number[];
+            provenance: components["schemas"]["Provenance"][];
+            warnings: components["schemas"]["EngineWarning"][];
+        };
+        ExplainNode: {
+            id: string;
+            formula: string;
+            value: null | number;
+            unit: string;
+            children?: components["schemas"]["ExplainNode"][];
+            params?: components["schemas"]["Provenance"][];
+            /** @enum {unknown} */
+            confidence?: "estimate" | "high" | "medium" | "low" | "unverified" | "tenant";
+            note?: string;
+        };
+        FileDto: {
+            id: string;
+            projectId: string;
+            name: string;
+            contentType: string;
+            sizeBytes: number;
+            /** @enum {unknown} */
+            origin: "staff" | "portal";
+            fromDataForm: boolean;
+            hasThumbnail?: boolean;
+            createdAt: string;
+        };
+        HolyBackup: {
+            profile: {
+                id: string;
+                name: string;
+                projectId: string;
+                from: string;
+                to: string;
+            };
+            settings: {
+                entryOffsetMinutes: number;
+                exitOffsetMinutes: number;
+                margin: number;
+                depthOfDischarge: number;
+                dischargeEfficiency: number;
+            };
+            location: {
+                lat: number;
+                lon: number;
+                assumption: {
+                    code: string;
+                    params?: {
+                        [key: string]: string | number;
+                    };
+                };
+            };
+            windows: {
+                start: string;
+                end: string;
+                hours: number;
+                chainLength: number;
+                label: string;
+                firstDay: string;
+                energyKwh: number;
+            }[];
+            requirements: {
+                chainLength: number;
+                /** @enum {unknown} */
+                basis: "measured" | "scaled";
+                energyKwh: number;
+                usableRequiredKwh: number;
+                nominalRequiredKwh: number;
+                generatorCostIls: null | number;
+                futureOccurrences: number;
+                nextOccurrences: string[];
+            }[];
+            warnings: {
+                code: string;
+                message: string;
+                severity: string;
+                params?: {
+                    [key: string]: string;
+                };
+            }[];
+        };
+        IntakeFile: {
+            id: string;
+            name: string;
+            sizeBytes: number;
+            createdAt: string;
+        };
+        IntakeForm: {
+            /** @enum {unknown} */
+            status: "open" | "expired" | "submitted";
+            reference: string;
+            company: {
+                name: string;
+                accent: null | string;
+                logoDataUrl?: null | string;
+            };
+            customerName: string;
+            projectTitle: string;
+            expiresAt: string;
+            submittedAt: null | string;
+            draft: {
+                [key: string]: unknown;
+            };
+            files: components["schemas"]["IntakeFile"][];
+            maxFiles: number;
+        };
+        IntakeLinkDto: {
+            id: string;
+            /** @enum {unknown} */
+            status: "open" | "revoked" | "expired" | "submitted";
+            reference: string;
+            createdAt: string;
+            expiresAt: string;
+            submittedAt: null | string;
+            submission: null | {
+                contact?: {
+                    name?: string;
+                    phone?: string;
+                    email?: string;
+                };
+                propertyType?: string;
+                /** @enum {unknown} */
+                tariff?: "unknown" | "flat" | "tou";
+                /** @enum {unknown} */
+                meter?: "unknown" | "regular" | "smart";
+                notes?: string;
+                estimates?: string[];
+            };
+            files: number;
+        };
+        InvitationAccepted: {
+            tenantId: string;
+            company: string;
+            roles: ("owner" | "admin" | "sales" | "engineer" | "viewer")[];
+            alreadyMember: boolean;
+        };
+        InvitationDto: {
+            id: string;
+            email: string;
+            roles: ("owner" | "admin" | "sales" | "engineer" | "viewer")[];
+            /** @enum {unknown} */
+            status: "open" | "accepted" | "revoked" | "expired";
+            createdAt: string;
+            expiresAt: string;
+            acceptedAt: null | string;
+        };
+        InvitationPreview: {
+            /** @enum {unknown} */
+            status: "open" | "revoked" | "expired" | "used";
+            company: null | string;
+            email: null | string;
+            roles: ("owner" | "admin" | "sales" | "engineer" | "viewer")[];
+            expiresAt: null | string;
+        };
+        JobDto: {
+            id: string;
+            /** @constant */
+            kind: "sizing";
+            projectId: null | string;
+            /** @enum {unknown} */
+            status: "queued" | "failed" | "running" | "done";
+            progress: number;
+            input: {
+                load: {
+                    /** @constant */
+                    kind: "annual";
+                    annualKwh: number;
+                    /** @enum {unknown} */
+                    propertyType: "private_home" | "office" | "school" | "academic" | "yeshiva_dormitory" | "synagogue" | "hotel" | "guest_units" | "retail" | "industrial_day";
+                } | {
+                    /** @constant */
+                    kind: "meter";
+                    profileId: string;
+                    /** @enum {unknown} */
+                    propertyType: "private_home" | "office" | "school" | "academic" | "yeshiva_dormitory" | "synagogue" | "hotel" | "guest_units" | "retail" | "industrial_day";
+                } | {
+                    /** @constant */
+                    kind: "estimate";
+                    estimateId: string;
+                };
+                /** @enum {unknown} */
+                metering: "fullSale" | "selfConsumptionSurplus" | "zeroExport";
+                pv: {
+                    maxKwp: number;
+                    stepKwp: number;
+                    minKwp?: number;
+                };
+                costs: {
+                    pvPerKwp: number;
+                    pvFixed?: number;
+                    storagePerKwh?: number;
+                    storageFixed?: number;
+                    otherFixed?: number;
+                };
+                weatherFileId?: string;
+                /** @enum {unknown} */
+                fitTrack?: "staircase" | "accelerated";
+                urbanPremium?: boolean;
+                holyBackup?: boolean;
+                connectionRequestDate?: string;
+                firstYear?: number;
+                storage?: {
+                    maxKwh?: number;
+                    stepKwh?: number;
+                };
+                catalog?: {
+                    panelId: string;
+                    batteryId?: null | string;
+                    priceListId?: null | string;
+                    maxDcAcRatio?: number;
+                };
+                budgetExVat?: number;
+                minStorageKwh?: number;
+                /** @enum {unknown} */
+                objective?: "npvAtHurdle" | "irr" | "totalProfit" | "payback";
+                loan?: null | {
+                    fraction: number;
+                    rate: number;
+                    years: number;
+                };
+            };
+            result: null | components["schemas"]["SizingResult"];
+            error: null | {
+                code: string;
+                message: string;
+            };
+            createdAt: string;
+            startedAt: null | string;
+            finishedAt: null | string;
+        };
+        LoadEstimateDto: {
+            id: string;
+            projectId: string;
+            name: string;
+            /** @enum {unknown} */
+            kind: "inventory" | "bills";
+            /** @enum {unknown} */
+            origin: "staff" | "portal";
+            data: {
+                /** @constant */
+                kind: "inventory";
+                devices: {
+                    name: string;
+                    /** @enum {unknown} */
+                    category: "other" | "office" | "hvac" | "lighting" | "kitchen" | "operations" | "general";
+                    quantity: number;
+                    dutyFactor: number;
+                    schedule: {
+                        days: number[];
+                        fromHour: number;
+                        toHour: number;
+                        offOnHolyDays: boolean;
+                        months?: number[];
+                        hebrewRanges?: {
+                            from: {
+                                month: number;
+                                day: number;
+                            };
+                            to: {
+                                month: number;
+                                day: number;
+                            };
+                        }[];
+                    };
+                    location?: string;
+                    watts?: number;
+                    horsepower?: number;
+                }[];
+                diversity: number;
+            } | {
+                /** @constant */
+                kind: "bills";
+                /** @enum {unknown} */
+                propertyType: "private_home" | "office" | "school" | "academic" | "yeshiva_dormitory" | "synagogue" | "hotel" | "guest_units" | "retail" | "industrial_day";
+                periods: {
+                    months: number[];
+                    kwh: number;
+                }[];
+            };
+            createdAt: string;
+            updatedAt: string;
+        };
+        LoadProfileDto: {
+            id: string;
+            projectId: string;
+            name: string;
+            from: string;
+            to: string;
+            totalKwh: number;
+            coverage: number;
+            quality: {
+                resolutionMinutes: number;
+                meters: {
+                    code: string;
+                    role: string;
+                    readings: number;
+                }[];
+                warnings: {
+                    code: string;
+                    message: string;
+                    severity: string;
+                    params?: {
+                        [key: string]: string;
+                    };
+                }[];
+            };
+            createdAt: string;
+        };
+        LoadSource: {
+            id: string;
+            /** @enum {unknown} */
+            type: "meter" | "inventory" | "bills";
+            name: string;
+            /** @enum {unknown} */
+            origin: null | "staff" | "portal";
+            annualKwh: number;
+            period: null | {
+                from: string;
+                to: string;
+            };
+            coverage: number;
+            monthlyKwh: (null | number)[];
+            weekdayHourly: number[];
+            saturdayHourly: number[];
+            ratioToPrimary: null | number;
+            disagrees: boolean;
+        };
+        LoadSources: {
+            baseYear: number;
+            threshold: number;
+            primaryId: null | string;
+            sources: components["schemas"]["LoadSource"][];
+            warnings: {
+                source: string;
+                code: string;
+                message: string;
+            }[];
+        };
+        Me: {
+            userId: string;
+            tenantId: string;
+            roles: ("owner" | "admin" | "sales" | "engineer" | "viewer")[];
+            permissions: ("customers:read" | "customers:write" | "projects:read" | "projects:write" | "analysis:run" | "audit:read" | "settings:write" | "proposals:write" | "proposals:approve" | "users:manage" | "catalog:read" | "catalog:write" | "catalog:cost" | "privacy:manage" | "company:export")[];
+            subject: string;
+        };
+        MemberOption: {
+            userId: string;
+            email: string;
+            displayName: null | string;
+        };
+        MeterFileAnalysis: {
+            engineVersion: string;
+            regulationPack: {
+                id: string;
+                version: string;
+            };
+            metadata: {
+                customerName?: string;
+                address?: string;
+                meterType?: string;
+                meterNumber?: string;
+            };
+            quality: {
+                resolutionMinutes: number;
+                readingsUsed: number;
+                meters: {
+                    code: string;
+                    label: string;
+                    role: string;
+                    readings: number;
+                    use: string;
+                }[];
+                coverage: {
+                    ratio: number;
+                    expectedHours: number;
+                };
+                warnings: {
+                    code: string;
+                    message: string;
+                    severity: string;
+                    details?: {
+                        [key: string]: string | number;
+                    };
+                }[];
+            };
+            load: {
+                startHour: number;
+                values: (null | number)[];
+            };
+            production: null | {
+                startHour: number;
+                values: (null | number)[];
+            };
+            aggregates: {
+                totalKwh: number;
+                totalCostIls: number;
+                byMonth: {
+                    month: string;
+                    kwh: number;
+                    peakKwh: number;
+                    offPeakKwh: number;
+                }[];
+                hourOfDayAverage: number[];
+            };
+            peakDays: {
+                /** @enum {unknown} */
+                season: "winter" | "summer" | "combined";
+                consumption: components["schemas"]["PeakDaySummary"];
+                cost: components["schemas"]["PeakDaySummary"];
+            }[];
+            exceptions: {
+                date: string;
+                /** @enum {unknown} */
+                kind: "calendar" | "statistical";
+                kwh: null | number;
+                /** @enum {unknown} */
+                direction?: "high" | "low";
+                reason: string;
+            }[];
+            yearOverYear: null | {
+                previous: {
+                    from: string;
+                    to: string;
+                    kwh: number;
+                };
+                current: {
+                    from: string;
+                    to: string;
+                    kwh: number;
+                };
+                changeRatio: null | number;
+                valid: boolean;
+            };
+            provenance: components["schemas"]["Provenance"][];
+        };
+        OutboxItem: {
+            id: string;
+            kind: string;
+            to: string;
+            subject: string;
+            /** @enum {unknown} */
+            status: "queued" | "sending" | "sent" | "failed";
+            attempts: number;
+            lastError: null | string;
+            createdAt: string;
+            sentAt: null | string;
+        };
+        PeakDaySummary: {
+            count: number;
+            median: null | number;
+            trimmedMean: null | number;
+            topMean: null | number;
+            bottomMean: null | number;
+        };
+        PortalProposal: {
+            companyName: string;
+            branding?: {
+                accent: string;
+                logoDataUrl: null | string;
+            };
+            number: string;
+            version: number;
+            /** @enum {unknown} */
+            status: "sent" | "draft" | "pendingApproval" | "approved" | "viewed" | "signed" | "declined" | "superseded";
+            validUntil: string;
+            expired: boolean;
+            html: string;
+            documentSha256: string;
+            signed: null | {
+                name: string;
+                at: string;
+            };
+            /** @enum {unknown} */
+            signatureOtp: "email" | "off";
+            otpTo: null | string;
+        };
+        PriceListDto: {
+            id: string;
+            name: string;
+            validFrom: string;
+            currency: string;
+            current: boolean;
+            items: number;
+            createdAt: string;
+        };
+        ProjectDetail: {
+            activities: components["schemas"]["ActivityDto"][];
+            nextStages: ("installation" | "lead" | "survey" | "analysis" | "design" | "proposal" | "negotiation" | "won" | "lost" | "operation")[];
+            id: string;
+            /** @enum {unknown} */
+            stage: "installation" | "lead" | "survey" | "analysis" | "design" | "proposal" | "negotiation" | "won" | "lost" | "operation";
+            customerName?: null | string;
+            createdAt: string;
+            updatedAt: string;
+            customerId: string;
+            title: string;
+            siteId?: null | string;
+            ownerUserId?: null | string;
+            expectedValueIls?: null | number;
+        };
+        ProjectDto: {
+            id: string;
+            /** @enum {unknown} */
+            stage: "installation" | "lead" | "survey" | "analysis" | "design" | "proposal" | "negotiation" | "won" | "lost" | "operation";
+            customerName?: null | string;
+            createdAt: string;
+            updatedAt: string;
+            customerId: string;
+            title: string;
+            siteId?: null | string;
+            ownerUserId?: null | string;
+            expectedValueIls?: null | number;
+        };
+        ProposalDetail: {
+            projectTitle: null | string;
+            customerName: null | string;
+            customerEmail: null | string;
+            versions: components["schemas"]["ProposalVersionDto"][];
+            links: {
+                id: string;
+                createdAt: string;
+                expiresAt: string;
+                revokedAt: null | string;
+                active: boolean;
+            }[];
+            events: components["schemas"]["ProposalEventDto"][];
+            id: string;
+            projectId: string;
+            number: string;
+            createdAt: string;
+            current: components["schemas"]["ProposalVersionDto"];
+        };
+        ProposalDocument: {
+            html: string;
+            sha256: string;
+            signed: null | {
+                name: string;
+                at: string;
+                documentSha256: string;
+            };
+        };
+        ProposalDto: {
+            id: string;
+            projectId: string;
+            number: string;
+            createdAt: string;
+            current: components["schemas"]["ProposalVersionDto"];
+        };
+        ProposalEventDto: {
+            id: number;
+            kind: string;
+            versionId: null | string;
+            occurredAt: string;
+            actorUserId: null | string;
+            ip: null | string;
+            userAgent: null | string;
+            documentSha256: null | string;
+            details: {
+                [key: string]: unknown;
+            };
+        };
+        ProposalPricing: {
+            lines: {
+                description: string;
+                amountExVat: number;
+            }[];
+            subtotalExVat: number;
+            discountPct: number;
+            discountExVat: number;
+            netExVat: number;
+            vatRate: number;
+            vatIls: number;
+            totalInclVat: number;
+        };
+        ProposalTemplate: {
+            id: string;
+            name: string;
+            accent: string;
+            sections: ({
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "cover";
+                title: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "header";
+                title: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "text";
+                heading?: string;
+                body: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "system";
+                heading: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "pricing";
+                heading: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "assumptions";
+                heading: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "economics";
+                heading: string;
+                /** @enum {unknown} */
+                detail: "full" | "summary";
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "signature";
+                heading: string;
+                body?: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "pageBreak";
+            })[];
+        };
+        ProposalVersionDto: {
+            id: string;
+            version: number;
+            /** @enum {unknown} */
+            status: "sent" | "draft" | "pendingApproval" | "approved" | "viewed" | "signed" | "declined" | "superseded";
+            designId: string;
+            templateId: string;
+            validUntil: string;
+            expired: boolean;
+            htmlSha256: string;
+            approvedAt: null | string;
+            createdAt: string;
+            input: {
+                designId: string;
+                templateId?: string;
+                lineDescriptions?: {
+                    pv?: null | string;
+                    storage?: null | string;
+                    other?: null | string;
+                };
+                discountPct?: number;
+                validityDays?: number;
+            };
+            pricing: components["schemas"]["ProposalPricing"];
+            summary: components["schemas"]["DesignSummary"];
+            effectiveDiscountPct: null | number;
+        };
+        Provenance: {
+            family: string;
+            validFrom: string;
+            validTo: null | string;
+            /** @enum {unknown} */
+            confidence: "high" | "medium" | "low" | "unverified" | "tenant";
+            sources: string[];
+            assumedForDate?: string;
+        };
+        QuickEstimate: {
+            /** @constant */
+            kind: "estimate";
+            annualKwh: number;
+            kwpByRoof: number;
+            kwpByConsumption: number;
+            suggestedKwp: number;
+            annualProductionKwh: number;
+            annualValueIls: number;
+            investmentIls: number;
+            simplePaybackYears: null | number;
+            /** @enum {unknown} */
+            limitedBy: "roof" | "consumption" | "regulation";
+            feedInAgorot: number;
+        };
+        SearchResults: {
+            q: string;
+            customers: {
+                id: string;
+                name: string;
+                phone: null | string;
+                email: null | string;
+                locality: null | string;
+            }[];
+            projects: {
+                id: string;
+                title: string;
+                /** @enum {unknown} */
+                stage: "installation" | "lead" | "survey" | "analysis" | "design" | "proposal" | "negotiation" | "won" | "lost" | "operation";
+                customerName: string;
+            }[];
+            proposals: {
+                id: string;
+                number: string;
+                /** @enum {unknown} */
+                status: null | "sent" | "draft" | "pendingApproval" | "approved" | "viewed" | "signed" | "declined" | "superseded";
+                customerName: string;
+            }[];
+        };
+        SensitivityMetrics: {
+            npvIls: number;
+            irr: null | number;
+            paybackYears: null | number;
+        };
+        SiteDto: {
+            id: string;
+            customerId: string;
+            existingKwp: number;
+            name: string;
+            address?: null | string;
+            locality?: null | string;
+            lat?: null | number;
+            lon?: null | number;
+            roofAreaM2?: null | number;
+            pvTiltDeg?: null | number;
+            pvAzimuthDeg?: null | number;
+            connectionAmps?: null | number;
+            /** @enum {unknown} */
+            connectionPhases?: null | 3 | 1;
+            tariffPlan?: null | {
+                [key: string]: unknown;
+            };
+        };
+        SizingCandidate: {
+            kwp: number;
+            storageKwh: number;
+            capexExVat: {
+                pv: number;
+                storage: number;
+                other: number;
+            };
+            investmentIls: number;
+            npvIls: number;
+            irr: null | number;
+            paybackYears: null | number;
+            totalProfitIls: number;
+            annualPvKwh: number;
+            selfConsumptionShare: null | number;
+            parts?: null | components["schemas"]["Combination"];
+        };
+        SizingResult: {
+            /** @enum {unknown} */
+            objective: "npvAtHurdle" | "irr" | "totalProfit" | "payback";
+            hurdleRate: number;
+            best: components["schemas"]["SizingCandidate"];
+            alternatives: components["schemas"]["SizingCandidate"][];
+            rows: components["schemas"]["SizingRow"][];
+            pvCandidates: number[];
+            storageCandidates: number[];
+            rationale: {
+                /** @enum {unknown} */
+                code: "PV_ONLY_BEST" | "STORAGE_IMPROVES" | "STORAGE_REQUIRED";
+                pvOnlyKwp: null | number;
+            };
+            assumptions: {
+                code: string;
+                params?: {
+                    [key: string]: string | number;
+                };
+            }[];
+            warnings: {
+                code: string;
+                message: string;
+                severity: string;
+            }[];
+            estimate: boolean;
+            engineVersion: string;
+            regulationVersion: string;
+            catalog?: {
+                priceList: null | {
+                    id: string;
+                    name: string;
+                    validFrom: string;
+                };
+                panel: {
+                    id: string;
+                    name: string;
+                };
+                battery: null | {
+                    id: string;
+                    name: string;
+                };
+                items: {
+                    [key: string]: string;
+                };
+            };
+        };
+        SizingRow: {
+            kwp: number;
+            storageKwh: number;
+            capexExVat: number;
+            feasible: boolean;
+            /** @enum {unknown} */
+            reason: null | "EMPTY" | "OVER_LIMIT" | "OVER_BUDGET" | "BELOW_FLOOR" | "NO_TARIFF" | "NO_COMBINATION";
+            npvIls: null | number;
+            irr: null | number;
+            paybackYears: null | number;
+            totalProfitIls: null | number;
+        };
+        SizingRunDto: {
+            /** @constant */
+            kind: "sizing";
+            error: null | {
+                code: string;
+                message: string;
+            };
+            id: string;
+            projectId: null | string;
+            /** @enum {unknown} */
+            status: "queued" | "failed" | "running" | "done";
+            progress: number;
+            createdAt: string;
+            startedAt: null | string;
+            finishedAt: null | string;
+            best: null | components["schemas"]["SizingCandidate"];
+        };
+        Team: {
+            members: components["schemas"]["TeamMember"][];
+            invitations: components["schemas"]["InvitationDto"][];
+        };
+        TeamMember: {
+            userId: string;
+            email: string;
+            displayName: null | string;
+            roles: ("owner" | "admin" | "sales" | "engineer" | "viewer")[];
+            active: boolean;
+            joinedAt: string;
+            disabledAt: null | string;
+            self: boolean;
+            projects: number;
+        };
+        TemplateList: {
+            items: components["schemas"]["TemplateSummary"][];
+            defaultId: string;
+            mergeFields: string[];
+            showIf: ("estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate")[];
+        };
+        TemplateSummary: {
+            id: string;
+            name: string;
+            sections: number;
+            updatedAt: null | string;
+            builtIn: boolean;
+            isDefault: boolean;
+        };
+        TouDay: {
+            date: string;
+            hebrewDate: string;
+            currentHour: null | number;
+            /** @enum {unknown} */
+            season: "winter" | "summer" | "transition";
+            /** @enum {unknown} */
+            dayType: "weekday" | "friday" | "restDay";
+            peakHours: number[];
+            specialDays: string[];
+        };
+        WeatherSummary: {
+            place: string;
+            lat: number;
+            lon: number;
+            ghiKwhPerM2: number;
+            kwhPerKwp: number;
+            tiltDeg: number;
+            azimuthDeg: number;
+            /** @enum {unknown} */
+            orientation: "default" | "site";
+            companyYield: number;
+        };
+    };
     responses: never;
     parameters: never;
     requestBodies: never;
