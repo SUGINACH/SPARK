@@ -772,6 +772,9 @@ export const he = {
   "assumption.PV_ORIENTATION_SITE": "כיוון הפאנלים מנתוני האתר: שיפוע {tilt}°, אזימוט {azimuth}°",
   "assumption.PV_ORIENTATION_DEFAULT":
     "כיוון הפאנלים לפי ברירת המחדל של החברה (לאתר אין כיוון): שיפוע {tilt}°, אזימוט {azimuth}°",
+  "assumption.CONNECTION_CAPACITY": "גודל החיבור: {phases} פאזות של {amps} אמפר, כ-{kva} קילו-וולט-אמפר",
+  "assumption.CONNECTION_CAP":
+    'הספק סולארי עד גודל החיבור, כ-{kva} קילו-וולט-אמפר (כל קוו"ט כקילוואט של זרם חילופין)',
   "assumption.LOAD_INVENTORY": 'צריכה שעתית לפי מלאי הצרכנים "{name}" ({devices} שורות): הערכה',
   "assumption.LOAD_BILLS":
     'צריכה שעתית לפי החשבונות "{name}" ({months} חודשים), בצורת פרופיל טיפוסי: {propertyType}',
@@ -859,6 +862,10 @@ export const he = {
   "analysis.reason": "סיבה",
   "analysis.consumption": "צריכה",
   "analysis.costLabel": "עלות",
+  "warning.CONNECTION_EXCEEDED":
+    "הספק הממירים, {kw} קילוואט, גדול מגודל החיבור, כ-{kva} קילו-וולט-אמפר. ייתכן שיידרש חיבור גדול יותר.",
+  "warning.CONNECTION_EXCEEDED_PANELS":
+    'הספק הפאנלים, {kw} קוו"ט, גדול מגודל החיבור, כ-{kva} קילו-וולט-אמפר. הספק הממירים לא ידוע, ולכן כדאי לבדוק אותו מול החיבור.',
   "warning.LOW_COVERAGE": "הנתונים מכסים פחות מ-95% מהשעות בתקופה. התוצאות חלקיות.",
   "warning.DST_GAP_READINGS": "בקובץ יש קריאות בשעות שלא קיימות (תחילת שעון קיץ). הן לא נכללו.",
   "warning.DUPLICATE_READINGS": "בקובץ יש קריאות כפולות לאותו מונה ושעה. חושב הממוצע שלהן.",
@@ -1736,6 +1743,7 @@ export const he = {
     "קובץ EPW של שנה טיפוסית לאתר (למשל מ-PVGIS) נותן ייצור שעתי לפי מזג האוויר והכיוון. מעלים אותו בקבצי הפרויקט.",
   "errors.code.INVALID_WEATHER_FILE": "קובץ מזג האוויר לא תקין או לא שייך לפרויקט הזה.",
   "errors.code.FILE_IN_USE": "חלופה קיימת משתמשת בקובץ הזה, ולכן הוא נשמר.",
+  "sites.field.phases": "פאזות בחיבור (1 או 3)",
   "role.owner": "בעלים",
   "role.admin": "מנהל",
   "role.sales": "מכירות",

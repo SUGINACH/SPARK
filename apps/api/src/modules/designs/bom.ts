@@ -148,6 +148,8 @@ export interface BomComponents {
     models: string[];
   };
   panels?: { degradationAnnual: number | null; models: string[] };
+  /** AC power of every inverter listed, kW; null when one of them has no AC rating (F-08). */
+  inverterAcKw?: number | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -194,6 +196,12 @@ export function componentsFromBom(b: StoredBom | null | undefined): BomComponent
         models: [...new Set(batteries.map((x) => name(x.item)))],
       };
     }
+  }
+  const inverters = listed.filter((x) => x.item.category === "inverter");
+  if (inverters.length > 0) {
+    out.inverterAcKw = inverters.some((x) => num(x.item.specs.acKw) === null)
+      ? null
+      : inverters.reduce((sum, x) => sum + x.count * num(x.item.specs.acKw)!, 0);
   }
   const panels = listed
     .filter((x) => x.item.category === "panel")

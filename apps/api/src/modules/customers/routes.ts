@@ -40,6 +40,7 @@ function siteDto(r: SiteRow) {
     pvTiltDeg: r.pvTiltDeg,
     pvAzimuthDeg: r.pvAzimuthDeg,
     connectionAmps: r.connectionAmps,
+    connectionPhases: r.connectionPhases as 1 | 3 | null,
     existingKwp: r.existingKwp,
     tariffPlan: r.tariffPlan,
   };

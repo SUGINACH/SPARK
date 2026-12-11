@@ -1046,6 +1046,11 @@ alter table sites add column pv_tilt_deg double precision check (pv_tilt_deg bet
 alter table sites add column pv_azimuth_deg double precision check (pv_azimuth_deg between 0 and 360);
 `;
 
+// F-08, F-09: the connection's phases, which with its amps give its capacity
+const m0018 = String.raw`
+alter table sites add column connection_phases smallint check (connection_phases in (1, 3));
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1064,6 +1069,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0015_job_queue", sql: m0015 },
   { id: "0016_signature_otp", sql: m0016 },
   { id: "0017_site_orientation", sql: m0017 },
+  { id: "0018_connection_phases", sql: m0018 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */

@@ -8,7 +8,7 @@ import {
   type SizingRow,
 } from "@spark/domain";
 import { ENGINE_VERSION, EngineError, searchSizes, type DesignResult, type SearchInput } from "@spark/engine";
-import { prepareProjectDesign, type DesignContext } from "../designs/evaluate";
+import { prepareProjectDesign, type DesignContext, connectionCapacityKva } from "../designs/evaluate";
 
 /** A failure the job reports with a code (translated in the interface). */
 export class JobError extends Error {
@@ -91,6 +91,13 @@ export function runSizing(
   const { capexExVat: _capex, replacements: _replacements, ...financeBase } = finance;
   const inHorizon = (year: number) => year <= f.horizonYears;
   const candidates = sizingCandidates(input);
+  const capacity = connectionCapacityKva(c.site);
+  if (capacity !== null) {
+    prepared.assumptions.push({
+      code: "CONNECTION_CAP",
+      params: { kva: String(Math.round(capacity * 10) / 10) },
+    });
+  }
   const search: SearchInput = {
     ...rest,
     finance: {
@@ -115,7 +122,8 @@ export function runSizing(
         : {}),
     },
     constraints: {
-      maxKwp: Number.POSITIVE_INFINITY,
+      // the connection's capacity caps the PV size, taking a kWp as a kW of AC (F-09)
+      maxKwp: capacity ?? Number.POSITIVE_INFINITY,
       ...(input.budgetExVat !== undefined ? { budgetExVat: input.budgetExVat } : {}),
       ...(input.minStorageKwh !== undefined ? { minStorageKwh: input.minStorageKwh } : {}),
     },

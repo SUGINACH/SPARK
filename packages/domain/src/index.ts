@@ -143,6 +143,11 @@ export const SiteInput = z.object({
   pvTiltDeg: z.number().min(0).max(90).optional().nullable(),
   pvAzimuthDeg: z.number().min(0).max(360).optional().nullable(),
   connectionAmps: z.number().int().positive().optional().nullable(),
+  /** Single-phase (230 V) or three-phase (400 V): with the amps, the connection's capacity (F-08). */
+  connectionPhases: z
+    .union([z.literal(1), z.literal(3)])
+    .optional()
+    .nullable(),
   existingKwp: z.number().min(0).default(0),
   /** The customer's tariff plan (CALC-07): see @spark/engine RetailPlan. */
   tariffPlan: z.record(z.string(), z.unknown()).optional().nullable(),

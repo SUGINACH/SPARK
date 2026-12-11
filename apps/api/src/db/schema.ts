@@ -11,6 +11,7 @@ import {
   timestamp,
   uuid,
   customType,
+  smallint,
 } from "drizzle-orm/pg-core";
 
 /** Typed mirror of the SQL migrations (src/db/migrations.ts is the source of truth). */
@@ -98,6 +99,7 @@ export const sites = pgTable("sites", {
   pvTiltDeg: doublePrecision("pv_tilt_deg"),
   pvAzimuthDeg: doublePrecision("pv_azimuth_deg"),
   connectionAmps: integer("connection_amps"),
+  connectionPhases: smallint("connection_phases"),
   existingKwp: doublePrecision("existing_kwp").notNull(),
   tariffPlan: jsonb("tariff_plan"),
   createdAt: ts("created_at").notNull().defaultNow(),

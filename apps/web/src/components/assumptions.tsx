@@ -13,7 +13,7 @@ export function AssumptionList({
   warnings,
 }: {
   assumptions: readonly AssumptionItem[];
-  warnings: readonly { code: string; message: string }[];
+  warnings: readonly { code: string; message: string; params?: Record<string, string> }[];
 }) {
   const { t } = useApp();
   return (
@@ -39,7 +39,7 @@ export function AssumptionList({
               <li key={`${w.code}-${i}`}>
                 {t.t(`warning.${w.code}` as MessageKey) === `warning.${w.code}`
                   ? w.message
-                  : t.t(`warning.${w.code}` as MessageKey)}
+                  : t.t(`warning.${w.code}` as MessageKey, w.params ?? {})}
               </li>
             ))}
           </ul>

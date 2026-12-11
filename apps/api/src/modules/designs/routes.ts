@@ -97,6 +97,8 @@ export function designContext(
           existingKwp: site.existingKwp,
           pvTiltDeg: site.pvTiltDeg,
           pvAzimuthDeg: site.pvAzimuthDeg,
+          connectionAmps: site.connectionAmps,
+          connectionPhases: site.connectionPhases,
           tariffPlan: site.tariffPlan,
         }
       : null,

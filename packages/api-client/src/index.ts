@@ -366,7 +366,7 @@ export interface LoadProfileDto {
   quality: {
     resolutionMinutes: number;
     meters: { code: string; role: string; readings: number }[];
-    warnings: { code: string; message: string; severity: string }[];
+    warnings: { code: string; message: string; severity: string; params?: Record<string, string> }[];
   };
   createdAt: string;
 }
@@ -404,7 +404,7 @@ export interface HolyBackup {
     futureOccurrences: number;
     nextOccurrences: string[];
   }[];
-  warnings: { code: string; message: string; severity: string }[];
+  warnings: { code: string; message: string; severity: string; params?: Record<string, string> }[];
 }
 
 export interface ProposalPricing {

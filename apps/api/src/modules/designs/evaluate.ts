@@ -50,7 +50,9 @@ export interface Assumption {
     | "LOAD_BILLS"
     | "PV_TMY"
     | "PV_ORIENTATION_SITE"
-    | "PV_ORIENTATION_DEFAULT";
+    | "PV_ORIENTATION_DEFAULT"
+    | "CONNECTION_CAPACITY"
+    | "CONNECTION_CAP";
   params?: Record<string, string | number>;
 }
 
@@ -82,6 +84,8 @@ export interface DesignContext {
     tariffPlan: unknown;
     pvTiltDeg?: number | null;
     pvAzimuthDeg?: number | null;
+    connectionAmps?: number | null;
+    connectionPhases?: number | null;
   } | null;
   settings: CompanySettings;
   /** Today in Israel (YYYY-MM-DD): the base year of the profile and the default request date. */
@@ -405,7 +409,29 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
   const kwh = input.system.batteryKwh;
   const result = evaluateDesign(engine);
 
-  const warnings: EngineWarning[] = [...loadWarnings, ...result.warnings];
+  const warnings: DesignWarning[] = [...loadWarnings, ...result.warnings];
+  // the connection's capacity (F-08): the inverters' AC power, or the panels' when it is not known
+  const capacity = connectionCapacityKva(c.site);
+  if (capacity !== null && input.system.kwp > 0) {
+    const fromInverters = c.components?.inverterAcKw ?? null;
+    const acKw = fromInverters ?? input.system.kwp;
+    assumptions.push({
+      code: "CONNECTION_CAPACITY",
+      params: {
+        amps: String(c.site!.connectionAmps),
+        phases: String(c.site!.connectionPhases),
+        kva: String(Math.round(capacity * 10) / 10),
+      },
+    });
+    if (acKw > capacity + 1e-9) {
+      warnings.push({
+        code: fromInverters === null ? "CONNECTION_EXCEEDED_PANELS" : "CONNECTION_EXCEEDED",
+        message: `${Math.round(acKw * 10) / 10} kW exceeds the connection's ${Math.round(capacity * 10) / 10} kVA.`,
+        severity: "warning",
+        params: { kw: String(Math.round(acKw * 10) / 10), kva: String(Math.round(capacity * 10) / 10) },
+      });
+    }
+  }
   const y1 = result.energyByYear[0]!;
   const row1 = result.finance.rows[0]!;
   const summary: DesignSummary = {
@@ -457,4 +483,20 @@ export function weatherYear(w: WeatherContext): WeatherYear {
     dhi: Float32Array.from(w.dhi),
     tempC: Float32Array.from(w.tempC),
   };
+}
+
+/** A warning with values for its message (the engine's warnings have none). */
+export type DesignWarning = EngineWarning & { params?: Record<string, string> };
+
+/**
+ * The connection's capacity in kVA (F-08): 230 V per phase, 400 V between phases (IEC 60038), times the
+ * main breaker's amps. Null when the site lacks the amps or the phases.
+ */
+export function connectionCapacityKva(
+  site: { connectionAmps?: number | null; connectionPhases?: number | null } | null,
+): number | null {
+  if (!site?.connectionAmps || (site.connectionPhases !== 1 && site.connectionPhases !== 3)) return null;
+  return site.connectionPhases === 3
+    ? (Math.sqrt(3) * 400 * site.connectionAmps) / 1000
+    : (230 * site.connectionAmps) / 1000;
 }
