@@ -14,11 +14,11 @@ import {
   type BadgeTone,
 } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
 import { MeterQuestions, meterQuestion, type MeterAnswers } from "../components/meter-questions";
-import { toBase64 } from "../lib/files";
+import { makeThumbnail, toBase64 } from "../lib/files";
 
 /** Accepted by the server: PDF, photos, and IEC meter exports. */
 export const FILE_ACCEPT = ".pdf,.csv,.xlsx,.txt,image/jpeg,image/png,image/webp,image/heic,.heic";
@@ -31,7 +31,12 @@ export const sizeLabel = (bytes: number) =>
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 export async function readUpload(file: File) {
-  return { name: file.name, base64: toBase64(new Uint8Array(await file.arrayBuffer())) };
+  const [bytes, thumbnail] = await Promise.all([file.arrayBuffer(), makeThumbnail(file)]);
+  return {
+    name: file.name,
+    base64: toBase64(new Uint8Array(bytes)),
+    ...(thumbnail ? { thumbnail } : {}),
+  };
 }
 
 const isMeterExport = (f: FileDto) => f.contentType === "text/csv" || f.name.toLowerCase().endsWith(".xlsx");
@@ -132,6 +137,7 @@ export function ProjectFiles({ projectId, canEdit }: { projectId: string; canEdi
               {items.map((f) => (
                 <tr key={f.id}>
                   <td>
+                    {f.hasThumbnail ? <FileThumb id={f.id} /> : null}
                     <Button variant="quiet" onClick={() => download.mutate(f)}>
                       {f.name}
                     </Button>{" "}
@@ -334,4 +340,24 @@ export function IntakeLinks({ projectId, canEdit }: { projectId: string; canEdit
       ) : null}
     </Section>
   );
+}
+
+/** A photo's preview (B-06): fetched with the session, shown from memory, released when it leaves. */
+function FileThumb({ id }: { id: string }) {
+  const { api } = useApp();
+  const blob = useQuery({
+    queryKey: ["file-thumb", id],
+    queryFn: () => api.files.thumbnail(id),
+    staleTime: Infinity,
+  });
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blob.data) return;
+    const u = URL.createObjectURL(blob.data);
+    setUrl(u);
+    return () => {
+      URL.revokeObjectURL(u);
+    };
+  }, [blob.data]);
+  return url ? <img className="file-thumb" src={url} alt="" width={48} height={48} /> : null;
 }

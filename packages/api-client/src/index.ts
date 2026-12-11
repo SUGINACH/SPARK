@@ -503,6 +503,8 @@ export interface FileDto {
   sizeBytes: number;
   origin: "staff" | "portal";
   fromDataForm: boolean;
+  /** B-06: a preview made by the uploading browser (images only). */
+  hasThumbnail?: boolean;
   createdAt: string;
 }
 
@@ -536,7 +538,7 @@ export interface IntakeFile {
 export interface IntakeForm {
   status: "open" | "submitted" | "expired";
   reference: string;
-  company: { name: string; accent: string | null };
+  company: { name: string; accent: string | null; logoDataUrl?: string | null };
   customerName: string;
   projectTitle: string;
   expiresAt: string;
@@ -699,6 +701,8 @@ export interface ProposalDocument {
 }
 export interface PortalProposal {
   companyName: string;
+  /** The company's look around the document (F-01); absent from servers before it. */
+  branding?: { accent: string; logoDataUrl: string | null };
   number: string;
   version: number;
   status: ProposalStatus;
@@ -1009,6 +1013,8 @@ export function createApiClient(options: ClientOptions) {
       upload: (projectId: string, input: FileUploadInput) =>
         request<FileDto>("POST", `/v1/projects/${projectId}/files`, input),
       content: (id: string) => requestBlob(`/v1/files/${id}/content`),
+      /** An image's preview (B-06). */
+      thumbnail: (id: string) => requestBlob(`/v1/files/${id}/thumbnail`),
       remove: (id: string) => request<void>("DELETE", `/v1/files/${id}`),
       /** What an EPW weather file gives on the project's site (E-09). */
       weather: (id: string) => request<WeatherSummary>("GET", `/v1/files/${id}/weather`),

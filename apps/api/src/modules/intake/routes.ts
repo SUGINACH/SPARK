@@ -17,7 +17,7 @@ import { activities, customers, files, intakeLinks, loadEstimates, projects, use
 import { companyForMail } from "../../email/company";
 import { enqueueMail } from "../../email/mailer";
 import { intakeMail, intakeSubmittedMail } from "../../email/templates";
-import { FILE_COLUMNS, fileDto, putFile, readUpload } from "../../files/store";
+import { FILE_COLUMNS, fileDto, putFile, readThumbnail, readUpload } from "../../files/store";
 import { HttpError, notFound } from "../../http/errors";
 import {
   definePublicRoute,
@@ -221,7 +221,7 @@ export function registerIntakeRoutes(app: FastifyInstance, deps: AppDeps, regist
         return {
           status,
           reference: reference(link.id),
-          company: { name: company.name, accent: company.accent ?? null },
+          company: { name: company.name, accent: company.accent ?? null, logoDataUrl: company.logoDataUrl },
           customerName: p?.customerName ?? "",
           projectTitle: p?.title ?? "",
           expiresAt: link.expiresAt.toISOString(),
@@ -273,6 +273,7 @@ export function registerIntakeRoutes(app: FastifyInstance, deps: AppDeps, regist
     },
     async ({ params, body, req }) => {
       const { bytes, type } = readUpload(body.name, body.base64);
+      const thumbnail = readThumbnail(body.thumbnail, type);
       return withIntake(deps, params.token, async ({ t, tenantId, link, status }) => {
         if (status !== "open") throw notOpen(status);
         const [{ n } = { n: 0 }] = await t
@@ -294,6 +295,7 @@ export function registerIntakeRoutes(app: FastifyInstance, deps: AppDeps, regist
           },
           bytes,
           type,
+          thumbnail,
         );
         await auditSystem(t, tenantId, req.id, "create", "file", dto.id, {
           name: { from: null, to: dto.name },

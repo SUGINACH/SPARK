@@ -11,5 +11,6 @@ export async function companyForMail(t: Tx, tenantId: string) {
     name: settings.profile.legalName || row?.name || "",
     replyTo: settings.profile.email ?? null,
     accent: settings.branding.accent,
+    logoDataUrl: settings.branding.logoDataUrl ?? null,
   };
 }

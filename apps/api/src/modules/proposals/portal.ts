@@ -141,8 +141,11 @@ export function registerPortalRoutes(app: FastifyInstance, deps: AppDeps, regist
         const [tenant] = await t.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
         const sig = await signatureOf(t, v);
         const otp = await otpPolicy(deps, t, tenantId, p.projectId);
+        // the company's look on the page around the document (F-01)
+        const { branding } = await loadCompanySettings(t, tenantId);
         return {
           companyName: tenant?.name ?? "",
+          branding: { accent: branding.accent, logoDataUrl: branding.logoDataUrl ?? null },
           signatureOtp: otp.required ? ("email" as const) : ("off" as const),
           otpTo: otp.required && otp.email ? maskEmail(otp.email) : null,
           number: p.number,

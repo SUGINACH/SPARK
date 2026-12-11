@@ -103,16 +103,40 @@ function useSearchShortcut() {
   }, [navigate]);
 }
 
+/** The company's accent for the whole app, and its logo for the side bar (F-01). */
+function useCompanyTheme(): string | null {
+  const { api } = useApp();
+  const settings = useQuery({
+    queryKey: ["company-settings"],
+    queryFn: api.settings.company,
+    staleTime: 300_000,
+  });
+  const accent = settings.data?.branding.accent;
+  useEffect(() => {
+    if (!accent) return;
+    const root = document.documentElement;
+    root.style.setProperty("--sp-accent", accent);
+    return () => {
+      root.style.removeProperty("--sp-accent");
+    };
+  }, [accent]);
+  return settings.data?.branding.logoDataUrl ?? null;
+}
+
 export function Shell() {
   const { t, signOut } = useApp();
   useSearchShortcut();
+  const logo = useCompanyTheme();
   return (
     <div className="app">
       <a className="sp-skip" href="#main">
         {t.t("app.skipToContent")}
       </a>
       <nav className="app-nav" aria-label={t.t("nav.main")}>
-        <div className="app-brand">{t.t("app.name")}</div>
+        <div className="app-brand">
+          {logo ? <img className="app-brand__logo" src={logo} alt="" /> : null}
+          {t.t("app.name")}
+        </div>
         <ul>
           {NAV.map(({ to, label, icon: Icon, end }) => (
             <li key={to}>

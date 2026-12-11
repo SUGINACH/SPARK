@@ -14,6 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
+import { CompanyBranded } from "../components/company-brand";
 import { errorMessage, useApp } from "../lib/context";
 import {
   BillsFields,
@@ -169,7 +170,12 @@ function IntakeBody({ token, form }: { token: string; form: IntakeForm }) {
   }
 
   return (
-    <main className="portal intake">
+    <CompanyBranded
+      className="portal intake"
+      accent={form.company.accent}
+      logoDataUrl={form.company.logoDataUrl}
+      companyName={form.company.name}
+    >
       <h1>{t.t("intake.title", { company: form.company.name })}</h1>
       <p>{t.t("intake.lead")}</p>
       <p className="sp-muted">{t.t("intake.until", { date: t.date(form.expiresAt) })}</p>
@@ -320,6 +326,6 @@ function IntakeBody({ token, form }: { token: string; form: IntakeForm }) {
       <footer className="portal__foot">
         <Link to={`/d/${token}/accessibility`}>{t.t("a11y.title")}</Link>
       </footer>
-    </main>
+    </CompanyBranded>
   );
 }

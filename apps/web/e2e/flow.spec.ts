@@ -707,6 +707,13 @@ test("the shell works on a phone", async ({ page }, info) => {
   expect(problems).toEqual([]);
 });
 
+/** A real 8×8 PNG: enough for a logo and for the browser to make a preview from. */
+const PNG_8x8 = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000080000000808020000004b6d29dc0000001149" +
+    "444154789c633861a38115310c2d0900767b4b011b3bf9a70000000049454e44ae426082",
+  "hex",
+);
+
 test("the customer portal works on a phone", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "phone layout");
   const problems = watchProblems(page);
@@ -733,9 +740,21 @@ test("the customer portal works on a phone", async ({ page }, info) => {
   });
   await callApi(page, "POST", `/v1/proposals/${proposal.id}/submit`);
   const link = await callApi<{ path: string }>(page, "POST", `/v1/proposals/${proposal.id}/links`);
+  // the company's look around the document (F-01): its logo and its accent
+  const settings = await callApi<{ branding: Record<string, unknown> }>(page, "GET", "/v1/settings/company");
+  await callApi(page, "PUT", "/v1/settings/company", {
+    ...settings,
+    branding: { accent: "#7a1f3d", logoDataUrl: `data:image/png;base64,${PNG_8x8.toString("base64")}` },
+  });
   await page.goto(link.path);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("הצעת מחיר");
   await expect(page.getByRole("button", { name: "חתימה על ההצעה" })).toBeVisible();
+  await expect(page.locator("img.company-logo")).toBeVisible();
+  await expect(page.getByRole("button", { name: "חתימה על ההצעה" })).toHaveCSS(
+    "background-color",
+    "rgb(122, 31, 61)",
+  );
+  await callApi(page, "PUT", "/v1/settings/company", settings);
   await expectAccessible(page);
   // the accessibility statement is one link away (F-13)
   await page.getByRole("link", { name: "הצהרת נגישות" }).click();
@@ -780,6 +799,11 @@ test("a customer fills the data form on a phone, and the team gets an estimate a
     buffer: Buffer.from("%PDF-1.4\n% fictional bill\n%%EOF\n"),
   });
   await expect(page.getByRole("button", { name: "הסרה: חשבון.pdf" })).toBeVisible();
+  // a photo: the browser makes its preview (B-06)
+  await page
+    .getByLabel("הוספת קובץ")
+    .setInputFiles({ name: "גג.png", mimeType: "image/png", buffer: PNG_8x8 });
+  await expect(page.getByRole("button", { name: "הסרה: גג.png" })).toBeVisible();
   await page.getByLabel("להוסיף רשימת מכשירים").check();
   await page.getByLabel("מכשיר", { exact: true }).fill("מזגן");
   await page.getByLabel("הספק ליחידה").fill("3500");
@@ -803,10 +827,11 @@ test("a customer fills the data form on a phone, and the team gets an estimate a
     "GET",
     `/v1/projects/${p.id}/files`,
   );
-  expect(files.items).toMatchObject([{ name: "חשבון.pdf", origin: "portal" }]);
+  expect(files.items.map((f) => f.name).sort()).toEqual(["גג.png", "חשבון.pdf"]);
   await signIn(page);
   await page.goto(`/projects/${p.id}?tab=data`);
   await expect(page.getByText("מה הלקוח שלח")).toBeVisible();
+  await expect(page.locator("img.file-thumb")).toHaveCount(1);
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });

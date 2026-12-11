@@ -1051,6 +1051,14 @@ const m0018 = String.raw`
 alter table sites add column connection_phases smallint check (connection_phases in (1, 3));
 `;
 
+// B-06: a small preview of an image file, made by the browser that uploads it
+const m0019 = String.raw`
+alter table files add column thumbnail bytea;
+alter table files add column thumbnail_type text check (thumbnail_type in ('image/jpeg', 'image/webp', 'image/png'));
+alter table files add constraint files_thumbnail_pair check ((thumbnail is null) = (thumbnail_type is null));
+alter table files add constraint files_thumbnail_size check (thumbnail is null or octet_length(thumbnail) <= 65536);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1070,6 +1078,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0016_signature_otp", sql: m0016 },
   { id: "0017_site_orientation", sql: m0017 },
   { id: "0018_connection_phases", sql: m0018 },
+  { id: "0019_file_thumbnails", sql: m0019 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */

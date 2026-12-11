@@ -48,3 +48,38 @@ export const METER_FILE_ACCEPT =
 
 /** A file's name without a meter file's extension. */
 export const baseName = (name: string) => name.replace(/\.(csv|xlsx)$/i, "");
+
+/**
+ * A small preview of a photo (B-06), made in the browser so the server needs no image library: at most
+ * `size` pixels on its long side, WebP or JPEG under 60 KB, as base64. Null when this browser cannot read
+ * the image (HEIC outside Safari, a damaged file) or it is not an image: the file is still uploaded.
+ */
+export async function makeThumbnail(file: File, size = 320): Promise<string | null> {
+  const image =
+    /^image\/(jpeg|png|webp|hei[cf])$/i.test(file.type) || /\.(jpe?g|png|webp|hei[cf])$/i.test(file.name);
+  if (!image || typeof createImageBitmap !== "function") return null;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return null;
+  }
+  const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  for (const [type, quality] of [
+    ["image/webp", 0.8],
+    ["image/jpeg", 0.8],
+    ["image/jpeg", 0.55],
+  ] as const) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+    if (blob && blob.type === type && blob.size <= 60_000)
+      return toBase64(new Uint8Array(await blob.arrayBuffer()));
+  }
+  return null;
+}

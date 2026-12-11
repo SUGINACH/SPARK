@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Link, useParams } from "react-router";
 import { DocumentFrame, saveBlob } from "../components/document-frame";
+import { CompanyBranded } from "../components/company-brand";
 import { errorMessage, useApp } from "../lib/context";
 
 /**
@@ -45,7 +46,12 @@ export function PortalPage() {
   const open = (d.status === "sent" || d.status === "viewed") && !d.expired;
 
   return (
-    <main className="portal">
+    <CompanyBranded
+      className="portal"
+      accent={d.branding?.accent}
+      logoDataUrl={d.branding?.logoDataUrl}
+      companyName={d.companyName}
+    >
       <header className="portal__head">
         <p className="portal__company">{t.t("portal.from", { company: d.companyName })}</p>
         <h1>{t.t("portal.title", { number: d.number })}</h1>
@@ -106,7 +112,7 @@ export function PortalPage() {
       <footer className="portal__foot">
         <Link to={`/p/${token}/accessibility`}>{t.t("a11y.title")}</Link>
       </footer>
-    </main>
+    </CompanyBranded>
   );
 }
 

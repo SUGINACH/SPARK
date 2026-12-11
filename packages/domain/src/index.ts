@@ -496,6 +496,8 @@ export type LoadEstimateInput = z.input<typeof LoadEstimateInput>;
 
 /** Largest file accepted: 10 MB (a phone photo of a bill, a PDF, an IEC meter export). */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** B-06: a thumbnail's largest size. */
+export const MAX_THUMBNAIL_BYTES = 64 * 1024;
 /** Files one data-form link may hold. */
 export const MAX_INTAKE_FILES = 20;
 
@@ -507,6 +509,13 @@ export const FileUploadInput = z.object({
     .min(4)
     .max(Math.ceil((MAX_FILE_BYTES * 4) / 3) + 8)
     .regex(/^[A-Za-z0-9+/=\s]+$/),
+  /** B-06: a preview of an image, JPEG, WebP or PNG of at most 64 KB, made by the uploading browser. */
+  thumbnail: z
+    .string()
+    .min(4)
+    .max(Math.ceil((MAX_THUMBNAIL_BYTES * 4) / 3) + 8)
+    .regex(/^[A-Za-z0-9+/=]+$/)
+    .optional(),
 });
 export type FileUploadInput = z.infer<typeof FileUploadInput>;
 

@@ -7,8 +7,8 @@ import { z } from "zod";
 import { audit } from "../../audit/audit";
 import { designs, files } from "../../db/schema";
 import { attachment } from "../../export/xlsx";
-import { FILE_COLUMNS, fileDto, loadFile, putFile, readUpload } from "../../files/store";
-import { HttpError } from "../../http/errors";
+import { FILE_COLUMNS, fileDto, loadFile, putFile, readThumbnail, readUpload } from "../../files/store";
+import { HttpError, notFound } from "../../http/errors";
 import { IdParams, routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { weatherYear } from "../designs/evaluate";
 import { loadProjectContext, weatherFor } from "../designs/routes";
@@ -75,6 +75,7 @@ export function registerFileRoutes(app: FastifyInstance, deps: AppDeps, registry
     },
     async ({ params, body, principal, req, tx }) => {
       const { bytes, type } = readUpload(body.name, body.base64);
+      const thumbnail = readThumbnail(body.thumbnail, type);
       return tx(async (t) => {
         await loadProjectContext(t, params.id);
         const dto = await putFile(
@@ -88,6 +89,7 @@ export function registerFileRoutes(app: FastifyInstance, deps: AppDeps, registry
           },
           bytes,
           type,
+          thumbnail,
         );
         await audit(t, principal, req.id, "create", "file", dto.id, {
           name: { from: null, to: dto.name },
@@ -115,6 +117,31 @@ export function registerFileRoutes(app: FastifyInstance, deps: AppDeps, registry
           .header("content-disposition", attachment(f.name))
           .header("cache-control", "private, no-store");
         return Buffer.from(f.data);
+      }),
+  );
+
+  route(
+    {
+      method: "GET",
+      url: "/v1/files/:id/thumbnail",
+      summary: "A preview of an image file (B-06), made by the browser that uploaded it",
+      tag: "Files",
+      permission: "projects:read",
+      params: IdParams,
+    },
+    async ({ params, reply, tx }) =>
+      tx(async (t) => {
+        const [row] = await t
+          .select({ thumbnail: files.thumbnail, type: files.thumbnailType })
+          .from(files)
+          .where(eq(files.id, params.id));
+        if (!row?.thumbnail || !row.type) throw notFound("Thumbnail");
+        reply
+          .type(row.type)
+          .header("cache-control", "private, max-age=3600")
+          .header("x-content-type-options", "nosniff")
+          .header("content-security-policy", "default-src 'none'; sandbox");
+        return Buffer.from(row.thumbnail);
       }),
   );
 

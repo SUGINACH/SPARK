@@ -1,4 +1,4 @@
-import { MAX_FILE_BYTES } from "@spark/domain";
+import { MAX_FILE_BYTES, MAX_THUMBNAIL_BYTES } from "@spark/domain";
 import { eq } from "drizzle-orm";
 import type { Tx } from "../db/database";
 import { files } from "../db/schema";
@@ -59,6 +59,24 @@ export function readUpload(name: string, base64: string): { bytes: Uint8Array; t
   return { bytes, type };
 }
 
+const IMAGE_KINDS = new Set(["png", "jpeg", "webp", "heic"]);
+
+/**
+ * A thumbnail sent with an image (B-06): kept only when the file is an image and the thumbnail is a JPEG,
+ * WebP or PNG of at most 64 KB; anything else is dropped (the file is still kept, without a preview).
+ */
+export function readThumbnail(
+  base64: string | undefined,
+  file: Sniffed,
+): { bytes: Uint8Array; contentType: string } | null {
+  if (!base64 || !IMAGE_KINDS.has(file.kind)) return null;
+  const bytes = new Uint8Array(Buffer.from(base64, "base64"));
+  if (bytes.length === 0 || bytes.length > MAX_THUMBNAIL_BYTES) return null;
+  const type = sniff(bytes, "thumbnail");
+  if (!type || !["png", "jpeg", "webp"].includes(type.kind)) return null;
+  return { bytes, contentType: type.contentType };
+}
+
 export interface StoredFile {
   tenantId: string;
   projectId: string;
@@ -68,10 +86,17 @@ export interface StoredFile {
   createdBy: string | null;
 }
 
-export async function putFile(t: Tx, meta: StoredFile, bytes: Uint8Array, type: Sniffed) {
+export async function putFile(
+  t: Tx,
+  meta: StoredFile,
+  bytes: Uint8Array,
+  type: Sniffed,
+  thumbnail: { bytes: Uint8Array; contentType: string } | null = null,
+) {
   const [row] = await t
     .insert(files)
     .values({
+      ...(thumbnail ? { thumbnail: thumbnail.bytes, thumbnailType: thumbnail.contentType } : {}),
       tenantId: meta.tenantId,
       projectId: meta.projectId,
       name: meta.name,
@@ -91,6 +116,7 @@ export async function putFile(t: Tx, meta: StoredFile, bytes: Uint8Array, type: 
       sizeBytes: files.sizeBytes,
       origin: files.origin,
       intakeLinkId: files.intakeLinkId,
+      thumbnailType: files.thumbnailType,
       createdAt: files.createdAt,
     });
   return fileDto(row!);
@@ -104,6 +130,7 @@ export const FILE_COLUMNS = {
   sizeBytes: files.sizeBytes,
   origin: files.origin,
   intakeLinkId: files.intakeLinkId,
+  thumbnailType: files.thumbnailType,
   createdAt: files.createdAt,
 };
 
@@ -115,6 +142,7 @@ export function fileDto(r: {
   sizeBytes: number;
   origin: string;
   intakeLinkId: string | null;
+  thumbnailType?: string | null;
   createdAt: Date;
 }) {
   return {
@@ -125,6 +153,7 @@ export function fileDto(r: {
     sizeBytes: r.sizeBytes,
     origin: r.origin as "staff" | "portal",
     fromDataForm: r.intakeLinkId !== null,
+    hasThumbnail: !!r.thumbnailType,
     createdAt: r.createdAt.toISOString(),
   };
 }

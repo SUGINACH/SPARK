@@ -273,6 +273,9 @@ export const files = pgTable("files", {
   data: bytea("data").notNull(),
   origin: text("origin").notNull().default("staff"),
   intakeLinkId: uuid("intake_link_id"),
+  /** B-06: a preview of an image (at most 64 KB), made by the uploading browser. */
+  thumbnail: bytea("thumbnail"),
+  thumbnailType: text("thumbnail_type"),
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });

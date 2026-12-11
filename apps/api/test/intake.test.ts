@@ -71,6 +71,57 @@ describe("project files (B-06)", () => {
   });
 });
 
+describe("thumbnails (B-06)", () => {
+  // a real 8×8 PNG, and the start of a JPEG (the server reads a preview's type from its first bytes)
+  const PNG_8x8 = Buffer.from(
+    "89504e470d0a1a0a0000000d49484452000000080000000808020000004b6d29dc0000001149" +
+      "444154789c633861a38115310c2d0900767b4b011b3bf9a70000000049454e44ae426082",
+    "hex",
+  );
+  const JPEG_HEAD = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+
+  it("keeps a photo's preview and serves it to the company only", async () => {
+    const up = await owner("POST", `/v1/projects/${projectId}/files`, {
+      name: "גג.png",
+      base64: b64(PNG_8x8),
+      thumbnail: b64(JPEG_HEAD),
+    });
+    expect(up.statusCode).toBe(201);
+    expect(up.json().hasThumbnail).toBe(true);
+    const list = (await owner("GET", `/v1/projects/${projectId}/files`)).json().items;
+    expect(list.find((f: { id: string }) => f.id === up.json().id).hasThumbnail).toBe(true);
+    const th = await owner("GET", `/v1/files/${up.json().id}/thumbnail`);
+    expect(th.statusCode).toBe(200);
+    expect(th.headers["content-type"]).toBe("image/jpeg");
+    expect(th.headers["x-content-type-options"]).toBe("nosniff");
+    expect(th.rawPayload.equals(JPEG_HEAD)).toBe(true);
+    const other = await env.as("owner-b", env.tenantB);
+    expect((await other("GET", `/v1/files/${up.json().id}/thumbnail`)).statusCode).toBe(404);
+  });
+
+  it("drops a preview that is not an image, or that comes with a document", async () => {
+    const fake = await owner("POST", `/v1/projects/${projectId}/files`, {
+      name: "גג2.png",
+      base64: b64(PNG_8x8),
+      thumbnail: b64("<svg onload=alert(1)>"),
+    });
+    expect(fake.json().hasThumbnail).toBe(false);
+    expect((await owner("GET", `/v1/files/${fake.json().id}/thumbnail`)).statusCode).toBe(404);
+    const pdf = await owner("POST", `/v1/projects/${projectId}/files`, {
+      name: "מסמך.pdf",
+      base64: b64(PDF),
+      thumbnail: b64(JPEG_HEAD),
+    });
+    expect(pdf.json().hasThumbnail).toBe(false);
+    const big = await owner("POST", `/v1/projects/${projectId}/files`, {
+      name: "גג3.png",
+      base64: b64(PNG_8x8),
+      thumbnail: b64(Buffer.concat([JPEG_HEAD, Buffer.alloc(70_000)])),
+    });
+    expect(big.statusCode).toBe(400); // longer than the schema allows
+  });
+});
+
 describe("the customer's data form (Q-09)", () => {
   let token: string;
   let linkId: string;
