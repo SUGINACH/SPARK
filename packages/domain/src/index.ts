@@ -332,6 +332,10 @@ export const CompanySettings = z.object({
       phone: optionalText(40),
       email: z.email().optional().nullable(),
       website: optionalText(200),
+      /** For the accessibility statement (F-13): whom to contact; the company's phone and email otherwise. */
+      accessibilityContact: optionalText(120),
+      accessibilityPhone: optionalText(40),
+      accessibilityEmail: z.email().optional().nullable(),
     })
     .prefault({}),
   branding: z

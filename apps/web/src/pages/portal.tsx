@@ -2,7 +2,7 @@ import { ApiError } from "@spark/api-client";
 import { Alert, Button, Checkbox, Dialog, Loading, TextAreaField, TextField } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent, type PointerEvent } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { DocumentFrame, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
 
@@ -103,6 +103,9 @@ export function PortalPage() {
           onCancel={() => setDeclining(false)}
         />
       </Dialog>
+      <footer className="portal__foot">
+        <Link to={`/p/${token}/accessibility`}>{t.t("a11y.title")}</Link>
+      </footer>
     </main>
   );
 }

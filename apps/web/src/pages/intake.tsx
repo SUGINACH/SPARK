@@ -13,7 +13,7 @@ import {
 } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
 import {
   BillsFields,
@@ -317,6 +317,9 @@ function IntakeBody({ token, form }: { token: string; form: IntakeForm }) {
           </Button>
         </div>
       </form>
+      <footer className="portal__foot">
+        <Link to={`/d/${token}/accessibility`}>{t.t("a11y.title")}</Link>
+      </footer>
     </main>
   );
 }

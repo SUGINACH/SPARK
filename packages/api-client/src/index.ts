@@ -446,6 +446,13 @@ export interface LoadEstimateDto {
   updatedAt: string;
 }
 
+/** The details of a company's accessibility statement (F-13). */
+export interface AccessibilityStatement {
+  company: string;
+  contact: { name: string | null; phone: string | null; email: string | null; address: string | null };
+  updated: string;
+}
+
 /** What a search found (F-02), up to eight of each. */
 export interface SearchResults {
   q: string;
@@ -921,6 +928,10 @@ export function createApiClient(options: ClientOptions) {
       remove: (id: string) => request<void>("DELETE", `/v1/load-profiles/${id}`),
       holyBackup: (id: string) => request<HolyBackup>("GET", `/v1/load-profiles/${id}/holy-backup`),
       exportXlsx: (id: string) => requestBlob(`/v1/load-profiles/${id}/export.xlsx`),
+    },
+    accessibility: {
+      mine: () => request<AccessibilityStatement>("GET", "/v1/accessibility"),
+      forLink: (token: string) => request<AccessibilityStatement>("GET", `/v1/public/accessibility/${token}`),
     },
     /** Customers, projects and proposals matching a text (F-02). */
     search: (q: string) => request<SearchResults>("GET", `/v1/search?q=${encodeURIComponent(q)}`),

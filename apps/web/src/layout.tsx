@@ -141,6 +141,9 @@ export function Shell() {
       </header>
       <main id="main" className="app-main" tabIndex={-1}>
         <Outlet />
+        <footer className="app-footer">
+          <Link to="/accessibility">{t.t("a11y.title")}</Link>
+        </footer>
       </main>
     </div>
   );

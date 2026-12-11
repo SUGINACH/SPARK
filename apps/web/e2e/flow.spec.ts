@@ -609,6 +609,13 @@ test("the customer portal works on a phone", async ({ page }, info) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText("הצעת מחיר");
   await expect(page.getByRole("button", { name: "חתימה על ההצעה" })).toBeVisible();
   await expectAccessible(page);
+  // the accessibility statement is one link away (F-13)
+  await page.getByRole("link", { name: "הצהרת נגישות" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "הצהרת נגישות" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "פנייה בנושא נגישות" })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: "חזרה" }).click();
+  await expect(page.getByRole("button", { name: "חתימה על ההצעה" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 

@@ -769,3 +769,12 @@
 .search-results li + li {
   margin-block-start: var(--sp-space-2);
 }
+
+/* The accessibility statement is one link away from every page (F-13) */
+.app-footer,
+.portal__foot {
+  margin-block-start: var(--sp-space-7, 3rem);
+  padding-block-start: var(--sp-space-3);
+  border-block-start: 1px solid var(--sp-line);
+  font-size: var(--sp-step--1);
+}

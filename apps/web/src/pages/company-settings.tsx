@@ -221,6 +221,9 @@ const PROFILE_FIELDS: { key: keyof Profile; label: MessageKey; dir?: "ltr" }[] =
   { key: "phone", label: "brand.phone", dir: "ltr" },
   { key: "email", label: "brand.email", dir: "ltr" },
   { key: "website", label: "brand.website", dir: "ltr" },
+  { key: "accessibilityContact", label: "brand.accessibilityContact" },
+  { key: "accessibilityPhone", label: "brand.accessibilityPhone", dir: "ltr" },
+  { key: "accessibilityEmail", label: "brand.accessibilityEmail", dir: "ltr" },
 ];
 const LOGO_MAX_BYTES = 200 * 1024;
 

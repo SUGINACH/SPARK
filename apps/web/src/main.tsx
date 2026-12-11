@@ -20,6 +20,15 @@ const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   // the customer portal: no sign-in, the link token is the key
   { path: "/p/:token", lazy: async () => ({ Component: (await import("./pages/portal")).PortalPage }) },
+  // the accessibility statement, reached from a customer's link (F-13)
+  {
+    path: "/p/:token/accessibility",
+    lazy: async () => ({ Component: (await import("./pages/accessibility")).AccessibilityPage }),
+  },
+  {
+    path: "/d/:token/accessibility",
+    lazy: async () => ({ Component: (await import("./pages/accessibility")).AccessibilityPage }),
+  },
   // the customer's data form (Q-09): also without sign-in
   { path: "/d/:token", lazy: async () => ({ Component: (await import("./pages/intake")).IntakePage }) },
   // joining a company: signed in, before belonging to it
@@ -44,6 +53,10 @@ const router = createBrowserRouter([
       {
         path: "projects",
         lazy: async () => ({ Component: (await import("./pages/projects")).ProjectsPage }),
+      },
+      {
+        path: "accessibility",
+        lazy: async () => ({ Component: (await import("./pages/accessibility")).AccessibilityPage }),
       },
       {
         path: "search",

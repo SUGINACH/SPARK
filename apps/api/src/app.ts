@@ -20,6 +20,7 @@ import { registerLoadEstimateRoutes } from "./modules/load-estimates/routes";
 import { registerFileRoutes } from "./modules/files/routes";
 import { registerIntakeRoutes } from "./modules/intake/routes";
 import { registerSearchRoutes } from "./modules/search/routes";
+import { registerAccessibilityRoutes } from "./modules/accessibility/routes";
 import { registerPortalRoutes } from "./modules/proposals/portal";
 import { registerCatalogImportRoutes } from "./modules/catalog/import-routes";
 import { registerCatalogRoutes } from "./modules/catalog/routes";
@@ -168,6 +169,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerFileRoutes(app, deps, registry);
   registerIntakeRoutes(app, deps, registry);
   registerSearchRoutes(app, deps, registry);
+  registerAccessibilityRoutes(app, deps, registry);
   registerProposalRoutes(app, deps, registry);
   registerPortalRoutes(app, deps, registry);
   registerTeamRoutes(app, deps, registry);
