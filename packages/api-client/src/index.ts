@@ -673,6 +673,10 @@ export interface PortalProposal {
   html: string;
   documentSha256: string;
   signed: { name: string; at: string } | null;
+  /** "email": signing needs a one-time code sent by email (Q-08). */
+  signatureOtp: "off" | "email";
+  /** Where the code goes, masked; null when the signer must give an address. */
+  otpTo: string | null;
 }
 
 export interface Page<T> {
@@ -1017,6 +1021,13 @@ export function createApiClient(options: ClientOptions) {
       decline: (token: string, reason?: string) =>
         request<{ status: "declined" }>("POST", `/v1/portal/${token}/decline`, reason ? { reason } : {}),
       pdf: (token: string) => requestBlob(`/v1/portal/${token}/pdf`),
+      /** Sends a one-time signing code by email (Q-08). */
+      requestOtp: (token: string, email?: string) =>
+        request<{ sentTo: string; expiresAt: string }>(
+          "POST",
+          `/v1/portal/${token}/otp`,
+          email ? { email } : {},
+        ),
     },
     analysis: {
       /** A meter file: CSV text, or an .xlsx workbook in base64 (one of the two). */

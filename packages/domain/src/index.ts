@@ -316,6 +316,11 @@ export const CompanySettings = z.object({
       discountApprovalThreshold: Share.default(0),
       /** The template new proposals start from (Q-03). */
       defaultTemplateId: TemplateId.default("standard"),
+      /**
+       * Q-08: "email" asks the signer for a one-time code sent by email before signing (when the deployment
+       * sends email); "off" signs with name and consent only.
+       */
+      signatureOtp: z.enum(["off", "email"]).default("off"),
     })
     .prefault({}),
   /** How the company presents itself on proposals (any company: nothing here is built in). */
@@ -833,6 +838,11 @@ export type ProposalInputParsed = z.infer<typeof ProposalInput>;
 export const PortalSignInput = z.object({
   name: z.string().trim().min(2).max(120),
   consent: z.literal(true),
+  /** The one-time code from the email, when the company asks for one (Q-08). */
+  otp: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
   /** Optional drawn signature, a PNG data URL (kept as evidence). */
   signaturePng: z
     .string()
@@ -841,5 +851,8 @@ export const PortalSignInput = z.object({
     .optional(),
 });
 export type PortalSignInput = z.infer<typeof PortalSignInput>;
+
+/** Where to send the signing code, when the customer has no email on file (Q-08). */
+export const PortalOtpInput = z.object({ email: z.string().trim().email().max(200).optional() }).default({});
 
 export const PortalDeclineInput = z.object({ reason: z.string().trim().max(1000).optional() });

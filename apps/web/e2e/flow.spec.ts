@@ -715,7 +715,7 @@ test("a company sets its own value for a regulation row, sees it marked, and rem
   await page.getByLabel("למה, ומה המקור").fill("בדיקה: עדכון תעריף לפי פרסום");
   await expectAccessible(page);
   await page.getByRole("button", { name: "שמירת הערך" }).click();
-  await expect(page.getByText("בדיקה: עדכון תעריף לפי פרסום")).toBeVisible();
+  await expect(page.getByText("בדיקה: עדכון תעריף לפי פרסום").first()).toBeVisible();
   const table = page.getByRole("region", { name: "טבלה: ערכת הרגולציה לישראל" });
   await expect(table.getByText("הוגדר בחברה").first()).toBeVisible();
   await page.getByRole("button", { name: "הסרה" }).click();

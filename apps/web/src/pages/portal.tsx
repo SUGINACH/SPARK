@@ -78,7 +78,11 @@ export function PortalPage() {
           />
         ) : open ? (
           <>
-            <SignForm token={token} onSigned={() => qc.invalidateQueries({ queryKey: ["portal", token] })} />
+            <SignForm
+              token={token}
+              otp={d.signatureOtp === "email" ? { to: d.otpTo } : null}
+              onSigned={() => qc.invalidateQueries({ queryKey: ["portal", token] })}
+            />
             <p className="sp-muted portal__legal">{t.t("portal.legal")}</p>
             <Button variant="quiet" onClick={() => setDeclining(true)}>
               {t.t("portal.decline")}
@@ -103,15 +107,34 @@ export function PortalPage() {
   );
 }
 
-function SignForm({ token, onSigned }: { token: string; onSigned: () => void }) {
+function SignForm({
+  token,
+  otp,
+  onSigned,
+}: {
+  token: string;
+  /** When the company asks for a code by email (Q-08): where it goes, or null to ask for an address. */
+  otp: { to: string | null } | null;
+  onSigned: () => void;
+}) {
   const { api, t } = useApp();
   const [name, setName] = useState("");
   const [consent, setConsent] = useState(false);
   const [drawn, setDrawn] = useState<string | null>(null);
-  const [errors, setErrors] = useState<{ name?: string; consent?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; consent?: string; code?: string }>({});
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const send = useMutation({
+    mutationFn: () => api.portal.requestOtp(token, otp?.to ? undefined : email.trim()),
+  });
   const sign = useMutation({
     mutationFn: () =>
-      api.portal.sign(token, { name: name.trim(), consent: true, ...(drawn ? { signaturePng: drawn } : {}) }),
+      api.portal.sign(token, {
+        name: name.trim(),
+        consent: true,
+        ...(drawn ? { signaturePng: drawn } : {}),
+        ...(otp ? { otp: code.trim() } : {}),
+      }),
     onSuccess: onSigned,
   });
   function submit(e: FormEvent) {
@@ -119,6 +142,7 @@ function SignForm({ token, onSigned }: { token: string; onSigned: () => void }) 
     const next: typeof errors = {};
     if (name.trim().length < 2) next.name = t.t("errors.required");
     if (!consent) next.consent = t.t("errors.required");
+    if (otp && !/^\d{6}$/.test(code.trim())) next.code = t.t("portal.otpCodeInvalid");
     setErrors(next);
     if (Object.keys(next).length === 0) sign.mutate();
   }
@@ -138,6 +162,40 @@ function SignForm({ token, onSigned }: { token: string; onSigned: () => void }) 
         onChange={(e) => setConsent(e.target.checked)}
       />
       {errors.consent ? <p className="sp-field__error">{errors.consent}</p> : null}
+      {otp ? (
+        <fieldset className="estimate-days">
+          <legend>{t.t("portal.otpTitle")}</legend>
+          <p className="sp-muted">
+            {otp.to ? t.t("portal.otpLead", { to: otp.to }) : t.t("portal.otpLeadNoEmail")}
+          </p>
+          {!otp.to ? (
+            <TextField
+              label={t.t("portal.otpEmail")}
+              type="email"
+              dir="ltr"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+            />
+          ) : null}
+          <div className="sp-cluster">
+            <Button variant="secondary" busy={send.isPending} onClick={() => send.mutate()}>
+              {t.t(send.isSuccess ? "portal.otpResend" : "portal.otpSend")}
+            </Button>
+          </div>
+          {send.isSuccess ? <p role="status">{t.t("portal.otpSent", { to: send.data.sentTo })}</p> : null}
+          {send.error ? <Alert title={errorMessage(t, send.error)} /> : null}
+          <TextField
+            label={t.t("portal.otpCode")}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            error={errors.code}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            dir="ltr"
+          />
+        </fieldset>
+      ) : null}
       {sign.error ? <Alert title={errorMessage(t, sign.error)} /> : null}
       <div className="sp-form__actions">
         <Button type="submit" variant="primary" busy={sign.isPending}>

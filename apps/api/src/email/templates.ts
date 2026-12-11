@@ -173,3 +173,29 @@ export function intakeSubmittedMail(
     ...body,
   };
 }
+
+/** The one-time code that confirms the signer (Q-08): no link, the code in large type, valid ten minutes. */
+export function otpMail(
+  t: Translator,
+  o: { to: string; code: string; company: string; number: string; replyTo: string | null },
+): MailMessage {
+  const heading = t.t("mail.otp.heading", { number: o.number });
+  const lead = t.t("mail.otp.lead", { company: o.company, number: o.number });
+  const note = t.t("mail.otp.note");
+  const html =
+    `<!doctype html><html lang="he" dir="rtl"><body style="margin:0;background:#f4f5f7">` +
+    `<div dir="rtl" style="max-width:560px;margin:0 auto;padding:24px;font-family:Arial,Helvetica,sans-serif;color:#1d2330;line-height:1.6">` +
+    `<h1 style="font-size:20px;margin:0 0 16px">${esc(plain(heading))}</h1>` +
+    `<p style="margin:0 0 12px">${esc(plain(lead))}</p>` +
+    `<p dir="ltr" style="margin:24px 0;font-size:32px;letter-spacing:8px;font-weight:bold;text-align:center">${esc(o.code)}</p>` +
+    `<p style="margin:0 0 12px;font-size:13px;color:#555">${esc(plain(note))}</p>` +
+    `</div></body></html>`;
+  const text = [plain(heading), "", plain(lead), "", o.code, "", plain(note)].join("\n");
+  return {
+    to: o.to,
+    replyTo: o.replyTo,
+    subject: plain(t.t("mail.otp.subject", { number: o.number })),
+    html,
+    text,
+  };
+}

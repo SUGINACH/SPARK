@@ -21,6 +21,8 @@ const proposal = (over: Record<string, unknown> = {}) => ({
   html: "<!doctype html><html><body><p>מסמך ההצעה</p></body></html>",
   documentSha256: "ab".repeat(32),
   signed: null,
+  signatureOtp: "off",
+  otpTo: null,
   ...over,
 });
 
@@ -59,6 +61,36 @@ describe("customer portal", () => {
     expect(post.body).toEqual({ name: "חותם בדוי", consent: true });
     expect(await screen.findByText(/נחתמה על ידי חותם בדוי/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "חתימה על ההצעה" })).toBeNull();
+  });
+
+  it("asks for the code sent by email when the company requires one (Q-08)", async () => {
+    const calls = stubApi((c: Call) => {
+      if (c.url.endsWith("/otp"))
+        return { body: { sentTo: "s***@example.test", expiresAt: "2026-12-11T08:10:00Z" } };
+      if (c.url.endsWith("/sign")) {
+        return {
+          body: { status: "signed", signedAt: "2026-12-11T08:00:00Z", documentSha256: "ab".repeat(32) },
+        };
+      }
+      return { body: proposal({ signatureOtp: "email", otpTo: "s***@example.test" }) };
+    });
+    open();
+    const user = userEvent.setup();
+    expect(await screen.findByText(/נשלח קוד בן 6 ספרות לכתובת/)).toBeTruthy();
+    await user.type(screen.getByLabelText("שם מלא"), "חותם בדוי");
+    await user.click(screen.getByLabelText("קראתי את ההצעה ואני מאשר/ת אותה"));
+    await user.click(screen.getByRole("button", { name: "חתימה על ההצעה" }));
+    expect(screen.getByText("יש להקליד את הקוד בן 6 הספרות.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "שליחת קוד" }));
+    expect(await screen.findByText(/הקוד נשלח אל/)).toBeTruthy();
+    await user.type(screen.getByLabelText('הקוד מהדוא"ל'), "12a3456");
+    await user.click(screen.getByRole("button", { name: "חתימה על ההצעה" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/sign"))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith("/sign"))!.body).toEqual({
+      name: "חותם בדוי",
+      consent: true,
+      otp: "123456",
+    });
   });
 
   it("explains an invalid link in plain words", async () => {

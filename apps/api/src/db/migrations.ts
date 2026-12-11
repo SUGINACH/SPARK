@@ -1015,6 +1015,31 @@ revoke all on function app_erase_customer(uuid) from public;
 grant execute on function app_erase_customer(uuid) to app_user;
 `;
 
+// Q-08: a one-time code by email before signing, kept with the signature's evidence
+const m0016 = String.raw`
+create table signature_otps (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  version_id uuid not null references proposal_versions(id) on delete cascade,
+  email text not null,
+  code_sha256 text not null,
+  attempts integer not null default 0,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  verified_at timestamptz
+);
+create index signature_otps_version on signature_otps (tenant_id, version_id, created_at desc);
+alter table signature_otps enable row level security;
+alter table signature_otps force row level security;
+create policy tenant_isolation on signature_otps using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert on signature_otps to app_user;
+grant update (attempts, verified_at) on signature_otps to app_user;
+-- sending a code is part of the signature's record
+alter table proposal_events drop constraint proposal_events_kind_check;
+alter table proposal_events add constraint proposal_events_kind_check check (kind in
+  ('created','versionCreated','submitted','approved','linkCreated','linkRevoked','viewed','signed','declined','otpSent'));
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1031,6 +1056,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0013_load_estimates", sql: m0013 },
   { id: "0014_files_intake", sql: m0014 },
   { id: "0015_job_queue", sql: m0015 },
+  { id: "0016_signature_otp", sql: m0016 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -1057,4 +1083,5 @@ export const TENANT_TABLES = [
   "load_estimates",
   "intake_links",
   "files",
+  "signature_otps",
 ] as const;

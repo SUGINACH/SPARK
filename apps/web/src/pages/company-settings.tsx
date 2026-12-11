@@ -1,6 +1,6 @@
 import { CompanySettings, contrastOnWhite } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
-import { Alert, Button, Loading, Section, TextField, useToast } from "@spark/ui";
+import { Alert, Button, Loading, Section, SelectField, TextField, useToast } from "@spark/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, useApp } from "../lib/context";
@@ -14,6 +14,8 @@ interface FieldDef {
   pct?: boolean;
   /** Empty means "not set" (null). */
   nullable?: boolean;
+  /** A choice rather than a number: the values and their labels. */
+  options?: { value: string; label: MessageKey }[];
 }
 
 const GROUPS: { title: MessageKey; note?: MessageKey; fields: FieldDef[] }[] = [
@@ -86,6 +88,15 @@ const GROUPS: { title: MessageKey; note?: MessageKey; fields: FieldDef[] }[] = [
         label: "company.discountThreshold",
         pct: true,
       },
+      {
+        section: "proposals",
+        key: "signatureOtp",
+        label: "company.signatureOtp",
+        options: [
+          { value: "off", label: "company.signatureOtp.off" },
+          { value: "email", label: "company.signatureOtp.email" },
+        ],
+      },
     ],
   },
 ];
@@ -97,8 +108,8 @@ function toDraft(s: CompanySettings): Record<string, string> {
   const out: Record<string, string> = {};
   for (const g of GROUPS)
     for (const f of g.fields) {
-      const v = (s[f.section] as Record<string, number | null>)[f.key];
-      out[id(f)] = v === null || v === undefined ? "" : show(v, f.pct);
+      const v = (s[f.section] as Record<string, number | string | null>)[f.key];
+      out[id(f)] = v === null || v === undefined ? "" : typeof v === "string" ? v : show(v, f.pct);
     }
   return out;
 }
@@ -130,6 +141,10 @@ export function CompanySettingsSection({ canEdit }: { canEdit: boolean }) {
     const out = structuredClone(settings.data) as unknown as Record<string, Record<string, unknown>>;
     for (const g of GROUPS)
       for (const f of g.fields) {
+        if (f.options) {
+          (out[f.section] ??= {})[f.key] = draft[id(f)];
+          continue;
+        }
         const raw = (draft[id(f)] ?? "").replace(/[,\s]/g, "");
         const n = raw === "" ? Number.NaN : Number(raw);
         (out[f.section] ??= {})[f.key] = raw === "" && f.nullable ? null : f.pct ? n / 100 : n;
@@ -159,17 +174,28 @@ export function CompanySettingsSection({ canEdit }: { canEdit: boolean }) {
               <legend>{t.t(g.title)}</legend>
               {g.note ? <p className="sp-muted">{t.t(g.note)}</p> : null}
               <div className="settings-grid">
-                {g.fields.map((f) => (
-                  <TextField
-                    key={id(f)}
-                    label={t.t(f.label)}
-                    value={draft[id(f)] ?? ""}
-                    onChange={(e) => setDraft((d) => ({ ...d, [id(f)]: e.target.value }))}
-                    error={errors[id(f)]}
-                    inputMode="decimal"
-                    dir="ltr"
-                  />
-                ))}
+                {g.fields.map((f) =>
+                  f.options ? (
+                    <SelectField
+                      key={id(f)}
+                      label={t.t(f.label)}
+                      value={draft[id(f)] ?? ""}
+                      onChange={(e) => setDraft((d) => ({ ...d, [id(f)]: e.target.value }))}
+                      error={errors[id(f)]}
+                      options={f.options.map((o) => ({ value: o.value, label: t.t(o.label) }))}
+                    />
+                  ) : (
+                    <TextField
+                      key={id(f)}
+                      label={t.t(f.label)}
+                      value={draft[id(f)] ?? ""}
+                      onChange={(e) => setDraft((d) => ({ ...d, [id(f)]: e.target.value }))}
+                      error={errors[id(f)]}
+                      inputMode="decimal"
+                      dir="ltr"
+                    />
+                  ),
+                )}
               </div>
             </fieldset>
           ))}

@@ -273,6 +273,18 @@ export const files = pgTable("files", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+export const signatureOtps = pgTable("signature_otps", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  versionId: uuid("version_id").notNull(),
+  email: text("email").notNull(),
+  codeSha256: text("code_sha256").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  verifiedAt: ts("verified_at"),
+});
+
 export const catalogItems = pgTable("catalog_items", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull(),
@@ -381,6 +393,7 @@ export const schema = {
   proposalLinks,
   proposalEvents,
   loadProfiles,
+  signatureOtps,
   loadEstimates,
   intakeLinks,
   files,

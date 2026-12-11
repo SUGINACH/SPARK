@@ -1,13 +1,30 @@
-import { PortalDeclineInput, PortalSignInput, STAGE_TRANSITIONS, type ProjectStage } from "@spark/domain";
+import {
+  PortalDeclineInput,
+  PortalOtpInput,
+  PortalSignInput,
+  STAGE_TRANSITIONS,
+  type ProjectStage,
+} from "@spark/domain";
 import { createTranslator } from "@spark/i18n";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { randomInt } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { auditSystem } from "../../audit/audit";
 import { withTenant, type Tx } from "../../db/database";
-import { activities, projects, proposalVersions, tenants, users } from "../../db/schema";
-import { enqueueMail } from "../../email/mailer";
-import { signedMail } from "../../email/templates";
+import {
+  activities,
+  customers,
+  projects,
+  proposalVersions,
+  signatureOtps,
+  tenants,
+  users,
+} from "../../db/schema";
+import { companyForMail } from "../../email/company";
+import { deliverOutbox, enqueueMail } from "../../email/mailer";
+import { otpMail, signedMail } from "../../email/templates";
+import { loadCompanySettings } from "../settings/routes";
 import { HttpError } from "../../http/errors";
 import { definePublicRoute, type AppDeps, type RouteRegistry } from "../../http/route";
 import { withFonts } from "./fonts";
@@ -65,6 +82,30 @@ async function withPortal<T>(deps: AppDeps, token: string, fn: (c: PortalContext
   });
 }
 
+/** How long a signing code is valid, how many tries it allows, and how many codes a version may get. */
+const OTP_TTL_MS = 10 * 60_000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_PER_15_MIN = 3;
+
+/** "dana@example.com" → "d***@example.com": enough for the signer to know where to look. */
+export const maskEmail = (email: string) => {
+  const [user = "", domain = ""] = email.split("@");
+  return `${user.slice(0, 1)}***@${domain}`;
+};
+const otpHash = (versionId: string, code: string) => sha256(`${versionId}:${code}`);
+
+/** Whether this company asks for a code before signing, and where it would go (Q-08). */
+async function otpPolicy(deps: AppDeps, t: Tx, tenantId: string, projectId: string) {
+  const settings = await loadCompanySettings(t, tenantId);
+  const required = settings.proposals.signatureOtp === "email" && deps.mailer !== null;
+  const [row] = await t
+    .select({ email: customers.email })
+    .from(projects)
+    .innerJoin(customers, eq(customers.id, projects.customerId))
+    .where(eq(projects.id, projectId));
+  return { required, email: row?.email?.trim() || null };
+}
+
 const visitor = (req: FastifyRequest) => ({
   ip: req.ip,
   userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null,
@@ -99,8 +140,11 @@ export function registerPortalRoutes(app: FastifyInstance, deps: AppDeps, regist
         }
         const [tenant] = await t.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId));
         const sig = await signatureOf(t, v);
+        const otp = await otpPolicy(deps, t, tenantId, p.projectId);
         return {
           companyName: tenant?.name ?? "",
+          signatureOtp: otp.required ? ("email" as const) : ("off" as const),
+          otpTo: otp.required && otp.email ? maskEmail(otp.email) : null,
           number: p.number,
           version: v.version,
           status,
@@ -134,6 +178,45 @@ export function registerPortalRoutes(app: FastifyInstance, deps: AppDeps, regist
           });
         }
         if (isExpired(v)) throw new HttpError(410, "PROPOSAL_EXPIRED", "This proposal has expired.");
+        // Q-08: the code sent by email, when the company asks for one
+        const otp = await otpPolicy(deps, t, tenantId, p.projectId);
+        let otpEvidence: { channel: "email"; to: string; sentAt: string; verifiedAt: string } | null = null;
+        if (otp.required) {
+          if (!body.otp) throw new HttpError(400, "OTP_REQUIRED", "Enter the code sent by email.");
+          const [code] = await t
+            .select()
+            .from(signatureOtps)
+            .where(
+              and(
+                eq(signatureOtps.versionId, v.id),
+                isNull(signatureOtps.verifiedAt),
+                gt(signatureOtps.expiresAt, new Date()),
+              ),
+            )
+            .orderBy(desc(signatureOtps.createdAt))
+            .limit(1);
+          if (!code) throw new HttpError(400, "OTP_EXPIRED", "The code has expired. Ask for a new one.");
+          if (code.attempts >= OTP_MAX_ATTEMPTS) {
+            throw new HttpError(429, "OTP_LOCKED", "Too many wrong codes. Ask for a new one.");
+          }
+          if (otpHash(v.id, body.otp) !== code.codeSha256) {
+            await t
+              .update(signatureOtps)
+              .set({ attempts: code.attempts + 1 })
+              .where(eq(signatureOtps.id, code.id));
+            throw new HttpError(400, "OTP_INVALID", "The code is not correct.", {
+              attemptsLeft: OTP_MAX_ATTEMPTS - code.attempts - 1,
+            });
+          }
+          const verifiedAt = new Date();
+          await t.update(signatureOtps).set({ verifiedAt }).where(eq(signatureOtps.id, code.id));
+          otpEvidence = {
+            channel: "email",
+            to: maskEmail(code.email),
+            sentAt: code.createdAt.toISOString(),
+            verifiedAt: verifiedAt.toISOString(),
+          };
+        }
         // the stored document must still be the one its fingerprint names
         if (sha256(v.html) !== v.htmlSha256) {
           throw new HttpError(500, "DOCUMENT_INTEGRITY", "The document does not match its fingerprint.");
@@ -150,6 +233,7 @@ export function registerPortalRoutes(app: FastifyInstance, deps: AppDeps, regist
           details: {
             name: body.name,
             consent: true,
+            ...(otpEvidence ? { otp: otpEvidence } : {}),
             ...(body.signaturePng
               ? { signatureSha256: sha256(body.signaturePng), signaturePng: body.signaturePng }
               : {}),
@@ -196,6 +280,81 @@ export function registerPortalRoutes(app: FastifyInstance, deps: AppDeps, regist
         }
         return { status: "signed", signedAt: signedAt.toISOString(), documentSha256: v.htmlSha256 };
       }),
+  );
+
+  definePublicRoute<z.input<typeof PortalOtpInput>, TokenParams>(
+    app,
+    registry,
+    {
+      method: "POST",
+      url: "/v1/portal/:token/otp",
+      summary:
+        "Send a one-time signing code by email (Q-08): to the customer's address on file, or the one given",
+      tag: "Portal",
+      params: TokenParams,
+      body: PortalOtpInput,
+      rateLimitPerMinute: 5,
+    },
+    async ({ params, body: raw, req }) => {
+      const body = PortalOtpInput.parse(raw);
+      const out = await withPortal(deps, params.token, async ({ t, tenantId, p, v }) => {
+        if (!OPEN_FOR_CUSTOMER.includes(v.status as (typeof OPEN_FOR_CUSTOMER)[number]) || isExpired(v)) {
+          throw new HttpError(409, "PROPOSAL_CLOSED", "This proposal can no longer be signed.");
+        }
+        const otp = await otpPolicy(deps, t, tenantId, p.projectId);
+        if (!otp.required || !deps.mailer) {
+          throw new HttpError(409, "OTP_OFF", "Signing does not need a code.");
+        }
+        const to = otp.email ?? body.email;
+        if (!to) throw new HttpError(400, "OTP_EMAIL_REQUIRED", "Enter an email address for the code.");
+        const recent = await t
+          .select({ id: signatureOtps.id })
+          .from(signatureOtps)
+          .where(
+            and(
+              eq(signatureOtps.versionId, v.id),
+              gt(signatureOtps.createdAt, new Date(Date.now() - 15 * 60_000)),
+            ),
+          );
+        if (recent.length >= OTP_PER_15_MIN) {
+          throw new HttpError(
+            429,
+            "TOO_MANY_CODES",
+            "Several codes were sent already. Try again in a few minutes.",
+          );
+        }
+        const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+        const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+        await t.insert(signatureOtps).values({
+          tenantId,
+          versionId: v.id,
+          email: to,
+          codeSha256: otpHash(v.id, code),
+          expiresAt,
+        });
+        const company = await companyForMail(t, tenantId);
+        await enqueueMail(
+          t,
+          tenantId,
+          "signatureOtp",
+          otpMail(he, { to, code, company: company.name, number: p.number, replyTo: company.replyTo }),
+          null,
+        );
+        await recordEvent(t, {
+          tenantId,
+          proposalId: p.id,
+          versionId: v.id,
+          kind: "otpSent",
+          ...visitor(req),
+          documentSha256: v.htmlSha256,
+          details: { to: maskEmail(to) },
+        });
+        return { sentTo: maskEmail(to), expiresAt: expiresAt.toISOString() };
+      });
+      // sent now rather than at the next round of the outbox: the signer is waiting for it
+      if (deps.mailer) void deliverOutbox(deps.database, deps.mailer, 5).catch(() => undefined);
+      return out;
+    },
   );
 
   definePublicRoute<z.infer<typeof PortalDeclineInput>, TokenParams>(
