@@ -73,7 +73,7 @@ export default tseslint.config(
     rules: { "no-undef": "error", "no-console": "off" },
   },
   {
-    files: ["scripts/**", "tools/**"],
+    files: ["scripts/**", "tools/**", "apps/*/scripts/**"],
     rules: { "no-console": "off" },
   },
   {

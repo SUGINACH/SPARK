@@ -257,6 +257,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: AppDeps, regist
         tz,
         ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
         ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
+        ...(body.meterRoles ? { meterRoles: body.meterRoles } : {}),
         ...(body.partialHours ? { partialHours: body.partialHours } : {}),
       });
       const period = readingPeriod(ingested.load, tz);

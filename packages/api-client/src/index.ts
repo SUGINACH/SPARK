@@ -17,6 +17,7 @@ import type {
   LoadEstimateData,
   LoadEstimateInput,
   LoadProfileInput,
+  MeterRoles,
   MemberPatch,
   Permission,
   PortalSignInput,
@@ -1005,6 +1006,7 @@ export function createApiClient(options: ClientOptions) {
           name?: string;
           decimalFormat?: "dot" | "comma";
           productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+          meterRoles?: MeterRoles;
         } = {},
       ) => request<LoadProfileDto>("POST", `/v1/files/${id}/import-meter`, input),
     },
@@ -1061,6 +1063,7 @@ export function createApiClient(options: ClientOptions) {
         input: ({ csv: string; xlsx?: never } | { xlsx: string; csv?: never }) & {
           decimalFormat?: "dot" | "comma";
           productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+          meterRoles?: MeterRoles;
         },
       ) => request<T>("POST", "/v1/analysis/meter-file", input),
       /** The same file as an Excel workbook, without saving it. */
@@ -1069,6 +1072,7 @@ export function createApiClient(options: ClientOptions) {
           name: string;
           decimalFormat?: "dot" | "comma";
           productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+          meterRoles?: MeterRoles;
         },
       ) => requestBlob("/v1/analysis/meter-file/export.xlsx", input),
     },

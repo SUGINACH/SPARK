@@ -778,3 +778,10 @@
   border-block-start: 1px solid var(--sp-line);
   font-size: var(--sp-step--1);
 }
+
+/* the reader's question about meters next to a bidirectional meter (CALC-02) */
+.meter-roles {
+  display: grid;
+  gap: var(--sp-space-3);
+  margin-block-start: var(--sp-space-3);
+}

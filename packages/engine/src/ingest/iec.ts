@@ -11,6 +11,8 @@ import { decideNumberFormat, parseNumber, type DecimalFormat, type NumberFormatD
  */
 
 export type MeterRole = "bidirectional" | "consumption" | "production";
+/** How a meter's readings were used: added, averaged with the meter it copies, or not counted. */
+export type MeterUse = "counted" | "copy" | "ignored";
 
 export interface IngestOptions {
   tz: TimeZone;
@@ -21,6 +23,12 @@ export interface IngestOptions {
    * (CALC-02). The user must choose.
    */
   productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
+  /**
+   * By meter code: how to count a meter, overriding the role its label gives (CALC-02). The user's answer when
+   * a consumption meter next to a bidirectional meter is not a copy of its import: a separate consumption
+   * point ("consumption"), a production meter under the wrong label ("production"), or not at all ("ignore").
+   */
+  meterRoles?: Record<string, MeterRole | "ignore">;
   /** Hours with some intervals missing: leave missing (default) or scale up from the intervals found. */
   partialHours?: "missing" | "scale";
   /** Coverage threshold for warnings (default 0.95). */
@@ -47,9 +55,14 @@ export interface QualityReport {
   duplicateReadings: number;
   /** Local times that do not exist (spring-forward gap): dropped. */
   dstGapReadings: number;
-  /** Local times that occur twice (fall-back): assigned in file order. */
+  /** Local times that occur twice (fall-back): assigned in file order when listed twice. */
   dstOverlapReadings: number;
-  meters: { code: string; role: MeterRole; readings: number }[];
+  /** Fall-back times listed once (IEC: both hours in one reading): split evenly between the two hours. */
+  dstSplitReadings: number;
+  /** Hours whose export is larger than the measured production (missing production data, a battery, …). */
+  exportAboveProductionHours: number;
+  /** `label`: the role the file gives; `role`: the role used (after the user's answer). */
+  meters: { code: string; label: MeterRole; role: MeterRole; readings: number; use: MeterUse }[];
   /** Meters of the same role whose series are copies of each other (averaged instead of summed). */
   duplicateMeters: string[];
   coverage: {
@@ -153,7 +166,7 @@ function iecColumns(header: string[]): Columns {
     meter: 0,
     role: find(/סוג מונה/, 1),
     date: find(/תאריך/, 2),
-    time: find(/שעה|שעת/, 3),
+    time: find(/שעה|שעת|מועד/, 3),
     value: find(/צריכה|קוט"?ש|kwh/i, 4),
     feed: find(/הזרמה/, 5),
   };
@@ -211,6 +224,7 @@ function metadataFrom(rows: string[][], headerRow: number): FileMetadata {
 
 interface MeterAcc {
   role: MeterRole;
+  label: MeterRole;
   readings: number;
   /** instant ms → [sum, count] (draw), and feed for bidirectional */
   draw: Map<number, [number, number]>;
@@ -295,12 +309,16 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
   interface Reading {
     meter: string;
     role: MeterRole;
+    label: MeterRole;
     stamp: LocalStamp;
     value: number;
     feed: number;
     row: number;
   }
   const readings: Reading[] = [];
+  const roles = options.meterRoles ?? {};
+  const ignored = new Map<string, { label: MeterRole; readings: number }>();
+  const order: string[] = []; // meter codes in file order
   for (let i = start; i < rows.length; i++) {
     const r = rows[i]!;
     if (r.every((c) => c.trim() === "")) continue;
@@ -319,9 +337,20 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
       continue;
     }
     const feedRaw = cols.feed >= 0 ? parseNumber(r[cols.feed], numberFormat.format) : Number.NaN;
+    const meter = cols.meter >= 0 ? (r[cols.meter] ?? "").trim() || "meter" : "meter";
+    const label = cols.role >= 0 ? roleOf(r[cols.role] ?? "") : "consumption";
+    const answer = roles[meter];
+    if (!order.includes(meter)) order.push(meter);
+    if (answer === "ignore") {
+      const x = ignored.get(meter) ?? { label, readings: 0 };
+      x.readings++;
+      ignored.set(meter, x);
+      continue;
+    }
     readings.push({
-      meter: cols.meter >= 0 ? (r[cols.meter] ?? "").trim() || "meter" : "meter",
-      role: cols.role >= 0 ? roleOf(r[cols.role] ?? "") : "consumption",
+      meter,
+      role: answer ?? label,
+      label,
       stamp,
       value,
       feed: Number.isNaN(feedRaw) ? 0 : feedRaw,
@@ -329,6 +358,7 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
     });
   }
   if (readings.length === 0) throw new EngineError("NO_DATA", "The file contains no valid readings.");
+  const answered = (code: string) => roles[code] !== undefined;
 
   // Resolution: most common step between consecutive readings of the first meter.
   const firstMeter = readings[0]!.meter;
@@ -351,48 +381,81 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
     });
   }
 
-  // Pass 2: map to UTC instants (DST aware) and accumulate per meter.
-  const meters = new Map<string, MeterAcc>();
-  const occurrences = new Map<string, number>();
-  let duplicateReadings = 0;
-  let dstGapReadings = 0;
-  let dstOverlapReadings = 0;
-  for (const rd of readings) {
-    const { y, m, d } = rd.stamp;
+  // Pass 2: map to UTC instants (DST aware) and accumulate per meter. At the end of DST the hour from 01:00
+  // happens twice. A time listed twice is assigned in file order. IEC lists it once, with both hours' energy
+  // (checked on real exports: about twice its neighbours), so a time listed once is split evenly between them.
+  // At the start of DST, IEC writes zero placeholders for the hour that is skipped.
+  const located = readings.map((rd) => {
     let minute = rd.stamp.minute;
     let dayOffset = 0;
     if (minute >= 24 * 60) {
       minute -= 24 * 60;
       dayOffset = 1;
     }
-    const day = daysFromCivil(y, m, d) + dayOffset;
+    const day = daysFromCivil(rd.stamp.y, rd.stamp.m, rd.stamp.d) + dayOffset;
     const civil = civilFromDays(day);
     const instants = tz.localToUtc(civil.year, civil.month, civil.day, Math.floor(minute / 60), minute % 60);
-    let ms: number;
+    return { rd, instants, key: `${rd.meter}|${day}|${minute}` };
+  });
+  const listed = new Map<string, number>();
+  for (const x of located) if (x.instants.length === 2) listed.set(x.key, (listed.get(x.key) ?? 0) + 1);
+  const meters = new Map<string, MeterAcc>();
+  const occurrences = new Map<string, number>();
+  let duplicateReadings = 0;
+  let dstGapReadings = 0;
+  let dstGapValues = 0;
+  let dstOverlapReadings = 0;
+  let dstSplitReadings = 0;
+  for (const { rd, instants, key } of located) {
     if (instants.length === 0) {
       dstGapReadings++;
+      if (rd.value !== 0 || rd.feed !== 0) dstGapValues++;
       continue;
-    } else if (instants.length === 2) {
-      const key = `${rd.meter}|${day}|${minute}`;
-      const k = occurrences.get(key) ?? 0;
-      occurrences.set(key, k + 1);
-      ms = instants[Math.min(k, 1)]!;
-      dstOverlapReadings++;
-    } else ms = instants[0]!;
+    }
     let acc = meters.get(rd.meter);
     if (!acc) {
-      acc = { role: rd.role, readings: 0, draw: new Map(), feed: new Map() };
+      acc = { role: rd.role, label: rd.label, readings: 0, draw: new Map(), feed: new Map() };
       meters.set(rd.meter, acc);
     }
     acc.readings++;
-    if (addTo(acc.draw, ms, rd.value)) duplicateReadings++;
-    if (rd.role === "bidirectional") addTo(acc.feed, ms, rd.feed);
+    let parts: [number, number][];
+    if (instants.length === 2) {
+      dstOverlapReadings++;
+      if (listed.get(key) === 1) {
+        dstSplitReadings++;
+        parts = [
+          [instants[0]!, 0.5],
+          [instants[1]!, 0.5],
+        ];
+      } else {
+        const k = occurrences.get(key) ?? 0;
+        occurrences.set(key, k + 1);
+        parts = [[instants[Math.min(k, 1)]!, 1]];
+      }
+    } else parts = [[instants[0]!, 1]];
+    for (const [ms, share] of parts) {
+      if (addTo(acc.draw, ms, rd.value * share)) duplicateReadings++;
+      if (rd.role === "bidirectional") addTo(acc.feed, ms, rd.feed * share);
+    }
   }
-  if (dstGapReadings > 0) {
+  if (dstGapValues > 0) {
     warnings.push({
       code: "DST_GAP_READINGS",
-      message: `${dstGapReadings} readings carry local times that do not exist (start of daylight saving time) and were dropped.`,
+      message: `${dstGapReadings} readings carry local times that do not exist (start of daylight saving time) and were dropped; ${dstGapValues} of them were not zero.`,
       severity: "warning",
+    });
+  } else if (dstGapReadings > 0) {
+    warnings.push({
+      code: "DST_GAP_PLACEHOLDERS",
+      message: `${dstGapReadings} zero placeholders for the hour skipped at the start of daylight saving time were dropped.`,
+      severity: "info",
+    });
+  }
+  if (dstSplitReadings > 0) {
+    warnings.push({
+      code: "DST_REPEATED_HOUR_SPLIT",
+      message: `${dstSplitReadings} readings of the hour repeated at the end of daylight saving time hold both hours; each was split evenly between them.`,
+      severity: "info",
     });
   }
   if (duplicateReadings > 0) {
@@ -415,10 +478,10 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
   const startHour = Math.floor(minMs / MS_PER_HOUR);
   const endHour = Math.floor(maxMs / MS_PER_HOUR) + 1;
   const grid = { startHour, length: endHour - startHour };
-  const perHour = 60 / resolutionMinutes;
 
+  type Part = { sum: Float64Array; cnt: Uint16Array };
   /** Hourly sums for one meter; counts intervals per hour. */
-  const hourly = (map: Map<number, [number, number]>) => {
+  const hourly = (map: Map<number, [number, number]>): Part => {
     const sum = new Float64Array(grid.length);
     const cnt = new Uint16Array(grid.length);
     for (const [ms, [s, c]] of map) {
@@ -428,79 +491,177 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
     }
     return { sum, cnt };
   };
-
-  // Combine meters of the same role: copies are averaged, distinct meters summed.
-  const byRole = new Map<
-    MeterRole,
-    { code: string; draw: ReturnType<typeof hourly>; feed: ReturnType<typeof hourly> | null }[]
-  >();
-  for (const [code, acc] of meters) {
-    const list = byRole.get(acc.role) ?? [];
-    list.push({ code, draw: hourly(acc.draw), feed: acc.role === "bidirectional" ? hourly(acc.feed) : null });
-    byRole.set(acc.role, list);
+  interface Series {
+    code: string;
+    role: MeterRole;
+    draw: Part;
+    feed: Part;
   }
-  const duplicateMeters: string[] = [];
-  const combine = (role: MeterRole, which: "draw" | "feed") => {
-    const list = byRole.get(role);
-    if (!list || list.length === 0) return null;
+  const series: Series[] = [...meters].map(([code, acc]) => ({
+    code,
+    role: acc.role,
+    draw: hourly(acc.draw),
+    feed: hourly(acc.feed),
+  }));
+  const use = new Map<string, MeterUse>();
+
+  /** One meter copies another (main and check meters): under 1% apart, hour by hour, where both are complete. */
+  const similar = (a: Part, b: Part) => {
+    let diff = 0;
+    let total = 0;
+    let common = 0;
+    for (let i = 0; i < grid.length; i++) {
+      if (a.cnt[i] && a.cnt[i] === b.cnt[i]) {
+        diff += Math.abs(a.sum[i]! - b.sum[i]!);
+        total += a.sum[i]!;
+        common++;
+      }
+    }
+    return common > 0 && (total > 0 ? diff / total < 0.01 : diff === 0);
+  };
+  /** Copies: their mean, and any copy is enough for the hour. */
+  const average = (parts: Part[]): Part => {
+    if (parts.length === 1) return parts[0]!;
     const sum = new Float64Array(grid.length);
     const cnt = new Uint16Array(grid.length);
-    const parts = list.map((x) => x[which]).filter((x): x is ReturnType<typeof hourly> => x !== null);
-    const first = parts[0]!;
-    const copies = parts.slice(1).every((p) => {
-      let diff = 0;
-      let total = 0;
-      for (let i = 0; i < grid.length; i++) {
-        if (p.cnt[i] && first.cnt[i]) {
-          diff += Math.abs(p.sum[i]! - first.sum[i]!);
-          total += first.sum[i]!;
-        }
-      }
-      return total > 0 && diff / total < 0.01;
-    });
-    if (parts.length > 1 && copies) {
-      for (const x of list.slice(1)) if (!duplicateMeters.includes(x.code)) duplicateMeters.push(x.code);
-    }
     for (let i = 0; i < grid.length; i++) {
       let s = 0;
       let k = 0;
-      let maxC = 0;
-      let minC = Number.POSITIVE_INFINITY;
       for (const p of parts) {
-        const c = p.cnt[i]!;
-        if (c) {
+        if (p.cnt[i]) {
           s += p.sum[i]!;
           k++;
+          cnt[i] = Math.max(cnt[i]!, p.cnt[i]!);
         }
-        maxC = Math.max(maxC, c);
-        minC = Math.min(minC, c);
       }
-      // Copies: any copy is enough. Distinct meters: the hour is complete only if every meter is.
-      sum[i] = copies && k > 0 ? s / k : s;
-      cnt[i] = copies ? maxC : minC;
+      sum[i] = k > 0 ? s / k : 0;
     }
     return { sum, cnt };
   };
+  /** Distinct meters: their sum, and the hour is complete only if every meter is. */
+  const add = (parts: Part[]): Part => {
+    if (parts.length === 1) return parts[0]!;
+    const sum = new Float64Array(grid.length);
+    const cnt = new Uint16Array(grid.length);
+    for (let i = 0; i < grid.length; i++) {
+      let s = 0;
+      let c = Number.POSITIVE_INFINITY;
+      for (const p of parts) {
+        s += p.sum[i]!;
+        c = Math.min(c, p.cnt[i]!);
+      }
+      sum[i] = s;
+      cnt[i] = c;
+    }
+    return { sum, cnt };
+  };
+  /** Meters that copy each other, grouped; the first of each group stands for it. */
+  const group = (list: Series[], same: (a: Series, b: Series) => boolean): Series[][] => {
+    const groups: Series[][] = [];
+    for (const x of list) {
+      const g = groups.find((y) => same(y[0]!, x));
+      if (g) g.push(x);
+      else groups.push([x]);
+    }
+    return groups;
+  };
+  const duplicateMeters: string[] = [];
+  const merged = (groups: Series[][], which: "draw" | "feed"): Part => {
+    for (const g of groups) {
+      for (const x of g.slice(1)) {
+        use.set(x.code, "copy");
+        if (!duplicateMeters.includes(x.code)) duplicateMeters.push(x.code);
+      }
+    }
+    return add(groups.map((g) => average(g.map((x) => x[which]))));
+  };
+  /** Hours where the export is larger than `p` (as production), among the hours `p` produces. */
+  const exportAbove = (feed: Part, p: Part) => {
+    let producing = 0;
+    let above = 0;
+    for (let i = 0; i < grid.length; i++) {
+      if (!p.cnt[i] || !feed.cnt[i] || p.sum[i]! <= 0.05) continue;
+      producing++;
+      if (feed.sum[i]! > p.sum[i]! * 1.05 + 0.05) above++;
+    }
+    return { producing, above };
+  };
+  /** Production-shaped: almost nothing at night (21:00–05:00 local), and the export never really above it. */
+  const looksLikeProduction = (p: Part, feed: Part | null) => {
+    let night = 0;
+    let total = 0;
+    for (let i = 0; i < grid.length; i++) {
+      if (!p.cnt[i]) continue;
+      total += p.sum[i]!;
+      const h = tz.toLocal((startHour + i) * MS_PER_HOUR).hour;
+      if (h >= 21 || h < 5) night += p.sum[i]!;
+    }
+    if (total <= 0 || night / total > 0.005) return false;
+    if (!feed) return true;
+    const e = exportAbove(feed, p);
+    return e.above <= 0.01 * e.producing;
+  };
+
+  const of = (role: MeterRole) => series.filter((x) => x.role === role);
+  const bidiGroups = group(of("bidirectional"), (a, b) => similar(a.draw, b.draw) && similar(a.feed, b.feed));
+  const bidiDraw = bidiGroups.length > 0 ? merged(bidiGroups, "draw") : null;
+  const bidiFeed = bidiGroups.length > 0 ? merged(bidiGroups, "feed") : null;
+  // Two production meters that agree are one system with a check meter, unless the export says otherwise:
+  // export above what one of them produced means the systems are separate.
+  const prodGroups = group(of("production"), (a, b) => {
+    if (!similar(a.draw, b.draw)) return false;
+    if (!bidiFeed) return true;
+    const e = exportAbove(bidiFeed, a.draw);
+    return e.above <= 0.01 * e.producing;
+  });
+  const prod = prodGroups.length > 0 ? merged(prodGroups, "draw") : null;
+  const consGroups = group(of("consumption"), (a, b) => similar(a.draw, b.draw));
+  let importSrc: Part | null;
+  if (bidiDraw) {
+    // CALC-02: a consumption meter that repeats the bidirectional meter's import is a check meter. Any other
+    // consumption meter is the user's call: a separate connection, or production under the wrong label.
+    const counted: Part[] = [];
+    const checks: string[] = [];
+    const open: { code: string; label: MeterRole; suggestion?: MeterRole }[] = [];
+    for (const g of consGroups) {
+      const draw = average(g.map((x) => x.draw));
+      if (g.every((x) => answered(x.code))) counted.push(merged([g], "draw"));
+      else if (similar(draw, bidiDraw)) {
+        for (const x of g) use.set(x.code, "ignored");
+        checks.push(...g.map((x) => x.code));
+      } else {
+        open.push({
+          code: g[0]!.code,
+          label: "consumption",
+          ...(looksLikeProduction(draw, bidiFeed) ? { suggestion: "production" as const } : {}),
+        });
+      }
+    }
+    if (open.length > 0) {
+      throw new EngineError(
+        "MISSING_PARAMETER",
+        "The file has a bidirectional meter and a consumption meter whose readings are not a copy of its import. Choose how to count it (CALC-02).",
+        { needs: "meterRoles", meters: open },
+      );
+    }
+    if (checks.length > 0) {
+      warnings.push({
+        code: "CONSUMPTION_METER_IGNORED",
+        message: `Meter ${checks.join(", ")} repeats the bidirectional meter's import (a check meter) and was not counted again (CALC-02).`,
+        severity: "info",
+        details: { meters: checks.join(", ") },
+      });
+    }
+    importSrc = add([bidiDraw, ...counted]);
+  } else importSrc = consGroups.length > 0 ? merged(consGroups, "draw") : null;
   if (duplicateMeters.length > 0) {
     warnings.push({
       code: "DUPLICATE_METERS",
-      message: `Meters ${duplicateMeters.join(", ")} repeat another meter's data and were averaged, not added.`,
-      severity: "warning",
-    });
-  }
-
-  const bidiDraw = combine("bidirectional", "draw");
-  const bidiFeed = combine("bidirectional", "feed");
-  const cons = combine("consumption", "draw");
-  const prod = combine("production", "draw");
-  if (bidiDraw && cons) {
-    warnings.push({
-      code: "CONSUMPTION_METER_IGNORED",
-      message: "A bidirectional meter exists; the separate consumption meter is not counted again (CALC-02).",
+      message: `Meters ${duplicateMeters.join(", ")} repeat another meter's data (check meters) and were averaged, not added.`,
       severity: "info",
+      details: { meters: duplicateMeters.join(", ") },
     });
   }
-  const importSrc = bidiDraw ?? cons;
   if (!importSrc)
     throw new EngineError("NO_DATA", "No consumption or bidirectional meter readings were found.");
   if (prod && !bidiFeed && !options.productionWithoutExport) {
@@ -511,14 +672,16 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
     );
   }
 
+  const perHour = 60 / resolutionMinutes;
   const scale = options.partialHours === "scale";
   let completeHours = 0;
   let partialHours = 0;
+  let exportAboveProductionHours = 0;
   const gridImport = emptySeries(grid);
   const gridExport = bidiFeed || prod ? emptySeries(grid) : null;
   const production = prod ? emptySeries(grid) : null;
   const load = emptySeries(grid);
-  const value = (src: { sum: Float64Array; cnt: Uint16Array }, i: number) => {
+  const value = (src: Part, i: number) => {
     const c = src.cnt[i]!;
     if (c >= perHour) return src.sum[i]!;
     if (c > 0 && scale) return (src.sum[i]! * perHour) / c;
@@ -537,9 +700,18 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
       pr = value(prod, i);
       production!.values[i] = pr;
       if (!bidiFeed) exp = options.productionWithoutExport === "assumeAllExported" ? pr : 0;
+      else if (exp > pr * 1.05 + 0.05) exportAboveProductionHours++;
     }
     if (gridExport) gridExport.values[i] = exp;
     load.values[i] = imp + Math.max(0, pr - exp);
+  }
+  if (exportAboveProductionHours > 0) {
+    warnings.push({
+      code: "EXPORT_EXCEEDS_PRODUCTION",
+      message: `In ${exportAboveProductionHours} hours the export was larger than the measured production (missing production readings, a battery or another generator). In those hours the load is the import alone.`,
+      severity: "warning",
+      details: { hours: exportAboveProductionHours },
+    });
   }
 
   // Coverage by local month.
@@ -580,7 +752,19 @@ export function ingestRows(rows: string[][], options: IngestOptions): IngestResu
       duplicateReadings,
       dstGapReadings,
       dstOverlapReadings,
-      meters: [...meters].map(([code, acc]) => ({ code, role: acc.role, readings: acc.readings })),
+      dstSplitReadings,
+      exportAboveProductionHours,
+      meters: order.flatMap((code) => {
+        const acc = meters.get(code);
+        if (acc) {
+          const m = { code, label: acc.label, role: acc.role, readings: acc.readings };
+          return [{ ...m, use: use.get(code) ?? ("counted" as const) }];
+        }
+        const x = ignored.get(code);
+        return x
+          ? [{ code, label: x.label, role: x.label, readings: x.readings, use: "ignored" as const }]
+          : [];
+      }),
       duplicateMeters,
       coverage: { expectedHours: grid.length, completeHours, partialHours, ratio, byMonth },
       warnings,

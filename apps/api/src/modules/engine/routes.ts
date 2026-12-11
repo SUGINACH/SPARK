@@ -152,6 +152,7 @@ export function registerEngineRoutes(app: FastifyInstance, deps: AppDeps, regist
         tz,
         ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
         ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
+        ...(body.meterRoles ? { meterRoles: body.meterRoles } : {}),
         ...(body.partialHours ? { partialHours: body.partialHours } : {}),
       });
       const grid = { startHour: ingested.load.startHour, length: ingested.load.length };

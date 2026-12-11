@@ -838,6 +838,26 @@ export const he = {
   "analysis.exported": "הוזרם לרשת",
   "analysis.selfConsumed": "נצרך במקום",
   "analysis.continue": "המשך הניתוח",
+  "meters.question.title": "איך לספור את המונה?",
+  "meters.question.help":
+    "בקובץ יש מונה דו-כיווני, ויש בו גם מונה צריכה שהנתונים שלו אינם העתק של המשיכה מהרשת. צריך לבחור איך לספור אותו.",
+  "meters.question.meter": "מונה {code}",
+  "meters.question.looksLikeProduction":
+    "המונה רשום כמונה צריכה, אבל הוא לא רושם כלום בלילה, וההזרמה לרשת אף פעם לא גדולה ממה שהוא רושם. כנראה זה מונה ייצור.",
+  "meters.question.suggested": "מומלץ",
+  "meters.answer.production": "מונה ייצור: החשמל שהמערכת הקיימת ייצרה",
+  "meters.answer.consumption": "צריכה נוספת בחיבור נפרד: להוסיף לצריכה",
+  "meters.answer.ignore": "לא לספור את המונה",
+  "meters.title": "מונים בקובץ",
+  "meters.code": "מונה",
+  "meters.label": "סוג בקובץ",
+  "meters.countedAs": "נספר כ",
+  "meters.readings": "קריאות",
+  "meters.role.consumption": "צריכה",
+  "meters.role.production": "ייצור",
+  "meters.role.bidirectional": "דו-כיווני",
+  "meters.use.copy": "מונה ביקורת: ממוצע עם מונה זהה",
+  "meters.use.ignored": "לא נספר",
   "analysis.median": "חציון",
   "analysis.trimmed": "ממוצע מקוצץ",
   "analysis.top": "ממוצע 15% העליונים",
@@ -867,10 +887,19 @@ export const he = {
   "warning.CONNECTION_EXCEEDED_PANELS":
     'הספק הפאנלים, {kw} קוו"ט, גדול מגודל החיבור, כ-{kva} קילו-וולט-אמפר. הספק הממירים לא ידוע, ולכן כדאי לבדוק אותו מול החיבור.',
   "warning.LOW_COVERAGE": "הנתונים מכסים פחות מ-95% מהשעות בתקופה. התוצאות חלקיות.",
-  "warning.DST_GAP_READINGS": "בקובץ יש קריאות בשעות שלא קיימות (תחילת שעון קיץ). הן לא נכללו.",
+  "warning.DST_GAP_READINGS":
+    "בקובץ יש קריאות שאינן אפס בשעה שלא קיימת (תחילת שעון הקיץ). הן לא נכללו. כדאי לבדוק שהשעות בקובץ לא מוזזות.",
+  "warning.DST_GAP_PLACEHOLDERS":
+    'בתחילת שעון הקיץ חח"י רושמים אפסים לשעה שמדלגים עליה. הרשומות האלה לא נכללו.',
+  "warning.DST_REPEATED_HOUR_SPLIT":
+    'בסוף שעון הקיץ השעה 01:00 חוזרת פעמיים, וחח"י רושמים אותה פעם אחת עם הצריכה של שתיהן. הצריכה חולקה שווה בשווה בין שתי השעות.',
+  "warning.EXPORT_EXCEEDS_PRODUCTION":
+    "ב-{hours} שעות ההזרמה לרשת הייתה גדולה מהייצור שנמדד (חסרות קריאות ייצור, יש סוללה או מקור ייצור נוסף). בשעות האלה הצריכה חושבה כמשיכה מהרשת בלבד, ולכן ייתכן שהיא נמוכה מהאמת.",
   "warning.DUPLICATE_READINGS": "בקובץ יש קריאות כפולות לאותו מונה ושעה. חושב הממוצע שלהן.",
-  "warning.DUPLICATE_METERS": "שני מונים בקובץ מחזיקים אותם נתונים. הם נספרו פעם אחת.",
-  "warning.CONSUMPTION_METER_IGNORED": "יש בקובץ מונה דו-כיווני, ולכן מונה הצריכה הנפרד לא נספר שוב.",
+  "warning.DUPLICATE_METERS":
+    "בקובץ יש מונה שמחזיק את אותם נתונים כמו מונה אחר (מונה ביקורת). השניים נספרו פעם אחת, לפי הממוצע שלהם.",
+  "warning.CONSUMPTION_METER_IGNORED":
+    "בקובץ יש מונה צריכה שחוזר על המשיכה מהרשת של המונה הדו-כיווני (מונה ביקורת), ולכן הוא לא נספר שוב.",
   "warning.UNUSUAL_RESOLUTION": "מרווח הקריאות בקובץ חריג. כדאי לבדוק את הקובץ.",
   "warning.REGULATION_ASSUMED": "לחלק מהתקופה אין תעריפים בערכת הרגולציה; הונחו הערכים הקרובים.",
   "warning.NONPROFIT_TAX_UNSET": 'מס הכנסה למלכ"ר טרם נקבע (D-01). עד שרו"ח יקבע אותו, החישוב מניח מס 0.',

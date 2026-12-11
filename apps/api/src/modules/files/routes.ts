@@ -1,4 +1,4 @@
-import { FileUploadInput } from "@spark/domain";
+import { FileUploadInput, MeterRoles } from "@spark/domain";
 import { localYearGrid, pvPerKwpTmy, TimeZone } from "@spark/engine";
 import { israelRegulation } from "@spark/regulation";
 import { asc, eq, sql } from "drizzle-orm";
@@ -23,6 +23,7 @@ const ImportMeterInput = z
     name: z.string().trim().min(1).max(200).optional(),
     decimalFormat: z.enum(["dot", "comma"]).optional(),
     productionWithoutExport: z.enum(["assumeAllExported", "assumeAllSelfConsumed"]).optional(),
+    meterRoles: MeterRoles,
   })
   .default({});
 
@@ -208,6 +209,7 @@ export function registerFileRoutes(app: FastifyInstance, deps: AppDeps, registry
       const options = {
         ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
         ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
+        ...(body.meterRoles ? { meterRoles: body.meterRoles } : {}),
       };
       const read = readMeterProfile(
         f.contentType === "text/csv"

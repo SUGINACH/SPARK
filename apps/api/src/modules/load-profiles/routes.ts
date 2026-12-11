@@ -30,7 +30,8 @@ type ProfileRow = typeof loadProfiles.$inferSelect;
 
 export interface ProfileQuality {
   resolutionMinutes: number;
-  meters: { code: string; role: string; readings: number }[];
+  /** `label`, `use`: since E-17; profiles saved before have neither. */
+  meters: { code: string; role: string; readings: number; label?: string; use?: string }[];
   warnings: { code: string; message: string; severity: string }[];
 }
 
@@ -56,6 +57,7 @@ export function readMeterProfile(body: Omit<LoadProfileInput, "name">) {
     tz,
     ...(body.decimalFormat ? { decimalFormat: body.decimalFormat } : {}),
     ...(body.productionWithoutExport ? { productionWithoutExport: body.productionWithoutExport } : {}),
+    ...(body.meterRoles ? { meterRoles: body.meterRoles } : {}),
   });
   const load = ingested.load;
   const period = readingPeriod(load, tz);

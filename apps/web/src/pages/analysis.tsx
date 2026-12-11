@@ -1,4 +1,3 @@
-import { ApiError } from "@spark/api-client";
 import type { MessageKey } from "@spark/i18n";
 import {
   Alert,
@@ -16,6 +15,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { errorMessage, useApp } from "../lib/context";
+import { MeterQuestions, meterQuestion, type MeterAnswers } from "../components/meter-questions";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import {
   baseName,
@@ -39,9 +39,14 @@ interface Analysis {
   quality: {
     resolutionMinutes: number;
     readingsUsed: number;
-    meters: { code: string; role: string; readings: number }[];
+    meters: { code: string; label: string; role: string; readings: number; use: string }[];
     coverage: { ratio: number; expectedHours: number };
-    warnings: { code: string; message: string; severity: string }[];
+    warnings: {
+      code: string;
+      message: string;
+      severity: string;
+      details?: Record<string, string | number>;
+    }[];
   };
   load: { startHour: number; values: (number | null)[] };
   aggregates: {
@@ -66,10 +71,7 @@ interface Analysis {
   };
 }
 
-type Choice = {
-  decimalFormat?: "dot" | "comma";
-  productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
-};
+type Choice = MeterAnswers;
 
 export function AnalysisPage() {
   const { api, t } = useApp();
@@ -120,11 +122,7 @@ export function AnalysisPage() {
     if (f) void load(f);
   }
 
-  const needs = run.error instanceof ApiError ? run.error : null;
-  const needsDecimal = needs?.code === "AMBIGUOUS_NUMBER_FORMAT";
-  const needsProduction =
-    needs?.code === "MISSING_PARAMETER" &&
-    (needs.details as { needs?: string } | undefined)?.needs === "productionWithoutExport";
+  const asking = meterQuestion(run.error) !== null;
 
   return (
     <>
@@ -176,64 +174,19 @@ export function AnalysisPage() {
       {run.isPending ? <Loading label={t.t("analysis.analyzing")} /> : null}
 
       {fileError ? <Alert title={fileError} /> : null}
-      {needsDecimal && source ? (
-        <ChoicePanel
-          title={t.t("analysis.ambiguousTitle")}
-          help={t.t("analysis.ambiguousHelp")}
-          options={[
-            { value: "comma", label: t.t("analysis.comma") },
-            { value: "dot", label: t.t("analysis.dot") },
-          ]}
-          onChoose={(v) => {
-            const next = { ...choice, decimalFormat: v as "dot" | "comma" };
+      {source ? (
+        <MeterQuestions
+          error={run.error}
+          answers={choice}
+          onAnswer={(next) => {
             setChoice(next);
             run.mutate({ ...source, ...next });
           }}
         />
       ) : null}
-      {needsProduction && source ? (
-        <ChoicePanel
-          title={t.t("analysis.productionTitle")}
-          help={t.t("analysis.productionHelp")}
-          options={[
-            { value: "assumeAllExported", label: t.t("analysis.exported") },
-            { value: "assumeAllSelfConsumed", label: t.t("analysis.selfConsumed") },
-          ]}
-          onChoose={(v) => {
-            const next = { ...choice, productionWithoutExport: v as Choice["productionWithoutExport"] };
-            setChoice(next);
-            run.mutate({ ...source, ...next });
-          }}
-        />
-      ) : null}
-      {run.error && !needsDecimal && !needsProduction ? <Alert title={errorMessage(t, run.error)} /> : null}
+      {run.error && !asking ? <Alert title={errorMessage(t, run.error)} /> : null}
       {run.data ? <Results data={run.data} fileName={fileName} /> : null}
     </>
-  );
-}
-
-function ChoicePanel({
-  title,
-  help,
-  options,
-  onChoose,
-}: {
-  title: string;
-  help: string;
-  options: { value: string; label: string }[];
-  onChoose: (value: string) => void;
-}) {
-  return (
-    <Alert tone="warn" title={title}>
-      <p>{help}</p>
-      <div className="sp-cluster">
-        {options.map((o) => (
-          <Button key={o.value} variant="secondary" onClick={() => onChoose(o.value)}>
-            {o.label}
-          </Button>
-        ))}
-      </div>
-    </Alert>
   );
 }
 
@@ -292,21 +245,29 @@ function Results({ data, fileName }: { data: Analysis; fileName: string }) {
             </span>
           ) : null}
         </div>
-        {data.quality.warnings.length > 0 ? (
-          <div style={{ marginBlockStart: "var(--sp-space-4)" }}>
-            <Alert tone="warn" title={t.t("analysis.notes")}>
-              <ul style={{ margin: 0, paddingInlineStart: "1.2rem" }}>
-                {data.quality.warnings.map((w) => (
-                  <li key={w.code}>
-                    {t.t(`warning.${w.code}` as MessageKey) === `warning.${w.code}`
-                      ? w.message
-                      : t.t(`warning.${w.code}` as MessageKey)}
-                  </li>
-                ))}
-              </ul>
-            </Alert>
-          </div>
+        {data.quality.meters.length > 1 || data.quality.meters.some((m) => m.use !== "counted") ? (
+          <MeterTable meters={data.quality.meters} />
         ) : null}
+        {(["warning", "info"] as const).map((severity) => {
+          const items = data.quality.warnings.filter(
+            (w) => (w.severity === "warning") === (severity === "warning"),
+          );
+          return items.length > 0 ? (
+            <div key={severity} style={{ marginBlockStart: "var(--sp-space-4)" }}>
+              <Alert tone={severity === "warning" ? "warn" : "info"} title={t.t("analysis.notes")}>
+                <ul style={{ margin: 0, paddingInlineStart: "1.2rem" }}>
+                  {items.map((w) => (
+                    <li key={w.code}>
+                      {t.t(`warning.${w.code}` as MessageKey) === `warning.${w.code}`
+                        ? w.message
+                        : t.t(`warning.${w.code}` as MessageKey, w.details ?? {})}
+                    </li>
+                  ))}
+                </ul>
+              </Alert>
+            </div>
+          ) : null;
+        })}
       </Section>
 
       <Section title={t.t("analysis.monthly")}>
@@ -500,5 +461,39 @@ function Exceptions({
         </details>
       ) : null}
     </>
+  );
+}
+
+/** How each meter in the file was counted (CALC-02): a check meter, a meter not counted, one read as production. */
+function MeterTable({ meters }: { meters: Analysis["quality"]["meters"] }) {
+  const { t } = useApp();
+  const role = (r: string) => t.t(`meters.role.${r}` as MessageKey);
+  return (
+    <TableScroll label={t.t("common.table", { name: t.t("meters.title") })}>
+      <table className="sp-table" style={{ marginBlockStart: "var(--sp-space-4)" }}>
+        <thead>
+          <tr>
+            <th scope="col">{t.t("meters.code")}</th>
+            <th scope="col">{t.t("meters.label")}</th>
+            <th scope="col">{t.t("meters.countedAs")}</th>
+            <th scope="col" className="sp-num">
+              {t.t("meters.readings")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {meters.map((m) => (
+            <tr key={m.code}>
+              <th scope="row">
+                <bdi>{m.code}</bdi>
+              </th>
+              <td>{role(m.label ?? m.role)}</td>
+              <td>{m.use === "copy" || m.use === "ignored" ? t.t(`meters.use.${m.use}`) : role(m.role)}</td>
+              <td className="sp-num">{t.number(m.readings)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
   );
 }

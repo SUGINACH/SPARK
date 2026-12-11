@@ -85,6 +85,46 @@ describe("meter files on a project", () => {
     expect(Math.abs(full.result.year1.project.load / listed.totalKwh - 1)).toBeLessThan(0.001);
   });
 
+  it("asks how to count a consumption meter that does not match the bidirectional meter, then uses the answer", async () => {
+    // a bidirectional meter and a "consumption" meter that reads only by day, never less than the export
+    const rows = ['קוד ומספר מונה,סוג מונה,תאריך,מועד תחילת הפעימה,צריכה/ייצור בקוט"ש,הזרמה בקוט"ש'];
+    for (let d = 1; d <= 3; d++) {
+      for (let h = 0; h < 24; h++) {
+        for (let q = 0; q < 4; q++) {
+          const t = `0${d}/07/2026,${pad(h)}:${pad(q * 15)}`;
+          const sun = h >= 8 && h < 16 ? 0.6 : 0;
+          rows.push(`502-0000001,צריכה,${t},${sun},0`);
+          rows.push(`739-0000002,דו-כיווני,${t},.5,${h >= 10 && h < 14 ? 0.3 : 0}`);
+        }
+      }
+    }
+    const body = { name: "דו-כיווני ומונה נוסף", csv: rows.join("\n") };
+    const asked = await owner("POST", `/v1/projects/${projectId}/load-profiles`, body);
+    expect(asked.statusCode).toBe(422);
+    expect(asked.json().error).toMatchObject({
+      code: "MISSING_PARAMETER",
+      details: { needs: "meterRoles", meters: [{ code: "502-0000001", suggestion: "production" }] },
+    });
+    const bad = await owner("POST", `/v1/projects/${projectId}/load-profiles`, {
+      ...body,
+      meterRoles: { "502-0000001": "solar" },
+    });
+    expect(bad.statusCode).toBe(400);
+    const saved = await owner("POST", `/v1/projects/${projectId}/load-profiles`, {
+      ...body,
+      meterRoles: { "502-0000001": "production" },
+    });
+    expect(saved.statusCode).toBe(201);
+    const p = saved.json();
+    // a day: import 48, production 19.2, export 4.8 → 62.4 kWh; three days
+    expect(p.totalKwh).toBeCloseTo(3 * 62.4, 6);
+    expect(p.quality.meters).toEqual([
+      { code: "502-0000001", label: "consumption", role: "production", readings: 288, use: "counted" },
+      { code: "739-0000002", label: "bidirectional", role: "bidirectional", readings: 288, use: "counted" },
+    ]);
+    await owner("DELETE", `/v1/load-profiles/${p.id}`);
+  });
+
   it("fills a missing week from a typical profile scaled to the meter, and says so", async () => {
     const gap = (
       await owner("POST", `/v1/projects/${projectId}/load-profiles`, {
@@ -95,8 +135,9 @@ describe("meter files on a project", () => {
     const d = (await owner("POST", `/v1/projects/${projectId}/designs`, design(gap.id))).json();
     const full = (await owner("GET", `/v1/designs/${d.id}`)).json();
     const filled = full.result.assumptions.find((a: { code: string }) => a.code === "GAPS_FILLED_TYPICAL");
-    // the week, plus the repeated hour of the night summer time ends (the synthetic file has it once)
-    expect(filled.params.hours).toBe(String(7 * 24 + 1));
+    // the week alone: the repeated hour of the night summer time ends is listed once, as IEC does, and is
+    // split between its two hours (E-17)
+    expect(filled.params.hours).toBe(String(7 * 24));
     expect(d.summary.estimate).toBe(false);
   });
 

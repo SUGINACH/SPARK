@@ -1,4 +1,3 @@
-import { ApiError } from "@spark/api-client";
 import type { ProjectStage } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import {
@@ -21,6 +20,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
+import { MeterQuestions, meterQuestion, type MeterAnswers } from "../components/meter-questions";
 import { MAX_COMPARED } from "../lib/limits";
 import {
   baseName,
@@ -476,10 +476,7 @@ function Proposals({ projectId }: { projectId: string }) {
   );
 }
 
-type FileChoice = {
-  decimalFormat?: "dot" | "comma";
-  productionWithoutExport?: "assumeAllExported" | "assumeAllSelfConsumed";
-};
+type FileChoice = MeterAnswers;
 
 /** Meter files saved on the project (F-05): uploaded once, used by any number of designs. */
 function LoadProfiles({ projectId }: { projectId: string }) {
@@ -515,11 +512,6 @@ function LoadProfiles({ projectId }: { projectId: string }) {
     mutationFn: async (p: { id: string; name: string }) =>
       saveBlob(await api.loadProfiles.exportXlsx(p.id), safeFileName(p.name, "xlsx")),
   });
-  const needs = upload.error instanceof ApiError ? upload.error : null;
-  const needsDecimal = needs?.code === "AMBIGUOUS_NUMBER_FORMAT";
-  const needsProduction =
-    needs?.code === "MISSING_PARAMETER" &&
-    (needs.details as { needs?: string } | undefined)?.needs === "productionWithoutExport";
   const retry = (extra: FileChoice) => {
     if (!pending) return;
     const next = { ...pending, choice: { ...pending.choice, ...extra } };
@@ -567,36 +559,8 @@ function LoadProfiles({ projectId }: { projectId: string }) {
         }}
       />
       {fileError ? <Alert title={fileError} /> : null}
-      {needsDecimal ? (
-        <Alert tone="warn" title={t.t("analysis.ambiguousTitle")}>
-          <p>{t.t("analysis.ambiguousHelp")}</p>
-          <div className="sp-cluster">
-            <Button variant="secondary" onClick={() => retry({ decimalFormat: "comma" })}>
-              {t.t("analysis.comma")}
-            </Button>
-            <Button variant="secondary" onClick={() => retry({ decimalFormat: "dot" })}>
-              {t.t("analysis.dot")}
-            </Button>
-          </div>
-        </Alert>
-      ) : needsProduction ? (
-        <Alert tone="warn" title={t.t("analysis.productionTitle")}>
-          <p>{t.t("analysis.productionHelp")}</p>
-          <div className="sp-cluster">
-            <Button
-              variant="secondary"
-              onClick={() => retry({ productionWithoutExport: "assumeAllExported" })}
-            >
-              {t.t("analysis.exported")}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => retry({ productionWithoutExport: "assumeAllSelfConsumed" })}
-            >
-              {t.t("analysis.selfConsumed")}
-            </Button>
-          </div>
-        </Alert>
+      {pending && meterQuestion(upload.error) ? (
+        <MeterQuestions error={upload.error} answers={pending.choice} onAnswer={retry} />
       ) : upload.error ? (
         <Alert title={errorMessage(t, upload.error)} />
       ) : null}

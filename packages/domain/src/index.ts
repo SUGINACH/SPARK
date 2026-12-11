@@ -591,7 +591,15 @@ export const MeterFileFields = {
     .optional(),
   decimalFormat: z.enum(["dot", "comma"]).optional(),
   productionWithoutExport: z.enum(["assumeAllExported", "assumeAllSelfConsumed"]).optional(),
+  meterRoles: z
+    .record(z.string().min(1).max(100), z.enum(["consumption", "production", "bidirectional", "ignore"]))
+    .refine((r) => Object.keys(r).length <= 50, "Too many meters.")
+    .optional(),
 };
+
+/** How to count each meter the parser asked about (CALC-02), by meter code. */
+export const MeterRoles = MeterFileFields.meterRoles;
+export type MeterRoles = NonNullable<z.infer<typeof MeterRoles>>;
 
 /** Exactly one of `csv` and `xlsx`. */
 export const oneMeterFile = (b: { csv?: string | undefined; xlsx?: string | undefined }) =>

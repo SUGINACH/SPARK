@@ -193,6 +193,44 @@ test("a meter file becomes a consumption analysis", async ({ page }, info) => {
   expect(problems).toEqual([]);
 });
 
+test("the reader asks how to count a meter it cannot place, and shows how each meter was counted", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "file upload runs on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  // as in a real IEC report: a bidirectional meter, its check meter, and a "consumption" meter that reads
+  // only by day and never less than the export (a production meter under the wrong label)
+  const rows = ['קוד ומספר מונה,סוג מונה,תאריך,מועד תחילת הפעימה,צריכה/ייצור בקוט"ש,הזרמה בקוט"ש'];
+  for (let d = 1; d <= 4; d++) {
+    for (let h = 0; h < 24; h++) {
+      for (let q = 0; q < 4; q++) {
+        const t = `0${d}/07/2026,${String(h).padStart(2, "0")}:${String(q * 15).padStart(2, "0")}`;
+        rows.push(`502-0000001,צריכה,${t},${h >= 8 && h < 16 ? 0.6 : 0},0`);
+        rows.push(`739-0000002,דו-כיווני,${t},.5,${h >= 10 && h < 14 ? 0.3 : 0}`);
+        rows.push(`739-0000003,צריכה,${t},.5,0`);
+      }
+    }
+  }
+  const dir = mkdtempSync(join(tmpdir(), "spark-e2e-"));
+  const file = join(dir, "mixed.csv");
+  writeFileSync(file, rows.join("\n"));
+  await page.goto("/analysis");
+  await page.locator('input[type="file"]').setInputFiles(file);
+  const question = page.getByRole("group", { name: "מונה 502-0000001" });
+  await expect(question).toBeVisible({ timeout: 60_000 });
+  await expect(question.getByRole("radio", { name: /מונה ייצור.*\(מומלץ\)/ })).toBeChecked();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "המשך הניתוח" }).click();
+  await expect(page.getByRole("heading", { name: "איכות הנתונים" })).toBeVisible({ timeout: 60_000 });
+  const meters = page.getByRole("region", { name: "טבלה: מונים בקובץ" });
+  await expect(meters.getByRole("row", { name: /502-0000001 צריכה ייצור/ })).toBeVisible();
+  await expect(meters.getByRole("row", { name: /739-0000003 צריכה לא נספר/ })).toBeVisible();
+  await expectAccessible(page);
+  // the reader's question is a 422 the page answers; nothing else may fail
+  expect(problems.filter((p) => !/HTTP 422 .*\/v1\/analysis\/meter-file$/.test(p))).toEqual([]);
+});
+
 test("a quick estimate is labelled as an estimate", async ({ page }) => {
   const problems = watchProblems(page);
   await signIn(page);

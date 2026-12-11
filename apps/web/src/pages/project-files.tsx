@@ -1,4 +1,4 @@
-import { ApiError, type FileDto, type IntakeLinkDto } from "@spark/api-client";
+import { type FileDto, type IntakeLinkDto } from "@spark/api-client";
 import { MAX_FILE_BYTES } from "@spark/domain";
 import type { MessageKey } from "@spark/i18n";
 import {
@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
+import { MeterQuestions, meterQuestion, type MeterAnswers } from "../components/meter-questions";
 import { toBase64 } from "../lib/files";
 
 /** Accepted by the server: PDF, photos, and IEC meter exports. */
@@ -61,18 +62,16 @@ export function ProjectFiles({ projectId, canEdit }: { projectId: string; canEdi
   const download = useMutation({
     mutationFn: async (f: FileDto) => saveBlob(await api.files.content(f.id), f.name),
   });
-  const [choice, setChoice] = useState<{ id: string; decimalFormat?: "dot" | "comma" } | null>(null);
+  const [choice, setChoice] = useState<{ id: string; answers: MeterAnswers } | null>(null);
   const importMeter = useMutation({
-    mutationFn: (c: { id: string; decimalFormat?: "dot" | "comma" }) =>
-      api.files.importMeter(c.id, c.decimalFormat ? { decimalFormat: c.decimalFormat } : {}),
+    mutationFn: (c: { id: string; answers: MeterAnswers }) => api.files.importMeter(c.id, c.answers),
     onSuccess: async () => {
       setChoice(null);
       await qc.invalidateQueries({ queryKey: ["load-profiles", projectId] });
       toast.show(t.t("files.imported"));
     },
   });
-  const ambiguous =
-    importMeter.error instanceof ApiError && importMeter.error.code === "AMBIGUOUS_NUMBER_FORMAT";
+  const asking = meterQuestion(importMeter.error) !== null;
   const items = list.data?.items ?? [];
 
   return (
@@ -103,24 +102,16 @@ export function ProjectFiles({ projectId, canEdit }: { projectId: string; canEdi
       {tooBig ? <Alert title={t.t("errors.code.FILE_TOO_LARGE")} /> : null}
       {upload.error ? <Alert title={errorMessage(t, upload.error)} /> : null}
       {remove.error ? <Alert title={errorMessage(t, remove.error)} /> : null}
-      {ambiguous && choice ? (
-        <Alert tone="warn" title={t.t("analysis.ambiguousTitle")}>
-          <p>{t.t("analysis.ambiguousHelp")}</p>
-          <div className="sp-cluster">
-            <Button
-              variant="secondary"
-              onClick={() => importMeter.mutate({ id: choice.id, decimalFormat: "comma" })}
-            >
-              {t.t("analysis.comma")}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => importMeter.mutate({ id: choice.id, decimalFormat: "dot" })}
-            >
-              {t.t("analysis.dot")}
-            </Button>
-          </div>
-        </Alert>
+      {asking && choice ? (
+        <MeterQuestions
+          error={importMeter.error}
+          answers={choice.answers}
+          onAnswer={(answers) => {
+            const next = { id: choice.id, answers };
+            setChoice(next);
+            importMeter.mutate(next);
+          }}
+        />
       ) : importMeter.error ? (
         <Alert title={errorMessage(t, importMeter.error)} />
       ) : null}
@@ -159,8 +150,9 @@ export function ProjectFiles({ projectId, canEdit }: { projectId: string; canEdi
                           variant="quiet"
                           busy={importMeter.isPending && choice?.id === f.id}
                           onClick={() => {
-                            setChoice({ id: f.id });
-                            importMeter.mutate({ id: f.id });
+                            const next = { id: f.id, answers: {} };
+                            setChoice(next);
+                            importMeter.mutate(next);
                           }}
                         >
                           {t.t("files.importMeter")}
