@@ -91,11 +91,17 @@ test("a customer, a site and a project move through the pipeline", async ({ page
   await expectAccessible(page);
   await page.getByRole("button", { name: "חישוב ושמירה" }).click();
   await page.waitForURL(/\/designs\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("ערך נוכחי נקי")).toBeVisible();
+  await expect(page.getByText("ערך נוכחי נקי").first()).toBeVisible();
   await expect(page.getByRole("img", { name: "תזרים מזומנים" })).toBeVisible();
   await expect(page.getByText("מיקום לפי היישוב ירושלים")).toBeVisible();
   await expect(page.getByText("החישוב מבוסס על השנה האחרונה בקובץ המונה.")).toBeVisible();
   await expect(page.getByText(/צריכה שעתית מקובץ המונה "main-meter"/)).toBeVisible();
+  // why these numbers: each result opens to its rule, the numbers under it and the values it rests on
+  const why = page.getByRole("region", { name: "למה המספרים האלה" });
+  await why.getByText("ייצור בשנה הראשונה", { exact: true }).click();
+  await expect(why.getByText('הספק הפאנלים × התפוקה לקוו"ט × מקדם השחיקה.')).toBeVisible();
+  await why.getByText("חיסכון בחשבון בשנה הראשונה", { exact: true }).click();
+  await expect(why.getByRole("list", { name: "ערכים שהחישוב נשען עליהם" }).first()).toBeVisible();
   await expectAccessible(page);
 
   // the design as an Excel workbook

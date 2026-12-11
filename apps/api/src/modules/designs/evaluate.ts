@@ -5,6 +5,8 @@ import {
   DEFAULT_POLICY,
   EngineError,
   evaluateDesign,
+  explainDesign,
+  type ExplainNode,
   isoFromDays,
   localYearGrid,
   meterBaseYear,
@@ -113,6 +115,8 @@ export interface StoredDesignResult extends DesignResult {
   profile: { converged: boolean; iterations: number; maxRelativeError: number };
   /** The company assumptions used, so the design can be re-evaluated exactly (e.g. at a discount). */
   settings: CompanySettings;
+  /** The explanation tree (CALC-21); designs saved before E-15 have none. */
+  explain?: ExplainNode;
 }
 
 export interface EvaluatedDesign {
@@ -460,6 +464,8 @@ export function evaluateProjectDesign(input: DesignInputParsed, c: DesignContext
     summary,
     result: {
       ...result,
+      // "why this number?" (CALC-21): year one's energy and the economics, with their parameters
+      explain: explainDesign(engine, result, { loadEstimated: estimate }),
       warnings,
       assumptions,
       baseYear,

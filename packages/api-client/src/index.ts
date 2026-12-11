@@ -231,6 +231,17 @@ export interface Assumption {
   code: string;
   params?: Record<string, string | number>;
 }
+/** A node of a design's explanation tree (CALC-21): formula, value, unit and the parameters behind it. */
+export interface ExplainNode {
+  id: string;
+  formula: string;
+  value: number | null;
+  unit: string;
+  children?: ExplainNode[];
+  params?: Provenance[];
+  confidence?: "high" | "medium" | "low" | "unverified" | "estimate" | "tenant";
+  note?: string;
+}
 export interface EngineWarning {
   code: string;
   message: string;
@@ -302,6 +313,8 @@ export interface DesignDetail extends DesignDto {
     location: { lat: number; lon: number };
     /** The company assumptions the design was evaluated with (absent on designs saved before they were kept). */
     settings?: CompanySettings;
+    /** "Why this number?" (CALC-21); absent on designs saved before it was kept. */
+    explain?: ExplainNode;
   };
   /** The bill of quantities as priced when the design was made, or null (DES-02). */
   bom: DesignBomDto | null;

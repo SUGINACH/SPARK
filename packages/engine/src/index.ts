@@ -43,3 +43,4 @@ export * from "./design/search";
 export * from "./design/sensitivity";
 
 export * from "./explain/tree";
+export * from "./explain/design";

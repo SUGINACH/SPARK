@@ -1,4 +1,4 @@
-import type { DesignDetail } from "@spark/api-client";
+import type { DesignDetail, ExplainNode } from "@spark/api-client";
 import type { MessageKey } from "@spark/i18n";
 import {
   Alert,
@@ -106,8 +106,17 @@ export function DesignPage() {
   );
 }
 
+type SourceIndex = Record<string, { title: string; url?: string }>;
+
 function Results({ d }: { d: DesignDetail }) {
-  const { t } = useApp();
+  const { api, t } = useApp();
+  // the pack's source list, to name and link the sources in the explanation
+  const pack = useQuery({
+    queryKey: ["regulation", "pack"],
+    queryFn: () => api.regulation.pack<{ sources?: SourceIndex }>(),
+    enabled: !!d.result.explain,
+  });
+  const sources: SourceIndex = pack.data?.sources ?? {};
   const s = d.summary;
   const r = d.result;
   const ils = (v: number) => t.ils(v);
@@ -319,6 +328,24 @@ function Results({ d }: { d: DesignDetail }) {
         <AssumptionList assumptions={r.assumptions} warnings={r.warnings} />
       </Section>
 
+      {r.explain ? (
+        <Section title={t.t("explain.title")}>
+          <p className="sp-muted" style={{ marginBlockStart: 0 }}>
+            {t.t("explain.lead")}
+          </p>
+          <div className="explain">
+            {(r.explain.children ?? []).map((n) => (
+              <details key={n.id} className="explain__top">
+                <summary>
+                  <ExplainHead n={n} />
+                </summary>
+                <ExplainBody n={n} sources={sources} />
+              </details>
+            ))}
+          </div>
+        </Section>
+      ) : null}
+
       <Section title={t.t("designs.regulation")}>
         <ul className="plain-list">
           {dedupe(r.provenance).map((pv) => (
@@ -371,4 +398,102 @@ function familyLabel(t: ReturnType<typeof useApp>["t"], family: string): string 
     }
   }
   return family;
+}
+
+type Translator = ReturnType<typeof useApp>["t"];
+
+/** A node's value in its unit, in Hebrew. */
+function explainValue(t: Translator, n: ExplainNode): string {
+  const v = n.value;
+  if (v === null || !Number.isFinite(v)) return "—";
+  switch (n.unit) {
+    case "ILS":
+      return t.ils(v);
+    case "kWh":
+      return t.kwh(v);
+    case "share":
+      return t.percent(v);
+    case "rate":
+      return t.percent(v, 2);
+    case "kWp":
+      return t.t("explain.unit.kWp", { v: t.number(v, 1) });
+    case "kWh/kWp":
+      return t.t("explain.unit.kWhPerKwp", { v: t.number(v, 0) });
+    case "agorot/kWh":
+      return t.t("explain.unit.agorot", { v: t.number(v, 2) });
+    case "cycles":
+      return t.t("explain.unit.cycles", { v: t.number(v, 0) });
+    default:
+      return t.number(v, 3);
+  }
+}
+
+function explainText(t: Translator, key: string, fallback: string): string {
+  const k = key as MessageKey;
+  const text = t.t(k);
+  return text === key ? fallback : text;
+}
+
+function ExplainHead({ n }: { n: ExplainNode }) {
+  const { t } = useApp();
+  return (
+    <>
+      <span className="explain__label">{explainText(t, `explain.${n.id}`, n.id)}</span>{" "}
+      <bdi className="sp-num explain__value">{explainValue(t, n)}</bdi>
+      {n.confidence && n.confidence !== "high" ? (
+        <>
+          {" "}
+          <Badge tone={n.confidence === "estimate" ? "estimate" : TONE[n.confidence]}>
+            {t.t(`confidence.${n.confidence}` as MessageKey)}
+          </Badge>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** How a number was made: its rule, the parameters it rests on, and the numbers under it. */
+function ExplainBody({ n, sources }: { n: ExplainNode; sources: SourceIndex }) {
+  const { t } = useApp();
+  return (
+    <div className="explain__body">
+      <p className="sp-muted">{explainText(t, `explain.${n.id}.how`, n.formula)}</p>
+      {n.params && n.params.length > 0 ? (
+        <ul className="plain-list explain__params" aria-label={t.t("explain.params")}>
+          {dedupe(n.params).map((pv) => (
+            <li key={`${pv.family}-${pv.validFrom}`} className="sp-cluster">
+              <span>{familyLabel(t, pv.family)}</span>
+              <span className="sp-muted validity">
+                {t.t("settings.fromDate", { date: t.date(`${pv.validFrom}T12:00:00Z`) })}
+              </span>
+              {pv.sources.slice(0, 2).map((src) => {
+                const known = sources[src];
+                const url = known?.url ?? (/^https?:\/\//.test(src) ? src : undefined);
+                const title = known?.title ?? src;
+                return url ? (
+                  <a key={src} href={url} target="_blank" rel="noreferrer" lang="en" dir="ltr">
+                    {title}
+                  </a>
+                ) : (
+                  <span key={src} className="sp-muted" lang="en" dir="ltr">
+                    {title}
+                  </span>
+                );
+              })}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {n.children && n.children.length > 0 ? (
+        <ul className="explain__children">
+          {n.children.map((c) => (
+            <li key={c.id}>
+              <ExplainHead n={c} />
+              <ExplainBody n={c} sources={sources} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
 }

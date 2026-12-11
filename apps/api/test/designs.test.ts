@@ -109,6 +109,17 @@ describe("designs", () => {
     );
     expect(full.result.location.lat).toBeCloseTo(31.77, 1); // Jerusalem, from the site's locality
     expect(full.customerName).toBe("ישיבה בדויה");
+    // "why this number?" (CALC-21): the energy and the economics, the profile-based load marked an estimate
+    const explain = full.result.explain;
+    expect(explain.children.map((n: { id: string }) => n.id)).toEqual([
+      "pv1",
+      "load",
+      "selfConsumption1",
+      "billSavings1",
+      "npvEquity",
+    ]);
+    expect(explain.children[1].confidence).toBe("estimate");
+    expect(explain.children[4].value).toBeCloseTo(d.summary.npvIls, 6);
   });
 
   it("adds a battery with the company's storage assumptions and a Shabbat reserve", async () => {

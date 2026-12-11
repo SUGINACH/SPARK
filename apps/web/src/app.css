@@ -785,3 +785,44 @@
   gap: var(--sp-space-3);
   margin-block-start: var(--sp-space-3);
 }
+
+/* "why these numbers" on a design (CALC-21) */
+.explain {
+  display: grid;
+  gap: var(--sp-space-2);
+}
+.explain__top {
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius-panel);
+  background: var(--sp-surface);
+  padding: var(--sp-space-2) var(--sp-space-4);
+}
+.explain__top > summary {
+  cursor: pointer;
+  min-block-size: var(--sp-target);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-space-2);
+}
+.explain__label {
+  font-weight: 600;
+}
+.explain__body > p {
+  margin-block: var(--sp-space-1) var(--sp-space-2);
+}
+.explain__children {
+  list-style: none;
+  margin: 0;
+  padding-inline-start: var(--sp-space-5);
+  border-inline-start: 2px solid var(--sp-line);
+  display: grid;
+  gap: var(--sp-space-3);
+}
+.explain__children .explain__label {
+  font-weight: 500;
+}
+.explain__params {
+  margin-block-end: var(--sp-space-2);
+  font-size: var(--sp-step--1);
+}
