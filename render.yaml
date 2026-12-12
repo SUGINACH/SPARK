@@ -6,6 +6,8 @@ services:
     name: spark
     runtime: docker
     plan: free
+    # next to the database (Neon: AWS Europe Central 1, Frankfurt); each request makes several queries
+    region: frankfurt
     branch: spark-rebuild
     dockerfilePath: ./deploy/render/Dockerfile
     dockerContext: .

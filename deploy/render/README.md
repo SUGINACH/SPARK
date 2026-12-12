@@ -13,7 +13,8 @@
 
 ## 1. בסיס הנתונים (Neon)
 
-1. נרשמים ב-neon.com (אפשר עם חשבון GitHub) ויוצרים פרויקט. אזור קרוב: AWS Europe (Frankfurt).
+1. נרשמים ב-neon.com (אפשר עם חשבון GitHub) ויוצרים פרויקט: ספק AWS, אזור AWS Europe Central 1 (Frankfurt), שבו
+   נמצא גם השירות ב-Render. Neon Auth נשאר כבוי, כי הכניסה היא דרך Google.
 2. בחלון Connect מכבים את Connection pooling ומעתיקים את ה-Connection string. הוא מתחיל ב-`postgresql://` ומסתיים
    ב-`sslmode=require`.
 
