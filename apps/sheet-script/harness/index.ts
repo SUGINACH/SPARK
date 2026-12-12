@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
@@ -11,7 +12,9 @@ import vm from "node:vm";
  * properties, a script lock, HMAC and base64 as Apps Script returns them (signed bytes), and a clock.
  */
 
-export const CODE_PATH = fileURLToPath(new URL("../Code.gs", import.meta.url));
+// (a browser-like test environment gives no file: URL for the module, but still its folder)
+const here = import.meta.dirname ?? dirname(fileURLToPath(import.meta.url));
+export const CODE_PATH = join(here, "..", "Code.gs");
 
 /** A formula that a bare "=..." string turned into (the script must never produce one). */
 export interface Formula {

@@ -38,6 +38,7 @@ export function ConnectPage() {
 
   return (
     <main className="fa-main fa-connect">
+      <img className="fa-logo" src="./icon-192.png" alt="" width={96} height={96} />
       <h1>{t.t("field.connect.title")}</h1>
       <p className="sp-muted">{t.t("field.connect.lead")}</p>
       <form className="sp-form" onSubmit={submit} noValidate>

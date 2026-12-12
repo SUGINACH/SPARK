@@ -243,3 +243,7 @@ a.fa-card:active {
 .fa-main .sp-form > .sp-button {
   inline-size: 100%;
 }
+
+.fa-logo {
+  justify-self: center;
+}
