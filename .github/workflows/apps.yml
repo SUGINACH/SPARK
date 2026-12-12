@@ -1,0 +1,54 @@
+name: Apps
+
+# Installable apps for personal use: the Windows installer (apps/desktop) and, from Phase 5d, the
+# Android field app (apps/mobile). Unsigned: Windows SmartScreen asks once, and the APK installs with
+# "unknown sources". The files are in the run's Artifacts.
+on:
+  push:
+    branches: [spark-rebuild]
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/apps.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @spark/web build
+      - run: pnpm --filter @spark/desktop build
+      - name: Install the app's packages
+        working-directory: apps/desktop/app
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Smoke test of the assembled app (server, web app, background job)
+        working-directory: apps/desktop
+        run: node scripts/smoke.mjs
+      - name: Build the installer
+        working-directory: apps/desktop
+        run: npx --yes electron-builder@26.18.0 --win nsis --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPARK-Windows
+          path: apps/desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 30

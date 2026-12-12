@@ -25,3 +25,7 @@ test-results/
 playwright-report/
 # the design system's built catalog (F-01)
 storybook-static/
+
+# the Windows app's assembled folder and installers (apps/desktop/build.mjs, electron-builder)
+apps/desktop/app/
+apps/desktop/release/

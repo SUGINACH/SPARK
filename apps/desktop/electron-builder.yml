@@ -1,0 +1,29 @@
+# SPARK for Windows: an installer built from app/ (see build.mjs). Run on Windows (GitHub Actions):
+#   npx electron-builder@26.18.0 --win nsis --x64 --publish never
+appId: io.spark.desktop
+productName: SPARK
+copyright: SPARK
+electronVersion: 45.7.0
+directories:
+  app: app
+  output: release
+  buildResources: build
+# no archive: the database library, the fonts and the job worker are read from plain files
+asar: false
+npmRebuild: false
+files:
+  - "**/*"
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: SPARK-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: SPARK
+  # the data stays when the app is removed: customers and projects are not deleted by an uninstall
+  deleteAppDataOnUninstall: false

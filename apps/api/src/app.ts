@@ -42,6 +42,7 @@ import type { Mailer } from "./email/mailer";
 import { JobRunner } from "./jobs/runner";
 import type { SheetsOptions } from "./modules/sheets/client";
 import { registerSheetRoutes } from "./modules/sheets/routes";
+import { serveWebApp } from "./desktop/static";
 
 export interface AppOptions {
   database: Database;
@@ -61,6 +62,11 @@ export interface AppOptions {
   signIn?: SignInOptions | null;
   /** Google Sheets sync (the key that seals tokens); off by default. */
   sheets?: SheetsOptions | null;
+  /**
+   * The web app's built files, served from the same address with the API under /api (the Windows app,
+   * which has no web server in front of the API). Unset: the API alone.
+   */
+  webDir?: string;
   /**
    * For the tests: a check of every answer against the API's own document (E-01), given that document. It
    * runs after the answer is serialised, so it sees exactly what a client would get.
@@ -95,6 +101,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
     bodyLimit: 1024 * 1024,
     trustProxy: options.trustProxy ?? false,
+    // with the web app on the same address, the web app's calls to /api/... reach the API's own paths
+    ...(options.webDir
+      ? { rewriteUrl: (req: { url?: string }) => (req.url ?? "/").replace(/^\/api(?=\/)/, "") }
+      : {}),
   });
 
   await app.register(helmet, { contentSecurityPolicy: false });
@@ -200,6 +210,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerCatalogImportRoutes(app, deps, registry);
   registerImageRoutes(app, deps, registry);
   registerSheetRoutes(app, deps, registry);
+  if (options.webDir) serveWebApp(app, options.webDir);
   registerSizingRoutes(app, deps, registry);
   registerTemplateRoutes(app, deps, registry);
   registerPrivacyRoutes(app, deps, registry);

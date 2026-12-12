@@ -142,9 +142,19 @@ function useSignOut(): () => void {
   };
 }
 
+/** The Windows app signs its one owner in by itself (apps/desktop): there is nobody to sign out. */
+function inDesktopApp(): boolean {
+  try {
+    return sessionStorage.getItem("spark.desktop") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function Shell() {
   const { t } = useApp();
   const signOut = useSignOut();
+  const desktop = inDesktopApp();
   useSearchShortcut();
   const logo = useCompanyTheme();
   return (
@@ -179,9 +189,11 @@ export function Shell() {
           <span>{t.t("search.open")}</span>
         </Link>
         <CompanySwitch />
-        <button type="button" className="sp-button sp-button--quiet" onClick={signOut}>
-          {t.t("nav.signOut")}
-        </button>
+        {desktop ? null : (
+          <button type="button" className="sp-button sp-button--quiet" onClick={signOut}>
+            {t.t("nav.signOut")}
+          </button>
+        )}
       </header>
       <main id="main" className="app-main" tabIndex={-1}>
         <Outlet />
