@@ -31,6 +31,14 @@ export const Config = z
       .string()
       .refine((v) => Buffer.from(v, "base64").length === 32, "SHEETS_TOKEN_KEY must be 32 bytes in base64")
       .optional(),
+    /** The built web app (apps/web/dist) to serve from this process, for one service that is both (Render). */
+    WEB_DIR: z.string().min(1).optional(),
+    /**
+     * A first company for a new database without a shell to run create-company (Render): created at start-up
+     * when the database has no company, and its owner's invitation link is written to the log once.
+     */
+    BOOTSTRAP_COMPANY_NAME: z.string().trim().min(1).max(200).optional(),
+    BOOTSTRAP_OWNER_EMAIL: z.email().optional(),
     /** Chromium for proposal PDFs; empty → the browser installed by `playwright install chromium`. */
     PDF_CHROME_PATH: z.string().optional(),
     /** "false" turns PDF rendering off (PDF endpoints answer 503). */
@@ -125,7 +133,8 @@ export const oidcAudiences = (c: Config): string[] =>
     .filter(Boolean);
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = Config.safeParse(env);
+  // on Render the service's own address is known without being typed in
+  const parsed = Config.safeParse({ ...env, PUBLIC_APP_URL: env.PUBLIC_APP_URL || env.RENDER_EXTERNAL_URL });
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `- ${i.path.join(".")}: ${i.message}`);
     throw new Error(`Invalid configuration:\n${lines.join("\n")}`);

@@ -1,0 +1,45 @@
+# SPARK on Render (free plan): one web service, built from this repository with deploy/render/Dockerfile.
+# The database is outside Render (Neon's free plan does not expire); sign-in is through Google.
+# Step by step: deploy/render/README.md
+services:
+  - type: web
+    name: spark
+    runtime: docker
+    plan: free
+    branch: spark-rebuild
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # PostgreSQL connection string (Neon: Connection string, with sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: DB_ASSUME_ROLE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: AUTH_MODE
+        value: oidc
+      - key: OIDC_ISSUER
+        value: https://accounts.google.com
+      - key: OIDC_JWKS_URL
+        value: https://www.googleapis.com/oauth2/v3/certs
+      # Google Cloud: OAuth client of type "Web application"
+      - key: OIDC_CLIENT_ID
+        sync: false
+      - key: OIDC_CLIENT_SECRET
+        sync: false
+      # the first company and the email its owner signs in with (Google)
+      - key: BOOTSTRAP_COMPANY_NAME
+        sync: false
+      - key: BOOTSTRAP_OWNER_EMAIL
+        sync: false
+      - key: SHEETS_TOKEN_KEY
+        generateValue: true
+      # 512 MB of memory: one PDF at a time
+      - key: PDF_CONCURRENCY
+        value: "1"
