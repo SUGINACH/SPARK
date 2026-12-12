@@ -6124,6 +6124,32 @@
         "paybackYears"
       ]
     },
+    "SignedIn": {
+      "type": "object",
+      "properties": {
+        "idToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "expiresAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "idToken",
+        "refreshToken",
+        "expiresAt"
+      ]
+    },
     "SiteDto": {
       "type": "object",
       "properties": {
@@ -7026,6 +7052,55 @@
         "items"
       ]
     },
+    "get /v1/auth/config": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "dev"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "oidc"
+            },
+            "authorizationEndpoint": {
+              "type": "string"
+            },
+            "endSessionEndpoint": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "clientId": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode",
+            "authorizationEndpoint",
+            "endSessionEndpoint",
+            "clientId",
+            "scope"
+          ]
+        }
+      ]
+    },
     "get /v1/catalog/items": {
       "$ref": "#/components/schemas/CatalogPage"
     },
@@ -7771,6 +7846,12 @@
     },
     "post /v1/analysis/meter-file": {
       "$ref": "#/components/schemas/MeterFileAnalysis"
+    },
+    "post /v1/auth/refresh": {
+      "$ref": "#/components/schemas/SignedIn"
+    },
+    "post /v1/auth/token": {
+      "$ref": "#/components/schemas/SignedIn"
     },
     "post /v1/catalog/import": {
       "$ref": "#/components/schemas/CatalogImportReport"

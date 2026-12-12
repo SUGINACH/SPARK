@@ -33,7 +33,7 @@ docker compose run --rm seed               # prints a company id and a dev token
 
 | נושא | מצב |
 |---|---|
-| כניסה | ספק זהות (OIDC) של החברה, ADR-0008. השרת כבר מאמת אסימוני OIDC (`AUTH_MODE=oidc`, `OIDC_ISSUER`, `OIDC_AUDIENCE`); חסר מסך כניסה מול הספק |
+| כניסה | ספק זהות (OIDC) של החברה, ADR-0008. הכניסה מוכנה לכל ספק תקני (`AUTH_MODE=oidc`). חסרים הספק עצמו והרישום של האפליקציה בו (`docs/guide/admin.md`) |
 | תשתית | חשבון ענן ואזור (ברירת מחדל מומלצת: AWS il-central-1), PostgreSQL מנוהל עם גיבויים, TLS, וניהול סודות |
 | תפעול | ניטור, התראות ויעדי שירות (H-06), ונוהל שחזור (H-05) |
 

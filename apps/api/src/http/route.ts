@@ -1,3 +1,4 @@
+import type { SignInOptions } from "../modules/auth/routes";
 import { hasPermission, Role, type Permission } from "@spark/domain";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -30,6 +31,8 @@ export interface AppDeps {
   jobs: JobRunner;
   /** Outgoing email (B-10); null when the deployment sends none. */
   mailer: Mailer | null;
+  /** The web app's sign-in through the identity provider (F-02); null in dev mode. */
+  signIn: SignInOptions | null;
 }
 
 export interface HandlerContext<B, Q, P> {

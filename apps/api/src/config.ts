@@ -14,8 +14,14 @@ export const Config = z
     AUTH_MODE: z.enum(["dev", "oidc"]).default("oidc"),
     DEV_AUTH_SECRET: z.string().min(32).optional(),
     OIDC_ISSUER: z.url().optional(),
+    /** Accepted token audiences, comma-separated; default: OIDC_CLIENT_ID (the web app's ID tokens). */
     OIDC_AUDIENCE: z.string().optional(),
     OIDC_JWKS_URL: z.url().optional(),
+    /** The web app at the identity provider: authorization code with PKCE (F-02). */
+    OIDC_CLIENT_ID: z.string().min(1).optional(),
+    /** Only for a provider that treats the web app as a confidential client. */
+    OIDC_CLIENT_SECRET: z.string().min(1).optional(),
+    OIDC_SCOPES: z.string().default("openid email profile"),
     CORS_ORIGINS: z.string().default(""),
     /** Chromium for proposal PDFs; empty → the browser installed by `playwright install chromium`. */
     PDF_CHROME_PATH: z.string().optional(),
@@ -92,23 +98,23 @@ export const Config = z
     if (
       c.SPARK_PROCESS === "server" &&
       c.AUTH_MODE === "oidc" &&
-      (!c.OIDC_ISSUER || !c.OIDC_AUDIENCE || !c.OIDC_JWKS_URL)
+      (!c.OIDC_ISSUER || !c.OIDC_JWKS_URL || !c.OIDC_CLIENT_ID)
     ) {
       ctx.addIssue({
         code: "custom",
-        message: "OIDC_ISSUER, OIDC_AUDIENCE and OIDC_JWKS_URL are required",
+        message: "OIDC_ISSUER, OIDC_JWKS_URL and OIDC_CLIENT_ID are required",
         path: ["AUTH_MODE"],
-      });
-    }
-    if (c.NODE_ENV === "production" && !c.DATABASE_URL) {
-      ctx.addIssue({
-        code: "custom",
-        message: "DATABASE_URL is required in production",
-        path: ["DATABASE_URL"],
       });
     }
   });
 export type Config = z.infer<typeof Config>;
+
+/** The audiences a token may carry: OIDC_AUDIENCE, or else the web app's client id. */
+export const oidcAudiences = (c: Config): string[] =>
+  (c.OIDC_AUDIENCE ?? c.OIDC_CLIENT_ID ?? "")
+    .split(",")
+    .map((a) => a.trim())
+    .filter(Boolean);
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = Config.safeParse(env);

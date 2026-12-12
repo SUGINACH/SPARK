@@ -4,7 +4,7 @@ import { ToastProvider } from "@spark/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router";
 import { Shell } from "./layout";
 import { AppProvider, useApp } from "./lib/context";
 import { HomePage } from "./pages/home";
@@ -12,12 +12,23 @@ import { LoginPage } from "./pages/login";
 
 function RequireSession({ children }: { children: ReactNode }) {
   const { session } = useApp();
-  // a session without a company (signed in to accept an invitation) does not open the workspace
-  return session?.tenantId ? children : <Navigate to="/login" replace />;
+  const location = useLocation();
+  // a session without a company (signed in to accept an invitation) does not open the workspace; after
+  // signing in, the person comes back to the screen they asked for
+  return session?.tenantId ? (
+    children
+  ) : (
+    <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
+  );
 }
 
 const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
+  // back from the identity provider (F-02)
+  {
+    path: "/auth/callback",
+    lazy: async () => ({ Component: (await import("./pages/auth-callback")).AuthCallbackPage }),
+  },
   // the customer portal: no sign-in, the link token is the key
   { path: "/p/:token", lazy: async () => ({ Component: (await import("./pages/portal")).PortalPage }) },
   // the accessibility statement, reached from a customer's link (F-13)

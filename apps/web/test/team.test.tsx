@@ -160,7 +160,9 @@ describe("joining by invitation", () => {
               alreadyMember: false,
             },
           }
-        : { body: preview },
+        : c.url === "/api/v1/auth/config"
+          ? { body: { mode: "dev" } }
+          : { body: preview },
     );
     const { router } = renderRoutes(
       [
@@ -170,12 +172,13 @@ describe("joining by invitation", () => {
       `/invite/${"I".repeat(43)}`,
     );
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("אסימון כניסה"), "identity-token");
+    await user.type(await screen.findByLabelText("אסימון כניסה"), "identity-token");
     await user.click(screen.getByRole("button", { name: "כניסה" }));
     await screen.findByText(/חברה לדוגמה מזמינה אותך להצטרף בתפקיד: מהנדס/);
     // before joining there is no company to name in the request
-    expect(calls[0]!.headers["x-tenant-id"]).toBeUndefined();
-    expect(calls[0]!.headers.authorization).toBe("Bearer identity-token");
+    const previewCall = calls.find((c) => c.url.endsWith("/preview"))!;
+    expect(previewCall.headers["x-tenant-id"]).toBeUndefined();
+    expect(previewCall.headers.authorization).toBe("Bearer identity-token");
     await user.click(screen.getByRole("button", { name: "הצטרפות" }));
     await screen.findByText("הבית");
     expect(router.state.location.pathname).toBe("/");

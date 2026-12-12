@@ -14,6 +14,7 @@ import {
   IconSun,
 } from "./components/icons";
 import { useApp } from "./lib/context";
+import { endSessionUrl, rememberCompany } from "./lib/oidc";
 
 const NAV: { to: string; label: MessageKey; icon: () => React.JSX.Element; end?: boolean }[] = [
   { to: "/", label: "nav.home", icon: IconHome, end: true },
@@ -71,7 +72,8 @@ function CompanySwitch() {
         className="sp-input"
         value={session.tenantId}
         onChange={(e) => {
-          signIn({ token: session.token, tenantId: e.target.value });
+          signIn({ ...session, tenantId: e.target.value });
+          rememberCompany(e.target.value);
           // nothing cached for one company may show in another
           qc.clear();
           navigate("/");
@@ -123,8 +125,26 @@ function useCompanyTheme(): string | null {
   return settings.data?.branding.logoDataUrl ?? null;
 }
 
+/**
+ * Sign out here, and at the identity provider too when the person signed in through it (F-02), so the next
+ * person at this computer has to sign in again.
+ */
+function useSignOut(): () => void {
+  const { api, session, signOut } = useApp();
+  const qc = useQueryClient();
+  const config = useQuery({ queryKey: ["auth-config"], queryFn: api.auth.config, staleTime: Infinity });
+  return () => {
+    const idToken = session?.provider === "oidc" ? session.token : undefined;
+    signOut();
+    qc.clear();
+    const there = config.data?.mode === "oidc" && idToken ? endSessionUrl(config.data, idToken) : null;
+    if (there) window.location.assign(there);
+  };
+}
+
 export function Shell() {
-  const { t, signOut } = useApp();
+  const { t } = useApp();
+  const signOut = useSignOut();
   useSearchShortcut();
   const logo = useCompanyTheme();
   return (

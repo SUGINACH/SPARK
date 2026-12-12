@@ -13,6 +13,7 @@ import { RouteRegistry, routeFactory, type AppDeps } from "./http/route";
 import { buildOpenApi } from "./http/openapi";
 import { endRequestSpan, traceIds } from "./telemetry";
 import { registerAuditRoutes } from "./modules/audit/routes";
+import { registerAuthRoutes, type SignInOptions } from "./modules/auth/routes";
 import { registerCustomerRoutes } from "./modules/customers/routes";
 import { registerDesignRoutes } from "./modules/designs/routes";
 import { registerEngineRoutes } from "./modules/engine/routes";
@@ -53,6 +54,8 @@ export interface AppOptions {
   jobs?: JobRunner;
   /** Outgoing email (B-10); none by default. */
   mailer?: Mailer | null;
+  /** The web app's sign-in through the identity provider (F-02); none (dev mode) by default. */
+  signIn?: SignInOptions | null;
   /**
    * For the tests: a check of every answer against the API's own document (E-01), given that document. It
    * runs after the answer is serialised, so it sees exactly what a client would get.
@@ -149,6 +152,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     pdf: options.pdf ?? null,
     jobs: options.jobs ?? new JobRunner(options.database),
     mailer: options.mailer ?? null,
+    signIn: options.signIn ?? null,
   };
   app.addHook("onClose", async () => {
     await deps.jobs.close();
@@ -168,6 +172,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }),
   );
 
+  registerAuthRoutes(app, deps, registry);
   registerCustomerRoutes(app, deps, registry);
   registerProjectRoutes(app, deps, registry);
   registerAuditRoutes(app, deps, registry);

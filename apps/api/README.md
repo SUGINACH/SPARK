@@ -63,7 +63,11 @@ TEST_PG_ADMIN_URL="$ADMIN_URL" pnpm --filter @spark/api exec tsx scripts/load-te
 | `DB_ASSUME_ROLE` | `true` כשמתחברים בתפקיד מורשה ויש לעבור ל-`app_user` בכל טרנזקציה |
 | `RUN_MIGRATIONS` | הרצת מיגרציות בהפעלה. מומלץ: `pnpm --filter @spark/api migrate` בתפקיד הבעלים |
 | `AUTH_MODE` | `oidc` (ברירת מחדל) או `dev` |
-| `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | אימות אסימוני ספק הזהות |
+| `OIDC_ISSUER`, `OIDC_JWKS_URL` | ספק הזהות: המנפיק והמפתחות שבהם השרת מאמת אסימונים |
+| `OIDC_CLIENT_ID` | הלקוח של אפליקציית הרשת אצל הספק (קוד הרשאה עם PKCE). חובה ב-`AUTH_MODE=oidc` |
+| `OIDC_AUDIENCE` | קהלים שהשרת מקבל, מופרדים בפסיקים. ברירת מחדל: `OIDC_CLIENT_ID`, כלומר אסימוני הזהות של אפליקציית הרשת. אפשר להוסיף קהל של API, לאינטגרציות |
+| `OIDC_CLIENT_SECRET` | רק לספק שדורש לקוח חסוי גם לאפליקציה בדפדפן |
+| `OIDC_SCOPES` | ברירת מחדל `openid email profile`. בספקים שנותנים אסימון רענון רק כשמבקשים, מוסיפים `offline_access` |
 | `CORS_ORIGINS` | רשימת מקורות מורשים, מופרדת בפסיקים |
 | `PDF_ENABLED` | `false` מכבה הפקת PDF (נקודות ה-PDF מחזירות 503) |
 | `PDF_CHROME_PATH` | נתיב ל-Chromium להפקת PDF. ריק: הדפדפן שהותקן ב-`playwright install chromium` |

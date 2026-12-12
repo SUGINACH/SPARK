@@ -41,7 +41,12 @@ export function devVerifier(secret: string): TokenVerifier {
   };
 }
 
-export function oidcVerifier(options: { issuer: string; audience: string; jwksUrl: string }): TokenVerifier {
+export function oidcVerifier(options: {
+  issuer: string;
+  /** One audience, or several (the web app's ID tokens and an API's access tokens). */
+  audience: string | string[];
+  jwksUrl: string;
+}): TokenVerifier {
   const jwks = createRemoteJWKSet(new URL(options.jwksUrl));
   return {
     async verify(token) {

@@ -2,7 +2,7 @@ import { buildApp } from "./app";
 import { mailerFrom, startBackground } from "./background";
 import { JobRunner } from "./jobs/runner";
 import { devVerifier, oidcVerifier } from "./auth/tokens";
-import { loadConfig } from "./config";
+import { loadConfig, oidcAudiences } from "./config";
 import { migrate, type Database } from "./db/database";
 import { openPostgres } from "./db/postgres";
 import { chromiumPdf } from "./modules/proposals/pdf";
@@ -34,9 +34,20 @@ async function main(): Promise<void> {
       ? devVerifier(config.DEV_AUTH_SECRET!)
       : oidcVerifier({
           issuer: config.OIDC_ISSUER!,
-          audience: config.OIDC_AUDIENCE!,
+          audience: oidcAudiences(config),
           jwksUrl: config.OIDC_JWKS_URL!,
         });
+  // the web app's sign-in through the provider; in dev mode the sign-in screen takes a dev token
+  const signIn =
+    config.AUTH_MODE === "oidc"
+      ? {
+          issuer: config.OIDC_ISSUER!,
+          clientId: config.OIDC_CLIENT_ID!,
+          scope: config.OIDC_SCOPES,
+          ...(config.OIDC_CLIENT_SECRET ? { clientSecret: config.OIDC_CLIENT_SECRET } : {}),
+          ...(config.PUBLIC_APP_URL ? { appUrl: config.PUBLIC_APP_URL } : {}),
+        }
+      : null;
   const mailer = mailerFrom(config);
   const jobs = new JobRunner(database, {
     runsJobs: config.JOBS_MODE === "inline",
@@ -45,6 +56,7 @@ async function main(): Promise<void> {
   const app = await buildApp({
     database,
     verifier,
+    signIn,
     mailer,
     jobs,
     pdf:

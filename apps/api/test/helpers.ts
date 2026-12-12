@@ -1,11 +1,12 @@
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
 import type { JobRunner } from "../src/jobs/runner";
 import { buildApp } from "../src/app";
-import { devVerifier, mintDevToken, type Identity } from "../src/auth/tokens";
+import { devVerifier, mintDevToken, type Identity, type TokenVerifier } from "../src/auth/tokens";
 import { migrate, type Database } from "../src/db/database";
 import { randomUUID } from "node:crypto";
 import { openPglite } from "../src/db/pglite";
 import { openPostgres } from "../src/db/postgres";
+import type { SignInOptions } from "../src/modules/auth/routes";
 import type { PdfRenderer } from "../src/modules/proposals/pdf";
 import type { Mailer } from "../src/email/mailer";
 import { responseContract } from "./contract";
@@ -74,12 +75,27 @@ async function openDatabases(): Promise<{ database: Database; admin: Database; d
   };
 }
 
+/** The tests' own dev tokens, and the identity provider's: the first that accepts the token wins. */
+function eitherVerifier(first: TokenVerifier, second: TokenVerifier): TokenVerifier {
+  return {
+    async verify(token) {
+      try {
+        return await first.verify(token);
+      } catch {
+        return second.verify(token);
+      }
+    },
+  };
+}
+
 export async function createTestEnv(
   options: {
     pdf?: PdfRenderer | null;
     mailer?: Mailer | null;
     /** The job runner of the API process; default: one that runs jobs itself (JOBS_MODE=inline). */
     jobs?: (database: Database) => JobRunner;
+    /** Sign-in through an identity provider (F-02), and a verifier for its tokens next to the dev one. */
+    signIn?: { options: SignInOptions; verifier: TokenVerifier };
   } = {},
 ): Promise<TestEnv> {
   const { database, admin, drop } = await openDatabases();
@@ -108,7 +124,10 @@ export async function createTestEnv(
 
   const app = await buildApp({
     database,
-    verifier: devVerifier(SECRET),
+    verifier: options.signIn
+      ? eitherVerifier(devVerifier(SECRET), options.signIn.verifier)
+      : devVerifier(SECRET),
+    ...(options.signIn ? { signIn: options.signIn.options } : {}),
     rateLimitPerMinute: 10_000,
     pdf: options.pdf ?? null,
     mailer: options.mailer ?? null,

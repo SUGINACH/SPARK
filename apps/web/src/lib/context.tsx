@@ -1,6 +1,15 @@
 import { ApiError, createApiClient, type ApiClient, type Session } from "@spark/api-client";
 import { createTranslator, type MessageKey, type Translator } from "@spark/i18n";
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 /**
  * App-wide context: the session (token + company), the API client and the translator.
@@ -10,10 +19,21 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 
 const STORAGE_KEY = "spark.session";
 
-function readStored(): Session | null {
+/** The session, and when it came from the identity provider, what renews it before it expires (F-02). */
+export interface WebSession extends Session {
+  /** "oidc" when signed in through the company's identity provider (and signed out there too). */
+  provider?: "oidc";
+  refreshToken?: string | null;
+  expiresAt?: string | null;
+}
+
+/** Renew a minute before the ID token expires. */
+const RENEW_BEFORE_MS = 60_000;
+
+function readStored(): WebSession | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as Session;
+    if (raw) return JSON.parse(raw) as WebSession;
   } catch {
     /* storage unavailable */
   }
@@ -22,7 +42,7 @@ function readStored(): Session | null {
   return token && tenantId ? { token, tenantId } : null;
 }
 
-function writeStored(s: Session | null): void {
+function writeStored(s: WebSession | null): void {
   try {
     if (s) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s));
     else sessionStorage.removeItem(STORAGE_KEY);
@@ -32,8 +52,8 @@ function writeStored(s: Session | null): void {
 }
 
 interface AppContextValue {
-  session: Session | null;
-  signIn(s: Session): void;
+  session: WebSession | null;
+  signIn(s: WebSession): void;
   signOut(): void;
   api: ApiClient;
   t: Translator;
@@ -42,15 +62,15 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children, apiBaseUrl = "/api" }: { children: ReactNode; apiBaseUrl?: string }) {
-  const [session, setSession] = useState<Session | null>(() => readStored());
+  const [session, setSession] = useState<WebSession | null>(() => readStored());
   const t = useMemo(() => createTranslator("he"), []);
   // The client reads the session through a ref, so a call made right after signIn already carries it.
-  const sessionRef = useRef<Session | null>(session);
+  const sessionRef = useRef<WebSession | null>(session);
   const api = useMemo(
     () => createApiClient({ baseUrl: apiBaseUrl, session: () => sessionRef.current }),
     [apiBaseUrl],
   );
-  const signIn = useCallback((s: Session) => {
+  const signIn = useCallback((s: WebSession) => {
     sessionRef.current = s;
     writeStored(s);
     setSession(s);
@@ -60,6 +80,30 @@ export function AppProvider({ children, apiBaseUrl = "/api" }: { children: React
     writeStored(null);
     setSession(null);
   }, []);
+  // A session from the identity provider renews its ID token before it expires; if it cannot, the person
+  // signs in again (the screens send them to the sign-in page).
+  useEffect(() => {
+    const refreshToken = session?.refreshToken;
+    if (!session || !refreshToken || !session.expiresAt) return;
+    const due = Date.parse(session.expiresAt) - Date.now() - RENEW_BEFORE_MS;
+    const timer = setTimeout(
+      () => {
+        api.auth
+          .refresh(refreshToken)
+          .then((r) =>
+            signIn({
+              ...session,
+              token: r.idToken,
+              refreshToken: r.refreshToken ?? refreshToken,
+              expiresAt: r.expiresAt,
+            }),
+          )
+          .catch(() => signOut());
+      },
+      Math.min(Math.max(0, due), 2 ** 31 - 1),
+    );
+    return () => clearTimeout(timer);
+  }, [session, api, signIn, signOut]);
   const value = useMemo(() => ({ session, signIn, signOut, api, t }), [session, signIn, signOut, api, t]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

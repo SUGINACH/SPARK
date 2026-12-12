@@ -68,6 +68,25 @@ export interface Session {
   tenantId: string;
 }
 
+/** How the web app signs in (F-02): through the company's identity provider, or with a dev token. */
+export type AuthConfig =
+  | { mode: "dev" }
+  | {
+      mode: "oidc";
+      authorizationEndpoint: string;
+      endSessionEndpoint: string | null;
+      clientId: string;
+      scope: string;
+    };
+
+/** After the provider's code is exchanged: the ID token is the bearer token for the API. */
+export interface SignedIn {
+  idToken: string;
+  /** null when the provider gives none: the person signs in again when the token expires. */
+  refreshToken: string | null;
+  expiresAt: string;
+}
+
 export interface ClientOptions {
   baseUrl: string;
   session: () => Session | null;
@@ -897,6 +916,12 @@ export function createApiClient(options: ClientOptions) {
   };
 
   return {
+    auth: {
+      config: () => request<AuthConfig>("GET", "/v1/auth/config"),
+      token: (input: { code: string; codeVerifier: string; redirectUri: string; nonce: string }) =>
+        request<SignedIn>("POST", "/v1/auth/token", input),
+      refresh: (refreshToken: string) => request<SignedIn>("POST", "/v1/auth/refresh", { refreshToken }),
+    },
     me: () => request<Me>("GET", "/v1/me"),
     /** The companies the signed-in person can work in (no company needs to be chosen yet). */
     companies: () => request<{ items: CompanyChoice[] }>("GET", "/v1/me/companies"),

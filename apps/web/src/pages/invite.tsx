@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { errorMessage, useApp } from "../lib/context";
+import { rememberCompany } from "../lib/oidc";
+import { ProviderSignIn } from "./login";
 
 /**
  * Joining a company by an invitation link (IAM-06). The person signs in first (the company's identity
@@ -16,6 +18,12 @@ export function InvitePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [identityToken, setIdentityToken] = useState("");
+  const config = useQuery({
+    queryKey: ["auth-config"],
+    queryFn: api.auth.config,
+    staleTime: Infinity,
+    retry: 1,
+  });
   const preview = useQuery({
     queryKey: ["invitation", token, session?.token],
     queryFn: () => api.invitations.preview(token),
@@ -25,7 +33,8 @@ export function InvitePage() {
   const join = useMutation({
     mutationFn: () => api.invitations.accept(token),
     onSuccess: (r) => {
-      signIn({ token: session!.token, tenantId: r.tenantId });
+      signIn({ ...session!, tenantId: r.tenantId });
+      rememberCompany(r.tenantId);
       // nothing cached for another company may show in this one
       qc.clear();
       navigate("/");
@@ -43,10 +52,16 @@ export function InvitePage() {
     <main className="app-centered">
       <div className="sp-panel sp-stack">
         <h1>{t.t("invite.title")}</h1>
-        {!session?.token ? (
+        {!session?.token && config.data?.mode === "oidc" ? (
+          <>
+            <p>{t.t("invite.signIn")}</p>
+            <ProviderSignIn config={config.data} returnTo={`/invite/${token}`} />
+          </>
+        ) : null}
+        {!session?.token && config.data?.mode === "dev" ? (
           <form className="sp-form" onSubmit={submitSignIn} noValidate>
             <p>{t.t("invite.signIn")}</p>
-            <p className="sp-muted">{t.t("login.oidcPending")}</p>
+            <p className="sp-muted">{t.t("login.devHelp")}</p>
             <TextField
               label={t.t("login.token")}
               value={identityToken}
