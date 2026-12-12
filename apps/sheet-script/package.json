@@ -1,0 +1,20 @@
+{
+  "name": "@spark/sheet-script",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "The Google Sheets data server (Apps Script) the desktop and field apps sync with, and a test double of the Apps Script services that runs it in Node",
+  "type": "module",
+  "exports": {
+    "./harness": "./harness/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
