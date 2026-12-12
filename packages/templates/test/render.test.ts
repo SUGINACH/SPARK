@@ -123,6 +123,60 @@ describe("proposal templates", () => {
     expect(renderProposal(defaultTemplate("standard")!, sample).html).not.toContain("רכיבים עיקריים");
   });
 
+  it("shows the library's and the components' pictures, and only embedded ones (PRO-05)", () => {
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const template = Template.parse({
+      id: "with-pictures",
+      name: "עם תמונות",
+      sections: [
+        {
+          kind: "image",
+          source: "library",
+          imageId: "6f1c1f43-1111-4b0a-9a51-3b0d5a4d7c01",
+          caption: "אצל {{customer.name}}",
+        },
+        { kind: "image", source: "library", imageId: "6f1c1f43-2222-4b0a-9a51-3b0d5a4d7c02" },
+        { kind: "image", source: "equipment", size: "half" },
+      ],
+    });
+    const data: ProposalData = {
+      ...sample,
+      images: {
+        "6f1c1f43-1111-4b0a-9a51-3b0d5a4d7c01": { dataUrl: png, alt: 'גג "בדוי"' },
+        // a picture from elsewhere, or a kind that can carry script, is never put in the document
+        "6f1c1f43-2222-4b0a-9a51-3b0d5a4d7c02": { dataUrl: "https://example.com/a.png", alt: "x" },
+      },
+      system: {
+        ...sample.system,
+        equipment: [
+          { description: "Maker <PV-550>", quantity: 182, warrantyYears: 25, imageDataUrl: png },
+          {
+            description: "Maker HY-50",
+            quantity: 2,
+            warrantyYears: null,
+            imageDataUrl: "data:image/svg+xml;base64,PHN2Zz4=",
+          },
+          { description: "Maker LV-5", quantity: 4, warrantyYears: 10 },
+        ],
+      },
+    };
+    const { html } = renderProposal(template, data);
+    expect(html).toContain(
+      `<figure class="picture picture--full"><img src="${png}" alt="גג &quot;בדוי&quot;">`,
+    );
+    expect(html).toContain(
+      '<figcaption>אצל <bdi class="mf">ישיבת &quot;הדגמה&quot; &lt;בדויה&gt;</bdi></figcaption>',
+    );
+    expect(html).not.toContain("example.com");
+    expect(html).not.toContain("svg+xml");
+    expect(html.match(/<img /g)).toHaveLength(2);
+    expect(html).toContain('<div class="pictures pictures--half"><figure class="picture">');
+    expect(html).toContain('alt="Maker &lt;PV-550&gt;"');
+    // no pictures at all: the section leaves nothing behind
+    const bare = renderProposal(template, { ...sample, images: {} }).html;
+    expect(bare).not.toContain("<figure");
+  });
+
   it("drops conditional content when it does not apply", () => {
     const noBattery: ProposalData = {
       ...sample,

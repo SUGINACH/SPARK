@@ -14,6 +14,7 @@ import { buildOpenApi } from "./http/openapi";
 import { endRequestSpan, traceIds } from "./telemetry";
 import { registerAuditRoutes } from "./modules/audit/routes";
 import { registerAuthRoutes, type SignInOptions } from "./modules/auth/routes";
+import { registerImageRoutes } from "./modules/images/routes";
 import { registerCustomerRoutes } from "./modules/customers/routes";
 import { registerDesignRoutes } from "./modules/designs/routes";
 import { registerEngineRoutes } from "./modules/engine/routes";
@@ -192,6 +193,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerExportRoutes(app, deps, registry);
   registerCatalogRoutes(app, deps, registry);
   registerCatalogImportRoutes(app, deps, registry);
+  registerImageRoutes(app, deps, registry);
   registerSizingRoutes(app, deps, registry);
   registerTemplateRoutes(app, deps, registry);
   registerPrivacyRoutes(app, deps, registry);

@@ -17,6 +17,7 @@ import { audit } from "../../audit/audit";
 import type { Tx } from "../../db/database";
 import { catalogItems, priceLists, prices } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
+import { checkImagesExist } from "../images/routes";
 import { IdParams, routeFactory, type AppDeps, type Principal, type RouteRegistry } from "../../http/route";
 import { todayInIsrael } from "../../util/today";
 
@@ -69,6 +70,7 @@ export function itemDto(r: ItemRow) {
     specs,
     rules: r.rules as Record<string, unknown>,
     active: r.active,
+    imageId: r.imageId,
     ...(r.category === "panel" ? { footprintM2: panelFootprintM2(specs as unknown as PanelSpecs) } : {}),
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -132,6 +134,8 @@ function itemValues(body: CatalogItemParsed) {
     specs: body.specs,
     rules: body.rules,
     active: body.active,
+    // left out (an Excel import knows no pictures): the picture stays as it is
+    ...(body.imageId !== undefined ? { imageId: body.imageId } : {}),
   };
 }
 
@@ -216,6 +220,7 @@ export function registerCatalogRoutes(app: FastifyInstance, deps: AppDeps, regis
     },
     async ({ body, principal, req, tx }) =>
       tx(async (t) => {
+        if (body.imageId) await checkImagesExist(t, [body.imageId]);
         let row: ItemRow;
         try {
           [row] = (await t
@@ -249,6 +254,7 @@ export function registerCatalogRoutes(app: FastifyInstance, deps: AppDeps, regis
         if (before.category !== body.category) {
           throw new HttpError(400, "CATEGORY_FIXED", "An item's category cannot change; add a new item.");
         }
+        if (body.imageId) await checkImagesExist(t, [body.imageId]);
         let row: ItemRow;
         try {
           [row] = (await t
@@ -261,7 +267,15 @@ export function registerCatalogRoutes(app: FastifyInstance, deps: AppDeps, regis
           throw e;
         }
         const changes: Record<string, unknown> = {};
-        for (const k of ["manufacturer", "model", "sku", "unit", "capexGroup", "active"] as const) {
+        for (const k of [
+          "manufacturer",
+          "model",
+          "sku",
+          "unit",
+          "capexGroup",
+          "active",
+          "imageId",
+        ] as const) {
           if (before[k] !== row[k]) changes[k] = { from: before[k], to: row[k] };
         }
         for (const k of ["specs", "rules"] as const) {
@@ -316,6 +330,7 @@ export function registerCatalogRoutes(app: FastifyInstance, deps: AppDeps, regis
             specs: src.specs,
             rules: src.rules,
             active: src.active,
+            imageId: src.imageId,
             createdBy: principal.userId,
           })
           .returning();

@@ -19,6 +19,7 @@ const item = (n: number, over: Partial<CatalogItemDto>): CatalogItemDto => ({
   specs: {},
   rules: {},
   active: true,
+  imageId: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
   price: { saleIls: 100 },

@@ -7971,6 +7971,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "inverter";
@@ -8005,6 +8006,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "battery";
@@ -8037,6 +8039,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "mounting";
@@ -8062,6 +8065,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "installation";
@@ -8087,6 +8091,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "protection";
@@ -8112,6 +8117,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "addon";
@@ -8137,6 +8143,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "service";
@@ -8162,6 +8169,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     };
                 };
             };
@@ -8270,6 +8278,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "inverter";
@@ -8304,6 +8313,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "battery";
@@ -8336,6 +8346,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "mounting";
@@ -8361,6 +8372,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "installation";
@@ -8386,6 +8398,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "protection";
@@ -8411,6 +8424,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "addon";
@@ -8436,6 +8450,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     } | {
                         /** @constant */
                         category: "service";
@@ -8461,6 +8476,7 @@ export interface paths {
                         };
                         /** @default true */
                         active?: boolean;
+                        imageId?: string | null;
                     };
                 };
             };
@@ -8944,6 +8960,418 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The company's picture library (without the pictures themselves) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ImageDto"][];
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Add a picture to the library (JPEG, PNG or WebP, up to 1 MB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        base64: string;
+                        thumbnail?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImageDto"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/images/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture itself */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/images/{id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A small preview of the picture */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/images/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a picture (items lose it; refused while a proposal template shows it) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename a picture */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImageDto"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/projects/{id}/sizing": {
@@ -9518,6 +9946,21 @@ export interface paths {
                             kind: "pageBreak";
                             /** @enum {string} */
                             showIf?: "hasBattery" | "hasDiscount" | "holyBackup" | "estimate" | "notEstimate";
+                        } | {
+                            /** @constant */
+                            kind: "image";
+                            /** @enum {string} */
+                            source: "library" | "equipment";
+                            /** Format: uuid */
+                            imageId?: string;
+                            caption?: string;
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            size?: "full" | "half";
+                            /** @enum {string} */
+                            showIf?: "hasBattery" | "hasDiscount" | "holyBackup" | "estimate" | "notEstimate";
                         })[];
                     };
                 };
@@ -9790,6 +10233,21 @@ export interface paths {
                         } | {
                             /** @constant */
                             kind: "pageBreak";
+                            /** @enum {string} */
+                            showIf?: "hasBattery" | "hasDiscount" | "holyBackup" | "estimate" | "notEstimate";
+                        } | {
+                            /** @constant */
+                            kind: "image";
+                            /** @enum {string} */
+                            source: "library" | "equipment";
+                            /** Format: uuid */
+                            imageId?: string;
+                            caption?: string;
+                            /**
+                             * @default full
+                             * @enum {string}
+                             */
+                            size?: "full" | "half";
                             /** @enum {string} */
                             showIf?: "hasBattery" | "hasDiscount" | "holyBackup" | "estimate" | "notEstimate";
                         })[];
@@ -10417,6 +10875,7 @@ export interface components {
             };
             active: boolean;
             footprintM2?: number;
+            imageId: null | string;
             createdAt: string;
             updatedAt: string;
             price: null | components["schemas"]["CatalogPrice"];
@@ -10910,6 +11369,15 @@ export interface components {
                     [key: string]: string;
                 };
             }[];
+        };
+        ImageDto: {
+            id: string;
+            name: string;
+            /** @enum {unknown} */
+            contentType: "image/jpeg" | "image/png" | "image/webp";
+            sizeBytes: number;
+            hasThumbnail: boolean;
+            createdAt: string;
         };
         IntakeFile: {
             id: string;
@@ -11460,6 +11928,17 @@ export interface components {
                 kind: "signature";
                 heading: string;
                 body?: string;
+            } | {
+                /** @enum {unknown} */
+                showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";
+                /** @constant */
+                kind: "image";
+                /** @enum {unknown} */
+                source: "library" | "equipment";
+                imageId?: string;
+                caption?: string;
+                /** @enum {unknown} */
+                size?: "full" | "half";
             } | {
                 /** @enum {unknown} */
                 showIf?: "estimate" | "holyBackup" | "hasBattery" | "hasDiscount" | "notEstimate";

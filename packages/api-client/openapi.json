@@ -555,6 +555,16 @@
           "footprintM2": {
             "type": "number"
           },
+          "imageId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string"
           },
@@ -583,6 +593,7 @@
           "specs",
           "rules",
           "active",
+          "imageId",
           "createdAt",
           "updatedAt",
           "price"
@@ -3009,6 +3020,41 @@
           "windows",
           "requirements",
           "warnings"
+        ]
+      },
+      "ImageDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contentType": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "hasThumbnail": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contentType",
+          "sizeBytes",
+          "hasThumbnail",
+          "createdAt"
         ]
       },
       "IntakeFile": {
@@ -5681,6 +5727,45 @@
                   "required": [
                     "kind",
                     "heading"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "showIf": {
+                      "enum": [
+                        "estimate",
+                        "holyBackup",
+                        "hasBattery",
+                        "hasDiscount",
+                        "notEstimate"
+                      ]
+                    },
+                    "kind": {
+                      "const": "image"
+                    },
+                    "source": {
+                      "enum": [
+                        "library",
+                        "equipment"
+                      ]
+                    },
+                    "imageId": {
+                      "type": "string"
+                    },
+                    "caption": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "enum": [
+                        "full",
+                        "half"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "source"
                   ]
                 },
                 {
@@ -19129,6 +19214,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -19342,6 +19439,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -19554,6 +19663,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -19687,6 +19808,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -19819,6 +19952,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -19951,6 +20096,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -20083,6 +20240,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -20215,6 +20384,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -20475,6 +20656,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -20688,6 +20881,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -20900,6 +21105,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -21033,6 +21250,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -21165,6 +21394,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -21297,6 +21538,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -21429,6 +21682,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -21561,6 +21826,18 @@
                       "active": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "imageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -22016,6 +22293,349 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/images": {
+      "get": {
+        "summary": "The company's picture library (without the pictures themselves)",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "catalog:read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ImageDto"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a picture to the library (JPEG, PNG or WebP, up to 1 MB)",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "catalog:write",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "base64": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 1398110,
+                    "pattern": "^[A-Za-z0-9+/=\\s]+$"
+                  },
+                  "thumbnail": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 87390,
+                    "pattern": "^[A-Za-z0-9+/=]+$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "base64"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/images/{id}/content": {
+      "get": {
+        "summary": "The picture itself",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "catalog:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/images/{id}/thumbnail": {
+      "get": {
+        "summary": "A small preview of the picture",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "catalog:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/images/{id}": {
+      "patch": {
+        "summary": "Rename a picture",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "catalog:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a picture (items lose it; refused while a proposal template shows it)",
+        "tags": [
+          "Catalog"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "catalog:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
           },
           "400": {
             "description": "Invalid request"
@@ -23026,6 +23646,53 @@
                           "required": [
                             "kind"
                           ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "image"
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "library",
+                                "equipment"
+                              ]
+                            },
+                            "imageId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "size": {
+                              "default": "full",
+                              "type": "string",
+                              "enum": [
+                                "full",
+                                "half"
+                              ]
+                            },
+                            "showIf": {
+                              "type": "string",
+                              "enum": [
+                                "hasBattery",
+                                "hasDiscount",
+                                "holyBackup",
+                                "estimate",
+                                "notEstimate"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "source"
+                          ]
                         }
                       ]
                     }
@@ -23483,6 +24150,53 @@
                           },
                           "required": [
                             "kind"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "image"
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "library",
+                                "equipment"
+                              ]
+                            },
+                            "imageId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "caption": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "size": {
+                              "default": "full",
+                              "type": "string",
+                              "enum": [
+                                "full",
+                                "half"
+                              ]
+                            },
+                            "showIf": {
+                              "type": "string",
+                              "enum": [
+                                "hasBattery",
+                                "hasDiscount",
+                                "holyBackup",
+                                "estimate",
+                                "notEstimate"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "source"
                           ]
                         }
                       ]

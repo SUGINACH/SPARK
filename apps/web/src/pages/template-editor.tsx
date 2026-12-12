@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useParams } from "react-router";
 import { DocumentFrame } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
+import { ImageThumb, useImages } from "./catalog-images";
 import { CopyForm, templateName } from "./templates";
 
 /**
@@ -41,10 +42,12 @@ const KINDS: Kind[] = [
   "economics",
   "assumptions",
   "signature",
+  "image",
   "pageBreak",
 ];
 const MAX_HEADING = 200;
 const MAX_TEXT = 10_000;
+const MAX_CAPTION = 500;
 const FIELD = /\{\{\s*([a-zA-Z0-9.]+)\s*\}\}/g;
 
 interface Item {
@@ -52,8 +55,10 @@ interface Item {
   section: TemplateSection;
 }
 
+type ImageSection = Extract<TemplateSection, { kind: "image" }>;
+
 /** The text of a section, field by field (what a person types; data sections have a heading only). */
-function textsOf(s: TemplateSection): { field: "title" | "heading" | "body"; value: string }[] {
+function textsOf(s: TemplateSection): { field: "title" | "heading" | "body" | "caption"; value: string }[] {
   switch (s.kind) {
     case "cover":
     case "header":
@@ -70,6 +75,8 @@ function textsOf(s: TemplateSection): { field: "title" | "heading" | "body"; val
       ];
     case "pageBreak":
       return [];
+    case "image":
+      return [{ field: "caption", value: s.caption ?? "" }];
     default:
       return [{ field: "heading", value: s.heading }];
   }
@@ -99,6 +106,15 @@ function bodyOf(name: string, accent: string, items: Item[]): TemplateBody {
         const { body: _drop, ...rest } = s;
         return rest;
       }
+      if (s.kind === "image") {
+        // an empty caption is left out; a picture belongs only to a library section
+        const { caption, imageId, ...rest } = s;
+        return {
+          ...rest,
+          ...(caption?.trim() ? { caption } : {}),
+          ...(s.source === "library" && imageId ? { imageId } : {}),
+        };
+      }
       return s;
     }),
   };
@@ -121,11 +137,16 @@ function validate(
   else if (name.trim().length > MAX_HEADING) errors.name = t.t("errors.invalid");
   if (!/^#[0-9a-fA-F]{6}$/.test(accent)) errors.accent = t.t("errors.invalid");
   for (const { key, section } of items) {
+    if (section.kind === "image" && section.source === "library" && !section.imageId) {
+      errors[`${key}.imageId`] = t.t("tpl.pictureRequired");
+    }
     for (const { field, value } of textsOf(section)) {
-      const optional = field === "body" || (section.kind === "text" && field === "heading");
+      const optional =
+        field === "body" || field === "caption" || (section.kind === "text" && field === "heading");
       const id = `${key}.${field}`;
+      const max = field === "body" ? MAX_TEXT : field === "caption" ? MAX_CAPTION : MAX_HEADING;
       if (!optional && !value.trim()) errors[id] = t.t("errors.required");
-      else if (value.length > (field === "body" ? MAX_TEXT : MAX_HEADING)) errors[id] = t.t("errors.invalid");
+      else if (value.length > max) errors[id] = t.t("errors.invalid");
       else {
         const unknown = unknownIn(value, known);
         if (unknown.length > 0) {
@@ -446,6 +467,9 @@ function newSection(t: ReturnType<typeof useApp>["t"], kind: Kind): TemplateSect
       return { kind, body: "" };
     case "economics":
       return { kind, heading: label, detail: "full" };
+    case "image":
+      // the components' pictures need no choice, so the new section is valid at once
+      return { kind, source: "equipment", size: "full" };
     case "pageBreak":
       return { kind };
     default:
@@ -490,7 +514,7 @@ function SectionFields({
           error={error("title")}
         />
       ) : null}
-      {s.kind !== "cover" && s.kind !== "header" && s.kind !== "pageBreak" ? (
+      {s.kind !== "cover" && s.kind !== "header" && s.kind !== "pageBreak" && s.kind !== "image" ? (
         <TextField
           label={t.t("tpl.field.heading")}
           optionalLabel={s.kind === "text" ? t.t("common.optional") : undefined}
@@ -509,6 +533,7 @@ function SectionFields({
           rows={s.kind === "text" ? 5 : 3}
         />
       ) : null}
+      {s.kind === "image" ? <PictureFields section={s} error={error} onPatch={onPatch} /> : null}
       {s.kind === "economics" ? (
         <SelectField
           label={t.t("tpl.field.detail")}
@@ -554,6 +579,72 @@ function SectionFields({
         </Button>
       </div>
     </fieldset>
+  );
+}
+
+/** A picture section: where its pictures come from, which one, the caption and the size. */
+function PictureFields({
+  section,
+  error,
+  onPatch,
+}: {
+  section: ImageSection;
+  error: (field: string) => string | undefined;
+  onPatch: (change: Record<string, unknown>) => void;
+}) {
+  const { t } = useApp();
+  const images = useImages();
+  const pictures = images.data?.items ?? [];
+  const chosen = section.imageId ? pictures.find((p) => p.id === section.imageId) : undefined;
+  return (
+    <>
+      <SelectField
+        label={t.t("tpl.field.source")}
+        value={section.source}
+        onChange={(e) =>
+          onPatch({
+            source: e.target.value,
+            ...(e.target.value === "equipment" ? { imageId: undefined } : {}),
+          })
+        }
+        options={(["library", "equipment"] as const).map((v) => ({
+          value: v,
+          label: t.t(`tpl.source.${v}`),
+        }))}
+      />
+      {section.source === "library" ? (
+        <div className="tpl-picture">
+          <SelectField
+            label={t.t("tpl.field.picture")}
+            value={section.imageId ?? ""}
+            onChange={(e) => onPatch({ imageId: e.target.value || undefined })}
+            options={[
+              { value: "", label: t.t("tpl.pictureNone") },
+              ...pictures.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+            hint={images.data && pictures.length === 0 ? t.t("tpl.pictureEmptyLibrary") : undefined}
+            error={error("imageId")}
+          />
+          {chosen ? <ImageThumb image={chosen} size={72} alt={chosen.name} /> : null}
+        </div>
+      ) : (
+        <p className="sp-muted">{t.t("tpl.equipmentHint")}</p>
+      )}
+      <TextField
+        label={t.t("tpl.field.caption")}
+        optionalLabel={t.t("common.optional")}
+        value={section.caption ?? ""}
+        onChange={(e) => onPatch({ caption: e.target.value })}
+        error={error("caption")}
+        maxLength={MAX_CAPTION}
+      />
+      <SelectField
+        label={t.t("tpl.field.size")}
+        value={section.size ?? "full"}
+        onChange={(e) => onPatch({ size: e.target.value })}
+        options={(["full", "half"] as const).map((v) => ({ value: v, label: t.t(`tpl.size.${v}`) }))}
+      />
+    </>
   );
 }
 

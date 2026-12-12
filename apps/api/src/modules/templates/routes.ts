@@ -15,6 +15,7 @@ import { audit } from "../../audit/audit";
 import type { Tx } from "../../db/database";
 import { proposalTemplates, tenants } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
+import { checkImagesExist, imageDataUrls } from "../images/routes";
 import { routeFactory, type AppDeps, type RouteRegistry } from "../../http/route";
 import { loadCompanySettings } from "../settings/routes";
 
@@ -197,6 +198,16 @@ export function registerTemplateRoutes(app: FastifyInstance, deps: AppDeps, regi
             fields: unknown,
           });
         }
+        // a library section names its picture, and the picture must be there (PRO-05)
+        const unnamed = template.sections.flatMap((s, i) =>
+          s.kind === "image" && s.source === "library" && !s.imageId ? [i] : [],
+        );
+        if (unnamed.length > 0) {
+          throw new HttpError(400, "IMAGE_REQUIRED", "Choose the picture the section shows.", {
+            sections: unnamed,
+          });
+        }
+        await checkImagesExist(t, libraryImageIds(template));
         await t
           .update(proposalTemplates)
           .set({ name: template.name, template, updatedAt: new Date() })
@@ -278,10 +289,19 @@ export function registerTemplateRoutes(app: FastifyInstance, deps: AppDeps, regi
       permission: "projects:read",
       body: TemplateBody,
     },
-    async ({ body }) => {
+    async ({ body, tx }) => {
       const template = Template.parse({ ...body, id: "preview" });
-      const r = renderProposal(template, SAMPLE_PROPOSAL);
+      // the made-up proposal, with the company's own library pictures the template shows
+      const images = await tx(async (t) => imageDataUrls(t, libraryImageIds(template)));
+      const r = renderProposal(template, { ...SAMPLE_PROPOSAL, images: Object.fromEntries(images) });
       return { html: r.html, unknownFields: r.unknownFields };
     },
+  );
+}
+
+/** The library pictures a template shows (PRO-05). */
+export function libraryImageIds(template: Template): string[] {
+  return template.sections.flatMap((s) =>
+    s.kind === "image" && s.source === "library" && s.imageId ? [s.imageId] : [],
   );
 }

@@ -854,3 +854,88 @@
   margin-inline-end: var(--sp-space-2);
   border: 1px solid var(--sp-line);
 }
+
+/* ---- The picture library (CAT-06) ---- */
+
+.image-library {
+  display: grid;
+  gap: var(--sp-space-3);
+  justify-items: start;
+  min-inline-size: 0;
+}
+.image-library > p {
+  margin: 0;
+}
+.image-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  inline-size: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--sp-space-3);
+}
+.image-card {
+  display: grid;
+  gap: var(--sp-space-2);
+  align-content: start;
+  padding: var(--sp-space-2);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius-control);
+  background: var(--sp-surface);
+  min-inline-size: 0;
+}
+/* the chosen picture: a heavier frame, and the button says so in words */
+.image-card--selected {
+  border: 2px solid var(--sp-ink);
+  padding: calc(var(--sp-space-2) - 1px);
+}
+.image-card__text {
+  display: grid;
+  gap: var(--sp-space-1);
+  min-inline-size: 0;
+}
+.image-card__name {
+  overflow-wrap: anywhere;
+}
+.image-card__confirm p,
+.image-card__rename p {
+  margin: 0 0 var(--sp-space-2);
+}
+.image-card__rename {
+  display: grid;
+  gap: var(--sp-space-2);
+}
+.image-thumb {
+  display: block;
+  object-fit: contain;
+  background: var(--sp-paper);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius-control);
+}
+.image-card .image-thumb {
+  inline-size: 100%;
+  block-size: 7rem;
+}
+.image-thumb--empty {
+  display: inline-block;
+}
+th .image-thumb {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: var(--sp-space-2);
+}
+.item-picture,
+.tpl-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-3);
+}
+.item-picture p {
+  margin: 0;
+  flex: 1 1 10rem;
+}
+.tpl-picture .sp-field {
+  flex: 1 1 14rem;
+}

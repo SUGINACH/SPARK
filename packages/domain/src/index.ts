@@ -522,6 +522,31 @@ export const FileUploadInput = z.object({
 });
 export type FileUploadInput = z.infer<typeof FileUploadInput>;
 
+/**
+ * CAT-06: a picture in the company's library (products, its own photos) is at most 1 MB, so a proposal
+ * that carries a few stays light. The browser shrinks a larger photo before sending it.
+ */
+export const MAX_IMAGE_BYTES = 1024 * 1024;
+
+/** A picture for the company's library: JPEG, PNG or WebP (what a PDF can show), with its thumbnail. */
+export const ImageUploadInput = z.object({
+  name: z.string().trim().min(1).max(200),
+  base64: z
+    .string()
+    .min(4)
+    .max(Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 8)
+    .regex(/^[A-Za-z0-9+/=\s]+$/),
+  thumbnail: z
+    .string()
+    .min(4)
+    .max(Math.ceil((MAX_THUMBNAIL_BYTES * 4) / 3) + 8)
+    .regex(/^[A-Za-z0-9+/=]+$/)
+    .optional(),
+});
+export type ImageUploadInput = z.infer<typeof ImageUploadInput>;
+
+export const ImagePatch = z.object({ name: z.string().trim().min(1).max(200) });
+
 /** A link that asks the customer for consumption data, with an optional email to send it to. */
 export const IntakeLinkInput = z
   .object({

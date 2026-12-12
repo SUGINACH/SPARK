@@ -1070,6 +1070,37 @@ create index proposal_versions_design on proposal_versions (tenant_id, design_id
 create index memberships_user on memberships (user_id);
 `;
 
+// CAT-06: the company's picture library (products, its own photos) and an item's picture. A picture a
+// proposal shows is copied into the version, so deleting it here never changes a sent document.
+const m0021 = String.raw`
+create table company_images (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  name text not null check (length(name) between 1 and 200),
+  content_type text not null check (content_type in ('image/jpeg', 'image/png', 'image/webp')),
+  size_bytes integer not null check (size_bytes between 1 and 1048576),
+  sha256 text not null,
+  data bytea not null,
+  thumbnail bytea,
+  thumbnail_type text check (thumbnail_type in ('image/jpeg', 'image/webp', 'image/png')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  check ((thumbnail is null) = (thumbnail_type is null)),
+  check (thumbnail is null or octet_length(thumbnail) <= 65536)
+);
+create index company_images_tenant on company_images (tenant_id, created_at desc);
+alter table company_images enable row level security;
+alter table company_images force row level security;
+create policy tenant_isolation on company_images using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, update, delete on company_images to app_user;
+
+alter table catalog_items add column image_id uuid;
+alter table catalog_items add constraint catalog_items_image_fk
+  foreign key (tenant_id, image_id) references company_images (tenant_id, id) on delete set null (image_id);
+create index catalog_items_image on catalog_items (tenant_id, image_id) where image_id is not null;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1091,6 +1122,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0018_connection_phases", sql: m0018 },
   { id: "0019_file_thumbnails", sql: m0019 },
   { id: "0020_foreign_key_indexes", sql: m0020 },
+  { id: "0021_company_images", sql: m0021 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -1118,4 +1150,5 @@ export const TENANT_TABLES = [
   "intake_links",
   "files",
   "signature_otps",
+  "company_images",
 ] as const;

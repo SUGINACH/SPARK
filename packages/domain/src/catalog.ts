@@ -113,6 +113,8 @@ const itemBase = {
   capexGroup: CapexGroup.optional().nullable(),
   rules: CatalogRules.prefault({}),
   active: z.boolean().default(true),
+  /** The item's picture, from the company's image library (CAT-06). */
+  imageId: z.uuid().nullable().optional(),
 };
 
 /** A catalog item: its specs are checked against its category's schema (CAT-02). */

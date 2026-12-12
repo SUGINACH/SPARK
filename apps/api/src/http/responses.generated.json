@@ -548,6 +548,16 @@
         "footprintM2": {
           "type": "number"
         },
+        "imageId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
         "createdAt": {
           "type": "string"
         },
@@ -576,6 +586,7 @@
         "specs",
         "rules",
         "active",
+        "imageId",
         "createdAt",
         "updatedAt",
         "price"
@@ -3002,6 +3013,41 @@
         "windows",
         "requirements",
         "warnings"
+      ]
+    },
+    "ImageDto": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "contentType": {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "hasThumbnail": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "contentType",
+        "sizeBytes",
+        "hasThumbnail",
+        "createdAt"
       ]
     },
     "IntakeFile": {
@@ -5689,6 +5735,45 @@
                     ]
                   },
                   "kind": {
+                    "const": "image"
+                  },
+                  "source": {
+                    "enum": [
+                      "library",
+                      "equipment"
+                    ]
+                  },
+                  "imageId": {
+                    "type": "string"
+                  },
+                  "caption": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "enum": [
+                      "full",
+                      "half"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "source"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "showIf": {
+                    "enum": [
+                      "estimate",
+                      "holyBackup",
+                      "hasBattery",
+                      "hasDiscount",
+                      "notEstimate"
+                    ]
+                  },
+                  "kind": {
                     "const": "pageBreak"
                   }
                 },
@@ -7177,6 +7262,20 @@
     "get /v1/files/{}/weather": {
       "$ref": "#/components/schemas/WeatherSummary"
     },
+    "get /v1/images": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ImageDto"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
     "get /v1/intake/{}": {
       "$ref": "#/components/schemas/IntakeForm"
     },
@@ -7796,6 +7895,9 @@
     "patch /v1/customers/{}": {
       "$ref": "#/components/schemas/CustomerDto"
     },
+    "patch /v1/images/{}": {
+      "$ref": "#/components/schemas/ImageDto"
+    },
     "patch /v1/members/{}": {
       "type": "object",
       "properties": {
@@ -7885,6 +7987,9 @@
     },
     "post /v1/files/{}/import-meter": {
       "$ref": "#/components/schemas/LoadProfileDto"
+    },
+    "post /v1/images": {
+      "$ref": "#/components/schemas/ImageDto"
     },
     "post /v1/intake-links/{}/revoke": {
       "type": "object",

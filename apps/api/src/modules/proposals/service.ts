@@ -8,9 +8,9 @@ import {
   type SignatureMark,
   type Template,
 } from "@spark/templates";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "../../db/database";
-import { proposalEvents, proposals, proposalVersions, tenants } from "../../db/schema";
+import { catalogItems, proposalEvents, proposals, proposalVersions, tenants } from "../../db/schema";
 import { HttpError, notFound } from "../../http/errors";
 import { sha256 } from "../../util/hash";
 import { todayInIsrael } from "../../util/today";
@@ -18,7 +18,8 @@ import { componentsFromBom, type StoredBom } from "../designs/bom";
 import { evaluateProjectDesign, type StoredDesignResult } from "../designs/evaluate";
 import { designContext, loadDesign, loadProjectContext, loadContextFor } from "../designs/routes";
 import { loadCompanySettings } from "../settings/routes";
-import { loadTemplate } from "../templates/routes";
+import { imageDataUrls } from "../images/routes";
+import { libraryImageIds, loadTemplate } from "../templates/routes";
 import { regulationFor } from "../../util/regulation";
 
 export { sha256 };
@@ -46,7 +47,9 @@ export interface VersionSnapshot {
 }
 
 /** The main components of a bill of quantities, for the proposal: panels, inverters, then batteries. */
-export function equipmentOf(b: StoredBom | null): NonNullable<ProposalData["system"]["equipment"]> {
+type Equipment = NonNullable<ProposalData["system"]["equipment"]>[number] & { itemId: string };
+
+export function equipmentOf(b: StoredBom | null): Equipment[] {
   if (!b) return [];
   const order = ["panel", "inverter", "battery"] as const;
   const units = new Map<string, number>();
@@ -62,6 +65,7 @@ export function equipmentOf(b: StoredBom | null): NonNullable<ProposalData["syst
       const w = item.specs.warrantyYears;
       return [
         {
+          itemId: id,
           description: `${item.manufacturer} ${item.model}`,
           quantity,
           warrantyYears: typeof w === "number" ? w : null,
@@ -69,6 +73,33 @@ export function equipmentOf(b: StoredBom | null): NonNullable<ProposalData["syst
       ];
     }),
   );
+}
+
+/**
+ * The catalog pictures of the main components (CAT-06), only when the template shows them: copied into the
+ * version, so a later change in the catalog does not change the document.
+ */
+async function withPictures(
+  t: Tx,
+  b: StoredBom | null,
+  equipment: Equipment[],
+  template: Template,
+): Promise<NonNullable<ProposalData["system"]["equipment"]>> {
+  const shown = template.sections.some((s) => s.kind === "image" && s.source === "equipment");
+  // the item id is for finding the picture only; the document does not keep it
+  const plain = equipment.map(({ itemId: _, ...e }) => e);
+  if (!b || !shown || !equipment.length) return plain;
+  const ids = equipment.map((e) => e.itemId);
+  const rows = await t
+    .select({ id: catalogItems.id, imageId: catalogItems.imageId })
+    .from(catalogItems)
+    .where(inArray(catalogItems.id, ids));
+  const imageOf = new Map(rows.flatMap((r) => (r.imageId ? [[r.id, r.imageId] as const] : [])));
+  const pictures = await imageDataUrls(t, [...imageOf.values()]);
+  return equipment.map(({ itemId, ...e }) => {
+    const imageId = imageOf.get(itemId);
+    return { ...e, imageDataUrl: imageId ? (pictures.get(imageId)?.dataUrl ?? null) : null };
+  });
 }
 
 /** The discount off the price list once the proposal's discount is added to the bill of quantities' own. */
@@ -258,7 +289,7 @@ export async function buildVersion(
       annualPvKwh: summary.annualPvKwh,
       selfConsumptionShare: summary.selfConsumptionShare,
       holyBackup: designInput.holyBackup,
-      equipment: equipmentOf(bom),
+      equipment: await withPictures(t, bom, equipmentOf(bom), template),
     },
     pricing: {
       lines,
@@ -287,6 +318,8 @@ export async function buildVersion(
     assumptions: result.assumptions.map(assumptionText),
     estimate: summary.estimate,
     versions: { engine: design.engineVersion, regulation: design.regulationVersion },
+    // the library pictures the template shows, copied into the version (PRO-05)
+    images: Object.fromEntries(await imageDataUrls(t, libraryImageIds(template))),
   };
   const html = renderProposal(template, data).html;
   const effectiveDiscountPct = effectiveDiscount(bom, input.discountPct);

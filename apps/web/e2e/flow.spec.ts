@@ -679,6 +679,150 @@ test("a company copies a proposal template, edits it and makes it the default", 
   expect(problems).toEqual([]);
 });
 
+test("library pictures show in the catalog and in a proposal (CAT-06, PRO-05)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "runs once, on desktop");
+  const problems = watchProblems(page);
+  await signIn(page);
+  await page.getByRole("navigation", { name: "ניווט ראשי" }).getByRole("link", { name: "קטלוג" }).click();
+  await page.getByRole("button", { name: "ספריית התמונות" }).click();
+  let dialog = page.getByRole("dialog", { name: "ספריית התמונות" });
+
+  // a picture wider than a page needs: the browser redraws it 1,600 pixels wide before sending it
+  const wide = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 2400;
+    c.height = 1600;
+    const x = c.getContext("2d")!;
+    const g = x.createLinearGradient(0, 0, 0, 1600);
+    g.addColorStop(0, "#1d3557");
+    g.addColorStop(1, "#a8dadc");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 2400, 1600);
+    x.fillStyle = "#f1faee";
+    x.fillRect(600, 400, 1200, 800);
+    const blob = await new Promise<Blob>((resolve) => c.toBlob((b) => resolve(b!), "image/png"));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  await dialog
+    .getByLabel("העלאת תמונה")
+    .setInputFiles({ name: "התקנה בדויה.png", mimeType: "image/png", buffer: Buffer.from(wide) });
+  await expect(page.getByText("התמונה התקנה בדויה נוספה לספרייה.")).toBeVisible();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "התקנה בדויה" }).locator("img")).toBeVisible();
+  await expectAccessible(page);
+  const library = await callApi<{ items: { id: string; name: string; contentType: string }[] }>(
+    page,
+    "GET",
+    "/v1/images",
+  );
+  const picture = library.items.find((i) => i.name === "התקנה בדויה")!;
+  expect(picture.contentType).toBe("image/png");
+  const session = demoSession();
+  const stored = await (
+    await page.request.fetch(`/api/v1/images/${picture.id}/content`, {
+      headers: { authorization: `Bearer ${session.token}`, "x-tenant-id": session.tenantId },
+    })
+  ).body();
+  // a PNG's header holds its width and height
+  expect([stored.readUInt32BE(16), stored.readUInt32BE(20)]).toEqual([1600, 1067]);
+  await dialog.getByRole("button", { name: "סגירה" }).click();
+
+  // a panel with the picture
+  await page.getByRole("button", { name: "פריט חדש" }).click();
+  dialog = page.getByRole("dialog", { name: "פריט חדש" });
+  await dialog.getByLabel("יצרן").fill("יצרן בדוי");
+  await dialog.getByLabel("דגם").fill("P-460");
+  await dialog.getByLabel(/^הספק \(וואט\)/).fill("460");
+  await dialog.getByLabel(/^אורך/).fill("1722");
+  await dialog.getByLabel(/^רוחב/).fill("1134");
+  const field = dialog.getByRole("group", { name: "תמונת הפריט" });
+  await field.getByRole("button", { name: "בחירת תמונה", exact: true }).click();
+  await field.getByRole("button", { name: "בחירת התמונה התקנה בדויה" }).click();
+  await expect(field.getByRole("img", { name: "התקנה בדויה" })).toBeVisible();
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "שמירה" }).click();
+  const table = page.getByRole("region", { name: "טבלה: קטלוג ומחירון" });
+  await expect(table.getByRole("row", { name: /P-460/ }).locator("img.image-thumb")).toBeVisible();
+
+  // a template showing the library picture and the components' pictures, and a proposal made with it
+  const panel = (
+    await callApi<{ items: { id: string; model: string }[] }>(page, "GET", "/v1/catalog/items?q=P-460")
+  ).items.find((i) => i.model === "P-460")!;
+  const lists = await callApi<{ items: { id: string; name: string }[] }>(
+    page,
+    "GET",
+    "/v1/catalog/price-lists",
+  );
+  const listId =
+    lists.items.find((l) => l.name === "מחירון בדיקה")?.id ??
+    (
+      await callApi<{ id: string }>(page, "POST", "/v1/catalog/price-lists", {
+        name: "מחירון בדיקה",
+        validFrom: "2026-01-01",
+      })
+    ).id;
+  await callApi(page, "PUT", `/v1/catalog/price-lists/${listId}/prices/${panel.id}`, { saleIls: 540 });
+  const copy = await callApi<{ template: { id: string; accent: string; sections: unknown[] } }>(
+    page,
+    "POST",
+    "/v1/proposal-templates",
+    { copyFrom: "standard", name: "הצעה עם תמונות" },
+  );
+  await callApi(page, "PUT", `/v1/proposal-templates/${copy.template.id}`, {
+    name: "הצעה עם תמונות",
+    accent: copy.template.accent,
+    sections: [
+      ...copy.template.sections,
+      { kind: "image", source: "library", imageId: picture.id, caption: "מערכת שהתקנו" },
+      { kind: "image", source: "equipment", size: "half" },
+    ],
+  });
+  const customer = await callApi<{ id: string }>(page, "POST", "/v1/customers", {
+    kind: "business",
+    name: "עסק לבדיקת תמונות (בדוי)",
+    vatReclaim: true,
+  });
+  const project = await callApi<{ id: string }>(page, "POST", "/v1/projects", {
+    customerId: customer.id,
+    title: "הצעה עם תמונות",
+  });
+  const design = await callApi<{ id: string }>(page, "POST", `/v1/projects/${project.id}/designs`, {
+    name: "חלופה עם תמונות",
+    load: { kind: "annual", annualKwh: 20_000, propertyType: "office" },
+    system: { kwp: 1 },
+    metering: "selfConsumptionSurplus",
+    bom: {
+      priceListId: listId,
+      lines: [
+        { kind: "item", itemId: panel.id, quantity: 20 },
+        { kind: "custom", description: "התקנה", capexGroup: "other", quantity: 1, unitPriceIls: 4_000 },
+      ],
+    },
+  });
+  const proposal = await callApi<{ id: string }>(page, "POST", `/v1/projects/${project.id}/proposals`, {
+    designId: design.id,
+    templateId: copy.template.id,
+  });
+  await page.goto(`/proposals/${proposal.id}`);
+  const doc = page.frameLocator('iframe[title="תצוגה של הצעת המחיר"]');
+  await expect(doc.getByRole("img", { name: "התקנה בדויה" })).toBeVisible();
+  await expect(doc.getByText("מערכת שהתקנו")).toBeVisible();
+  await expect(doc.getByRole("img", { name: "יצרן בדוי P-460" })).toBeVisible();
+  await expectAccessible(page);
+
+  // the template keeps the picture: deleting it is refused, and the screen says which template
+  await page.getByRole("navigation", { name: "ניווט ראשי" }).getByRole("link", { name: "קטלוג" }).click();
+  await page.getByRole("button", { name: "ספריית התמונות" }).click();
+  dialog = page.getByRole("dialog", { name: "ספריית התמונות" });
+  await dialog.getByRole("button", { name: "מחיקה: התקנה בדויה" }).click();
+  await dialog
+    .getByRole("group", { name: "מחיקה: התקנה בדויה" })
+    .getByRole("button", { name: "מחיקה", exact: true })
+    .click();
+  await expect(dialog.getByText("התבניות שמציגות אותה: הצעה עם תמונות")).toBeVisible();
+  await expectAccessible(page);
+  expect(problems.filter((p) => !/HTTP 409 .*\/v1\/images\/[0-9a-f-]{36}$/.test(p))).toEqual([]);
+});
+
 test("the shell works on a phone", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "phone layout");
   const problems = watchProblems(page);

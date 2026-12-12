@@ -29,6 +29,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { safeFileName, saveBlob } from "../components/document-frame";
 import { errorMessage, useApp } from "../lib/context";
+import { ImageLibrary, ItemPicture, ItemPictureField } from "./catalog-images";
 import { CatalogImport } from "./catalog-import";
 
 type Kind = "number" | "int" | "percent" | "text" | "list" | "select" | "textarea";
@@ -172,6 +173,7 @@ export function CatalogPage() {
   const [pricing, setPricing] = useState<CatalogItemDto | null>(null);
   const [newList, setNewList] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [pictures, setPictures] = useState(false);
   const lists = useQuery({ queryKey: ["price-lists"], queryFn: api.catalog.priceLists });
   const items = useQuery({
     queryKey: ["catalog", category, q, showInactive, priceListId],
@@ -227,6 +229,9 @@ export function CatalogPage() {
                 {t.t("catalog.import")}
               </Button>
             ) : null}
+            <Button variant="secondary" onClick={() => setPictures(true)}>
+              {t.t("images.title")}
+            </Button>
           </div>
         }
       />
@@ -306,6 +311,7 @@ export function CatalogPage() {
               {page.items.map((i) => (
                 <tr key={i.id}>
                   <th scope="row">
+                    {i.imageId ? <ItemPicture imageId={i.imageId} /> : null}
                     {/* a Latin model keeps its own order inside a Hebrew line */}
                     {i.manufacturer} <bdi>{i.model}</bdi>{" "}
                     {i.active ? null : <Badge tone="warn">{t.t("catalog.inactive")}</Badge>}
@@ -427,6 +433,18 @@ export function CatalogPage() {
           />
         ) : null}
       </Dialog>
+      <Dialog open={pictures} title={t.t("images.title")} onClose={() => setPictures(false)}>
+        {pictures ? (
+          <>
+            <ImageLibrary canWrite={canWrite} />
+            <div className="sp-form__actions">
+              <Button variant="quiet" onClick={() => setPictures(false)}>
+                {t.t("common.close")}
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </Dialog>
       <Dialog open={newList} title={t.t("catalog.newPriceList")} onClose={() => setNewList(false)}>
         {newList ? (
           <PriceListForm
@@ -526,6 +544,7 @@ function ItemForm({
     initial(RULE_FIELDS[item?.category ?? defaultCategory] ?? [], item?.rules),
   );
   const [bms, setBms] = useState<boolean>(item?.rules.bmsIncluded === true);
+  const [imageId, setImageId] = useState<string | null>(item?.imageId ?? null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
     mutationFn: (input: CatalogItemInput) =>
@@ -562,6 +581,7 @@ function ItemForm({
         ...values(RULE_FIELDS[category] ?? [], rules),
         ...(category === "battery" ? { bmsIncluded: bms } : {}),
       },
+      imageId,
     };
     const parsed = CatalogItemInput.safeParse(candidate);
     if (!parsed.success) {
@@ -624,6 +644,7 @@ function ItemForm({
           options={CapexGroup.options.map((g) => ({ value: g, label: t.t(`catalog.group.${g}`) }))}
         />
       </div>
+      <ItemPictureField imageId={imageId} onChange={setImageId} />
       <fieldset className="settings-group">
         <legend>{t.t("catalog.spec")}</legend>
         <div className="settings-grid">

@@ -13,7 +13,24 @@ export default defineConfig({
     port: 4173,
     proxy: { "/api": { target: apiTarget, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") } },
   },
-  // hidden source maps: produced for the bundle check and error reporting, never linked from the bundle
-  build: { target: "es2022", sourcemap: "hidden" },
+  build: {
+    target: "es2022",
+    // hidden source maps: produced for the bundle check and error reporting, never linked from the bundle
+    sourcemap: "hidden",
+    rolldownOptions: {
+      output: {
+        // React, the router and the query cache change far less often than the app: in a chunk of their
+        // own they stay cached from one release to the next
+        codeSplitting: {
+          groups: [
+            {
+              name: "react",
+              test: /node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: { environment: "jsdom", include: ["test/**/*.test.tsx"], setupFiles: ["test/setup.ts"] },
 });

@@ -304,9 +304,26 @@ export const catalogItems = pgTable("catalog_items", {
   specs: jsonb("specs").notNull(),
   rules: jsonb("rules").notNull(),
   active: boolean("active").notNull().default(true),
+  /** CAT-06: the item's picture in the company's library. */
+  imageId: uuid("image_id"),
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** CAT-06: the company's picture library: products and its own photos, for the catalog and proposals. */
+export const companyImages = pgTable("company_images", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull(),
+  name: text("name").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sha256: text("sha256").notNull(),
+  data: bytea("data").notNull(),
+  thumbnail: bytea("thumbnail"),
+  thumbnailType: text("thumbnail_type"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
 });
 
 export const priceLists = pgTable("price_lists", {

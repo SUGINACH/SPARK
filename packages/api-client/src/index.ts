@@ -11,6 +11,7 @@ import type {
   DesignRequest,
   DesignSummary,
   FileUploadInput,
+  ImageUploadInput,
   IntakeLinkInput,
   IntakeSubmission,
   InvitationInput,
@@ -182,9 +183,21 @@ export interface CatalogItemDto {
   active: boolean;
   /** Panels: roof area per panel (its area plus half the spacing it needs). */
   footprintM2?: number;
+  /** A picture from the company's library (CAT-06). */
+  imageId: string | null;
   createdAt: string;
   updatedAt: string;
   price: CatalogPrice | null;
+}
+
+/** A picture in the company's library (CAT-06); the bytes come from `images.content`. */
+export interface ImageDto {
+  id: string;
+  name: string;
+  contentType: "image/jpeg" | "image/png" | "image/webp";
+  sizeBytes: number;
+  hasThumbnail: boolean;
+  createdAt: string;
 }
 
 export interface PriceListDto {
@@ -644,6 +657,14 @@ export type TemplateSection = { showIf?: TemplateShowIf } & (
   | { kind: "assumptions"; heading: string }
   | { kind: "economics"; heading: string; detail: "full" | "summary" }
   | { kind: "signature"; heading: string; body?: string }
+  | {
+      kind: "image";
+      /** A picture from the library, or the main components' pictures from the catalog. */
+      source: "library" | "equipment";
+      imageId?: string;
+      caption?: string;
+      size?: "full" | "half";
+    }
   | { kind: "pageBreak" }
 );
 export interface ProposalTemplate {
@@ -972,6 +993,15 @@ export function createApiClient(options: ClientOptions) {
       /** The workbook as base64; `apply: false` checks and reports only. */
       import: (body: { file: string; priceListId?: string | null; apply: boolean }) =>
         request<CatalogImportReport>("POST", "/v1/catalog/import", body),
+    },
+    /** The company's picture library (CAT-06). */
+    images: {
+      list: () => request<{ items: ImageDto[] }>("GET", "/v1/images"),
+      upload: (input: ImageUploadInput) => request<ImageDto>("POST", "/v1/images", input),
+      rename: (id: string, name: string) => request<ImageDto>("PATCH", `/v1/images/${id}`, { name }),
+      remove: (id: string) => request<void>("DELETE", `/v1/images/${id}`),
+      content: (id: string) => requestBlob(`/v1/images/${id}/content`),
+      thumbnail: (id: string) => requestBlob(`/v1/images/${id}/thumbnail`),
     },
     customers: {
       list: (q?: { q?: string; limit?: number; offset?: number }) =>

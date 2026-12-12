@@ -1,5 +1,9 @@
 import type { ProposalData } from "./model";
 
+/** A plain grey stand-in for a component's picture in the template preview (48 × 36 px). */
+const SAMPLE_PICTURE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAIAAABAJy5dAAAAQklEQVR42u3WsQkAIAwAwew/l51tZhBsnMEdJKDCwQ9w5ceY66kCCAgICOgA1HqWBAQEBAQEBAT0K8gxAgEBAV1sA9p59cB2kHVUAAAAAElFTkSuQmCC";
+
 /**
  * Made-up proposal data for previewing a template while it is edited: no real customer, company or prices.
  * The figures only fill the sections; they are not an example of any real calculation.
@@ -18,8 +22,8 @@ export const SAMPLE_PROPOSAL: ProposalData = {
     selfConsumptionShare: 0.7,
     holyBackup: true,
     equipment: [
-      { description: "פאנל לדוגמה", quantity: 100, warrantyYears: 25 },
-      { description: "ממיר לדוגמה", quantity: 1, warrantyYears: 10 },
+      { description: "פאנל לדוגמה", quantity: 100, warrantyYears: 25, imageDataUrl: SAMPLE_PICTURE },
+      { description: "ממיר לדוגמה", quantity: 1, warrantyYears: 10, imageDataUrl: SAMPLE_PICTURE },
     ],
   },
   pricing: {

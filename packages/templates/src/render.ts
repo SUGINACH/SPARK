@@ -368,7 +368,30 @@ function renderSection(
     }
     case "pageBreak":
       return `<div class="page-break"></div>`;
+    case "image": {
+      const caption = s.caption ? `<figcaption>${merge(s.caption)}</figcaption>` : "";
+      if (s.source === "library") {
+        const img = s.imageId ? d.images?.[s.imageId] : undefined;
+        if (!img || !isImageDataUrl(img.dataUrl)) return "";
+        return `<figure class="picture picture--${s.size}"><img src="${img.dataUrl}" alt="${escapeHtml(img.alt)}">${caption}</figure>`;
+      }
+      const pictures = (d.system.equipment ?? []).filter(
+        (e) => e.imageDataUrl && isImageDataUrl(e.imageDataUrl),
+      );
+      if (!pictures.length) return "";
+      return `<section class="keep"><div class="pictures pictures--${s.size}">${pictures
+        .map(
+          (e) =>
+            `<figure class="picture"><img src="${e.imageDataUrl}" alt="${escapeHtml(e.description)}"><figcaption>${escapeHtml(e.description)}</figcaption></figure>`,
+        )
+        .join("")}</div>${caption}</section>`;
+    }
   }
+}
+
+/** Only pictures of the kinds a library keeps, embedded in the document (it loads nothing from elsewhere). */
+function isImageDataUrl(v: string): boolean {
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 }
 
 function css(accent: string, fontFaceCss: string): string {
@@ -417,6 +440,13 @@ tr.total td { font-weight: 700; font-size: 11.5pt; border-block-start: 1pt solid
 .sign div { border-block-start: 0.75pt solid var(--ink); padding-block-start: 1.5mm; color: var(--muted); font-size: 9pt; }
 .signed { border: 1pt solid #18705d; border-radius: 2mm; padding: 3mm 4mm; margin-block-start: 4mm; }
 .page-break { break-before: page; }
+.picture { margin: 0 0 4mm; break-inside: avoid; text-align: center; }
+.picture img { max-inline-size: 100%; max-block-size: 110mm; object-fit: contain; }
+.picture--half { max-inline-size: 50%; margin-inline: auto; }
+.picture figcaption, .pictures + figcaption { color: var(--muted); font-size: 9pt; margin-block-start: 1.5mm; }
+.pictures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; align-items: end; }
+.pictures--half { grid-template-columns: repeat(4, 1fr); }
+.pictures .picture img { max-block-size: 45mm; }
 .small { font-size: 8.5pt; color: var(--muted); }`;
 }
 

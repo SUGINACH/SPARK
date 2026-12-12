@@ -8,6 +8,7 @@ import { withTenant, type Database, type Tx } from "../../db/database";
 import { TENANT_TABLES } from "../../db/migrations";
 import {
   activities,
+  companyImages,
   contacts,
   customers,
   files,
@@ -302,17 +303,24 @@ export function registerPrivacyRoutes(app: FastifyInstance, deps: AppDeps, regis
         const all = async (query: ReturnType<typeof sql>) => rowsOf<unknown>(await t.execute(query));
         // row-level security keeps every query to this company
         for (const table of TENANT_TABLES) {
-          // file contents go into the archive as files, not as numbers inside JSON
+          // file and picture contents go into the archive as files, not as numbers inside JSON
           const query =
             table === "files"
               ? "select id, project_id, name, content_type, size_bytes, sha256, origin, intake_link_id, created_by, created_at from files"
-              : `select * from ${table}`;
+              : table === "company_images"
+                ? "select id, name, content_type, size_bytes, sha256, created_by, created_at from company_images"
+                : `select * from ${table}`;
           zipFiles[`${table}.json`] = strToU8(JSON.stringify(await all(sql.raw(query)), null, 1));
         }
         for (const f of await t
           .select({ id: filesTable.id, name: filesTable.name, data: filesTable.data })
           .from(filesTable)) {
           zipFiles[`files/${f.id}-${f.name.replace(/[\\/:*?"<>|]/g, "_")}`] = new Uint8Array(f.data);
+        }
+        for (const i of await t
+          .select({ id: companyImages.id, name: companyImages.name, data: companyImages.data })
+          .from(companyImages)) {
+          zipFiles[`images/${i.id}-${i.name.replace(/[\\/:*?"<>|]/g, "_")}`] = new Uint8Array(i.data);
         }
         zipFiles["company.json"] = strToU8(
           JSON.stringify(await all(sql`select id, name, settings from tenants`), null, 1),

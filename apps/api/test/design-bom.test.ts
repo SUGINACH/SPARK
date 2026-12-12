@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestEnv, customer, type Client, type TestEnv } from "./helpers";
+import { b64, PNG_8x8 } from "./support/images";
 
 let env: TestEnv;
 let owner: Client;
@@ -243,6 +244,64 @@ describe("designs with a bill of quantities", () => {
     const q = (await sales("POST", `/v1/projects/${projectId}/proposals`, { designId: plain.id })).json();
     expect(q.current.effectiveDiscountPct).toBe(0);
     expect((await sales("POST", `/v1/proposals/${q.id}/submit`)).json().current.status).toBe("approved");
+  });
+
+  it("shows the library's and the components' pictures, copied into the version (PRO-05)", async () => {
+    const image = (
+      await owner("POST", "/v1/images", {
+        name: "התקנה לדוגמה",
+        base64: b64(PNG_8x8),
+        thumbnail: b64(PNG_8x8),
+      })
+    ).json();
+    const put = await owner("PUT", `/v1/catalog/items/${ids.panel}`, { ...items.panel, imageId: image.id });
+    expect(put.statusCode).toBe(200);
+    const base = (
+      await owner("POST", "/v1/proposal-templates", { copyFrom: "standard", name: "עם תמונות" })
+    ).json().template;
+    const copy = { id: base.id as string };
+    const sections = [
+      ...base.sections,
+      { kind: "image", source: "library", imageId: image.id, caption: "מערכת אצל {{customer.name}}" },
+      { kind: "image", source: "equipment", size: "half" },
+    ];
+    const missing = await owner("PUT", `/v1/proposal-templates/${copy.id}`, {
+      name: "עם תמונות",
+      accent: base.accent,
+      sections: [
+        ...sections,
+        { kind: "image", source: "library", imageId: "00000000-0000-4000-8000-000000000000" },
+      ],
+    });
+    expect(missing.json().error.code).toBe("IMAGE_NOT_FOUND");
+    const unnamed = await owner("PUT", `/v1/proposal-templates/${copy.id}`, {
+      name: "עם תמונות",
+      accent: base.accent,
+      sections: [...sections, { kind: "image", source: "library" }],
+    });
+    expect(unnamed.json().error).toMatchObject({ code: "IMAGE_REQUIRED", details: { sections: [10] } });
+    const saved = await owner("PUT", `/v1/proposal-templates/${copy.id}`, {
+      name: "עם תמונות",
+      accent: base.accent,
+      sections,
+    });
+    expect(saved.statusCode).toBe(200);
+
+    const p = (
+      await sales("POST", `/v1/projects/${projectId}/proposals`, { designId, templateId: copy.id })
+    ).json();
+    const doc = (await sales("GET", `/v1/proposals/${p.id}/versions/${p.current.id}/document`)).json();
+    const pictures = doc.html.match(/<img src="data:image\/png;base64,[^"]+" alt="[^"]*">/g) as string[];
+    expect(pictures.map((m) => m.replace(/base64,[^"]+/, "base64,…"))).toEqual([
+      '<img src="data:image/png;base64,…" alt="התקנה לדוגמה">',
+      '<img src="data:image/png;base64,…" alt="יצרן בדוי P-450">',
+    ]);
+    expect(doc.html).toContain("מערכת אצל");
+
+    // the template still shows it, so the picture stays; the version would keep it either way
+    const del = await owner("DELETE", `/v1/images/${image.id}`);
+    expect(del.statusCode).toBe(409);
+    expect(del.json().error).toMatchObject({ code: "IMAGE_IN_USE", details: { templates: ["עם תמונות"] } });
   });
 
   it("exports the bill of quantities, with cost and margin only for those who may see them", async () => {

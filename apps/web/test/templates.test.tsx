@@ -234,6 +234,55 @@ describe("template editor", () => {
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
   });
 
+  it("adds a picture section: the components' pictures at once, a library picture once one is chosen", async () => {
+    const PICTURE = "00000000-0000-4000-8000-0000000000f1";
+    const calls = api(["settings:write", "catalog:read"], (c) =>
+      c.url.endsWith("/v1/images") && c.method === "GET"
+        ? {
+            body: {
+              items: [
+                {
+                  id: PICTURE,
+                  name: "התקנה בדויה",
+                  contentType: "image/png",
+                  sizeBytes: 9000,
+                  hasThumbnail: false,
+                  createdAt: "2026-12-01T00:00:00.000Z",
+                },
+              ],
+            },
+          }
+        : c.url.endsWith(`/v1/images/${PICTURE}/content`)
+          ? { body: "png" }
+          : undefined,
+    );
+    open(`/settings/templates/${OWN}`);
+    const user = userEvent.setup();
+    await screen.findByLabelText("שם התבנית");
+    await user.selectOptions(screen.getByLabelText("סוג המקטע"), "image");
+    await user.click(screen.getByRole("button", { name: "הוספת מקטע" }));
+    const group = screen.getByRole("group", { name: /מקטע\D*4\D*: תמונה/ });
+    expect(within(group).getByText(/רכיב בלי תמונה לא מוצג/)).toBeTruthy();
+    // from the library: nothing is saved until a picture is chosen
+    await user.selectOptions(within(group).getByLabelText("מקור התמונה"), "library");
+    await user.click(screen.getByRole("button", { name: "שמירה" }));
+    expect(within(group).getByText("יש לבחור תמונה מהספרייה.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    await user.selectOptions(await within(group).findByLabelText("התמונה"), PICTURE);
+    await user.type(within(group).getByLabelText(/כיתוב/), "מערכת שהתקנו");
+    await user.selectOptions(within(group).getByLabelText("גודל"), "half");
+    await user.click(screen.getByRole("button", { name: "שמירה" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const put = calls.find((c) => c.method === "PUT")!.body as { sections: unknown[] };
+    expect(put.sections[3]).toEqual({
+      kind: "image",
+      source: "library",
+      imageId: PICTURE,
+      caption: "מערכת שהתקנו",
+      size: "half",
+    });
+  });
+
   it("shows a built-in template read-only, with a way to copy it", async () => {
     api(["settings:write"]);
     open("/settings/templates/standard");

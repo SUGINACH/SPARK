@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from "fflate";
+import { b64, PNG_8x8 } from "./support/images";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sweepAllTenants } from "../src/modules/privacy/routes";
 import { createTestEnv, customer, type Client, type TestEnv } from "./helpers";
@@ -173,13 +174,28 @@ describe("privacy", () => {
   it("exports everything the company holds, to the owner only", async () => {
     const engineer = await env.as("engineer-a", env.tenantA);
     expect((await engineer("GET", "/v1/company/export")).statusCode).toBe(403);
+    // the picture library goes along as files, and its table without the bytes
+    const image = (
+      await owner("POST", "/v1/images", { name: "התקנה: גג/מערבי", base64: b64(PNG_8x8) })
+    ).json();
     const r = await owner("GET", "/v1/company/export");
     expect(r.statusCode).toBe(200);
     expect(r.headers["content-type"]).toBe("application/zip");
     const files = unzipSync(new Uint8Array(r.rawPayload));
     expect(Object.keys(files)).toEqual(
-      expect.arrayContaining(["customers.json", "proposal_versions.json", "company.json", "team.json"]),
+      expect.arrayContaining([
+        "customers.json",
+        "proposal_versions.json",
+        "company.json",
+        "team.json",
+        "company_images.json",
+        `images/${image.id}-התקנה_ גג_מערבי`,
+      ]),
     );
+    expect(Buffer.from(files[`images/${image.id}-התקנה_ גג_מערבי`]!).equals(PNG_8x8)).toBe(true);
+    const library = JSON.parse(strFromU8(files["company_images.json"]!)) as Record<string, unknown>[];
+    expect(library.map((x) => x.name)).toEqual(["התקנה: גג/מערבי"]);
+    expect(library[0]).not.toHaveProperty("data");
     const customers = JSON.parse(strFromU8(files["customers.json"]!)) as { tenant_id: string }[];
     expect(customers.length).toBeGreaterThan(0);
     expect(customers.every((x) => x.tenant_id === env.tenantA)).toBe(true);

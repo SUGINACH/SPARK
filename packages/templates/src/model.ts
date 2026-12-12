@@ -34,6 +34,19 @@ export const Section = z.discriminatedUnion("kind", [
     showIf: ShowIf.optional(),
   }),
   z.object({ kind: z.literal("pageBreak"), showIf: ShowIf.optional() }),
+  /**
+   * Pictures (PRO-05): one from the company's library, or the pictures of the main components from the
+   * catalog. The pictures are copied into the version when it is made; one that is missing is left out.
+   */
+  z.object({
+    kind: z.literal("image"),
+    source: z.enum(["library", "equipment"]),
+    /** The library picture (source "library"). */
+    imageId: z.uuid().optional(),
+    caption: z.string().trim().max(500).optional(),
+    size: z.enum(["full", "half"]).default("full"),
+    showIf: ShowIf.optional(),
+  }),
 ]);
 export type Section = z.infer<typeof Section>;
 
@@ -77,7 +90,13 @@ export interface ProposalData {
     selfConsumptionShare: number | null;
     holyBackup: boolean;
     /** Main components from the design's bill of quantities (panels, inverters, batteries); empty without one. */
-    equipment?: { description: string; quantity: number; warrantyYears: number | null }[];
+    equipment?: {
+      description: string;
+      quantity: number;
+      warrantyYears: number | null;
+      /** The component's picture from the catalog (CAT-06), as a data URL. */
+      imageDataUrl?: string | null;
+    }[];
   };
   pricing: {
     lines: { description: string; amountExVat: number }[];
@@ -103,6 +122,8 @@ export interface ProposalData {
   };
   /** Sentences in Hebrew, already worded for the customer. */
   assumptions: string[];
+  /** Library pictures the template shows (PRO-05), by id, as data URLs; frozen with the version. */
+  images?: Record<string, { dataUrl: string; alt: string }>;
   estimate: boolean;
   versions: { engine: string; regulation: string };
 }
