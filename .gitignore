@@ -29,3 +29,4 @@ storybook-static/
 # the Windows app's assembled folder and installers (apps/desktop/build.mjs, electron-builder)
 apps/desktop/app/
 apps/desktop/release/
+apps/mobile/SPARK-Field.apk

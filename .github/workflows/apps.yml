@@ -1,8 +1,8 @@
 name: Apps
 
 # Installable apps for personal use: the Windows installer (apps/desktop) and, from Phase 5d, the
-# Android field app (apps/mobile). Unsigned: Windows SmartScreen asks once, and the APK installs with
-# "unknown sources". The files are in the run's Artifacts.
+# Android field app (apps/mobile). The Windows installer is unsigned (SmartScreen asks once); the APK
+# carries a development key and installs with "unknown sources". The files are in the run's Artifacts.
 on:
   push:
     branches: [spark-rebuild]
@@ -50,5 +50,43 @@ jobs:
         with:
           name: SPARK-Windows
           path: apps/desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    name: Android field app (APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @spark/mobile test
+      - run: pnpm --filter @spark/mobile build
+      - name: Android project (Capacitor template) with the web app
+        run: pnpm --filter @spark/mobile android
+      # one development key for every build, so a new APK installs over the previous one
+      - name: Development signing key
+        run: |
+          mkdir -p ~/.android
+          cp apps/mobile/signing/dev.keystore ~/.android/debug.keystore
+      - name: Build the APK
+        working-directory: apps/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../SPARK-Field.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPARK-Field-Android
+          path: apps/mobile/SPARK-Field.apk
           if-no-files-found: error
           retention-days: 30

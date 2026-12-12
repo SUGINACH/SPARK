@@ -1,0 +1,12 @@
+{
+  "appId": "io.spark.field",
+  "appName": "SPARK שטח",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
