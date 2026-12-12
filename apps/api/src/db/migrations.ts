@@ -1101,6 +1101,49 @@ alter table catalog_items add constraint catalog_items_image_fk
 create index catalog_items_image on catalog_items (tenant_id, image_id) where image_id is not null;
 `;
 
+/**
+ * A company's link to a Google Sheet run by the sheet's Apps Script (apps/sheet-script): the address, the
+ * sheet user, and the device token the sheet gave when the connection was made (sealed with the server's
+ * key; the password itself is never kept). Sync state keeps, per synced row, the sheet's version and a
+ * hash of the fields both sides last agreed on, to tell which side changed.
+ */
+const m0022 = String.raw`
+create table sheet_connections (
+  tenant_id uuid primary key references tenants(id) on delete cascade,
+  url text not null check (url ~ '^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$'),
+  username text not null check (length(username) between 1 and 100),
+  device_token_sealed text not null,
+  default_customer_kind text not null default 'business'
+    check (default_customer_kind in ('individual', 'business', 'nonProfit')),
+  default_vat_reclaim boolean not null default false,
+  last_pull_at text,
+  last_sync jsonb,
+  sync_started_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table sheet_connections enable row level security;
+alter table sheet_connections force row level security;
+create policy tenant_isolation on sheet_connections using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, update, delete on sheet_connections to app_user;
+
+create table sheet_sync_state (
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  tbl text not null check (tbl in ('customers', 'projects', 'designs', 'proposals', 'activities', 'items', 'settings')),
+  id text not null,
+  sheet_version integer not null,
+  hash text not null,
+  extra_hash text,
+  synced_at timestamptz not null default now(),
+  primary key (tenant_id, tbl, id)
+);
+alter table sheet_sync_state enable row level security;
+alter table sheet_sync_state force row level security;
+create policy tenant_isolation on sheet_sync_state using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, update, delete on sheet_sync_state to app_user;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1123,6 +1166,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0019_file_thumbnails", sql: m0019 },
   { id: "0020_foreign_key_indexes", sql: m0020 },
   { id: "0021_company_images", sql: m0021 },
+  { id: "0022_sheet_sync", sql: m0022 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -1151,4 +1195,6 @@ export const TENANT_TABLES = [
   "files",
   "signature_otps",
   "company_images",
+  "sheet_connections",
+  "sheet_sync_state",
 ] as const;

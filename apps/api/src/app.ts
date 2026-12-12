@@ -40,6 +40,8 @@ import { registerPrivacyRoutes } from "./modules/privacy/routes";
 import { registerEmailRoutes } from "./modules/email/routes";
 import type { Mailer } from "./email/mailer";
 import { JobRunner } from "./jobs/runner";
+import type { SheetsOptions } from "./modules/sheets/client";
+import { registerSheetRoutes } from "./modules/sheets/routes";
 
 export interface AppOptions {
   database: Database;
@@ -57,6 +59,8 @@ export interface AppOptions {
   mailer?: Mailer | null;
   /** The web app's sign-in through the identity provider (F-02); none (dev mode) by default. */
   signIn?: SignInOptions | null;
+  /** Google Sheets sync (the key that seals tokens); off by default. */
+  sheets?: SheetsOptions | null;
   /**
    * For the tests: a check of every answer against the API's own document (E-01), given that document. It
    * runs after the answer is serialised, so it sees exactly what a client would get.
@@ -154,6 +158,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     jobs: options.jobs ?? new JobRunner(options.database),
     mailer: options.mailer ?? null,
     signIn: options.signIn ?? null,
+    sheets: options.sheets ?? null,
   };
   app.addHook("onClose", async () => {
     await deps.jobs.close();
@@ -194,6 +199,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerCatalogRoutes(app, deps, registry);
   registerCatalogImportRoutes(app, deps, registry);
   registerImageRoutes(app, deps, registry);
+  registerSheetRoutes(app, deps, registry);
   registerSizingRoutes(app, deps, registry);
   registerTemplateRoutes(app, deps, registry);
   registerPrivacyRoutes(app, deps, registry);

@@ -67,6 +67,7 @@ async function main(): Promise<void> {
           })
         : null,
     trustProxy: config.TRUST_PROXY === "true",
+    sheets: config.SHEETS_TOKEN_KEY ? { key: Buffer.from(config.SHEETS_TOKEN_KEY, "base64") } : null,
     logger: true,
     corsOrigins: config.CORS_ORIGINS.split(",")
       .map((s) => s.trim())

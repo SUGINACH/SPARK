@@ -6216,6 +6216,121 @@
           "paybackYears"
         ]
       },
+      "SheetSyncSummary": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "pulled": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "created": {
+                  "type": "number"
+                },
+                "updated": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "created",
+                "updated"
+              ]
+            }
+          },
+          "pushed": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "created": {
+                  "type": "number"
+                },
+                "updated": {
+                  "type": "number"
+                },
+                "deleted": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "created",
+                "updated",
+                "deleted"
+              ]
+            }
+          },
+          "notes": {
+            "type": "number"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kept": {
+                  "enum": [
+                    "sheet",
+                    "here"
+                  ]
+                }
+              },
+              "required": [
+                "table",
+                "id",
+                "kept"
+              ]
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "table",
+                "id",
+                "code"
+              ]
+            }
+          },
+          "deletedInSheet": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "at",
+          "pulled",
+          "pushed",
+          "notes",
+          "conflicts",
+          "skipped",
+          "deletedInSheet"
+        ]
+      },
       "SignedIn": {
         "type": "object",
         "properties": {
@@ -22636,6 +22751,507 @@
         "responses": {
           "204": {
             "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/integrations/sheets": {
+      "get": {
+        "summary": "The company's connection to its Google Sheet, and how the last sync went",
+        "tags": [
+          "Integrations"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "settings:write",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "connected": {
+                          "const": false
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "connected"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "connected": {
+                          "const": true
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "defaultCustomerKind": {
+                          "enum": [
+                            "individual",
+                            "business",
+                            "nonProfit"
+                          ]
+                        },
+                        "defaultVatReclaim": {
+                          "type": "boolean"
+                        },
+                        "lastPullAt": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "lastSync": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "$ref": "#/components/schemas/SheetSyncSummary"
+                            }
+                          ]
+                        },
+                        "syncing": {
+                          "type": "boolean"
+                        },
+                        "connectedAt": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "viewer",
+                            "editor"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "connected",
+                        "url",
+                        "username",
+                        "defaultCustomerKind",
+                        "defaultVatReclaim",
+                        "lastPullAt",
+                        "lastSync",
+                        "syncing",
+                        "connectedAt"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      },
+      "put": {
+        "summary": "Connect to the sheet: the user and password sign in once for a device token, which is kept sealed; the password is not kept",
+        "tags": [
+          "Integrations"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "settings:write",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "pattern": "^https:\\/\\/script\\.google\\.com\\/macros\\/s\\/[A-Za-z0-9_-]+\\/exec$"
+                  },
+                  "username": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "defaultCustomerKind": {
+                    "default": "business",
+                    "type": "string",
+                    "enum": [
+                      "individual",
+                      "business",
+                      "nonProfit"
+                    ]
+                  },
+                  "defaultVatReclaim": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "url",
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "connected": {
+                          "const": false
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "connected"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "connected": {
+                          "const": true
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "defaultCustomerKind": {
+                          "enum": [
+                            "individual",
+                            "business",
+                            "nonProfit"
+                          ]
+                        },
+                        "defaultVatReclaim": {
+                          "type": "boolean"
+                        },
+                        "lastPullAt": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "lastSync": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "$ref": "#/components/schemas/SheetSyncSummary"
+                            }
+                          ]
+                        },
+                        "syncing": {
+                          "type": "boolean"
+                        },
+                        "connectedAt": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "viewer",
+                            "editor"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "connected",
+                        "url",
+                        "username",
+                        "defaultCustomerKind",
+                        "defaultVatReclaim",
+                        "lastPullAt",
+                        "lastSync",
+                        "syncing",
+                        "connectedAt"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Disconnect: the device is signed out of the sheet, and the sync state is forgotten",
+        "tags": [
+          "Integrations"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "settings:write",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/integrations/sheets/test": {
+      "post": {
+        "summary": "Check the connection: the script's version, and the sheet user and role it signs in as",
+        "tags": [
+          "Integrations"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "settings:write",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "enum": [
+                        "viewer",
+                        "editor"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "username",
+                    "role"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/integrations/sheets/sync": {
+      "post": {
+        "summary": "Sync now: take what changed in the sheet, then send what changed here",
+        "tags": [
+          "Integrations"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "settings:write",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetSyncSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a member of the company, or missing permission"
+          },
+          "404": {
+            "description": "Not found (or belongs to another company)"
+          },
+          "422": {
+            "description": "The calculation cannot run with these inputs (explained error)"
+          }
+        }
+      }
+    },
+    "/v1/integrations/sheets/sample": {
+      "post": {
+        "summary": "Add a made-up sample customer and project, marked as a sample, and sync them to the sheet",
+        "tags": [
+          "Integrations"
+        ],
+        "security": [
+          {
+            "bearer": [],
+            "tenant": []
+          }
+        ],
+        "x-permission": "settings:write",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "customerId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "sync": {
+                      "$ref": "#/components/schemas/SheetSyncSummary"
+                    }
+                  },
+                  "required": [
+                    "customerId",
+                    "projectId",
+                    "sync"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"

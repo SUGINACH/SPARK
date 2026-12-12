@@ -1,3 +1,4 @@
+import type { SheetsOptions } from "../src/modules/sheets/client";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
 import type { JobRunner } from "../src/jobs/runner";
 import { buildApp } from "../src/app";
@@ -96,6 +97,8 @@ export async function createTestEnv(
     jobs?: (database: Database) => JobRunner;
     /** Sign-in through an identity provider (F-02), and a verifier for its tokens next to the dev one. */
     signIn?: { options: SignInOptions; verifier: TokenVerifier };
+    /** Google Sheets sync: the sealing key and the way to the sheet's script. */
+    sheets?: SheetsOptions;
   } = {},
 ): Promise<TestEnv> {
   const { database, admin, drop } = await openDatabases();
@@ -132,6 +135,7 @@ export async function createTestEnv(
     pdf: options.pdf ?? null,
     mailer: options.mailer ?? null,
     ...(options.jobs ? { jobs: options.jobs(database) } : {}),
+    ...(options.sheets ? { sheets: options.sheets } : {}),
     // every JSON answer must match the API's own document (E-01)
     checkResponses: responseContract,
   });

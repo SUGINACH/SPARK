@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -425,3 +426,35 @@ export const schema = {
   proposalTemplates,
   emailOutbox,
 };
+
+/** A company's link to its Google Sheet (migration 0022). The device token is sealed; never sent out. */
+export const sheetConnections = pgTable("sheet_connections", {
+  tenantId: uuid("tenant_id").primaryKey(),
+  url: text("url").notNull(),
+  username: text("username").notNull(),
+  deviceTokenSealed: text("device_token_sealed").notNull(),
+  defaultCustomerKind: text("default_customer_kind").notNull(),
+  defaultVatReclaim: boolean("default_vat_reclaim").notNull(),
+  lastPullAt: text("last_pull_at"),
+  lastSync: jsonb("last_sync"),
+  syncStartedAt: ts("sync_started_at"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** Per synced row: the sheet's version and a hash of the fields both sides last agreed on. */
+export const sheetSyncState = pgTable(
+  "sheet_sync_state",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    tbl: text("tbl").notNull(),
+    id: text("id").notNull(),
+    sheetVersion: integer("sheet_version").notNull(),
+    hash: text("hash").notNull(),
+    /** Fields only the sheet keeps (a project's notes, its yearly consumption), to note a change once. */
+    extraHash: text("extra_hash"),
+    syncedAt: ts("synced_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.tbl, t.id] })],
+);

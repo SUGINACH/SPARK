@@ -70,6 +70,7 @@ TEST_PG_ADMIN_URL="$ADMIN_URL" pnpm --filter @spark/api exec tsx scripts/load-te
 | `OIDC_SCOPES` | ברירת מחדל `openid email profile`. בספקים שנותנים אסימון רענון רק כשמבקשים, מוסיפים `offline_access` |
 | `CORS_ORIGINS` | רשימת מקורות מורשים, מופרדת בפסיקים |
 | `PDF_ENABLED` | `false` מכבה הפקת PDF (נקודות ה-PDF מחזירות 503) |
+| `SHEETS_TOKEN_KEY` | 32 בתים אקראיים ב-base64 (`openssl rand -base64 32`) שמצפינים את אסימון המכשיר של גיליון Google במסד. ריק: אי אפשר לחבר גיליון (ADR-0009) |
 | `PDF_CHROME_PATH` | נתיב ל-Chromium להפקת PDF. ריק: הדפדפן שהותקן ב-`playwright install chromium` |
 | `TRUST_PROXY` | `true` מאחורי מאזן עומסים, כדי שכתובת החותם בפורטל תילקח מ-`X-Forwarded-For` |
 | `MAIL_MODE` | `off` (ברירת מחדל: המסכים מציעים להעתיק קישור), `log` (ההודעות נרשמות ביומן ולא נשלחות, לבדיקה) או `smtp` |

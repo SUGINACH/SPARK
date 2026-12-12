@@ -8,6 +8,7 @@ import { TemplatesSection } from "./templates";
 import { MailboxSection } from "./mailbox";
 import { RegulationOverrides } from "./overrides";
 import { CompanyPrivacySection } from "./privacy";
+import { SheetSection } from "./sheet-connection";
 
 interface Entry {
   validFrom: string;
@@ -104,6 +105,7 @@ export function SettingsPage() {
       <CompanySettingsSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <TemplatesSection canEdit={!!me.data?.permissions.includes("settings:write")} />
       <MailboxSection canView={!!me.data?.permissions.includes("settings:write")} />
+      <SheetSection canManage={!!me.data?.permissions.includes("settings:write")} />
       <CompanyPrivacySection
         canManage={!!me.data?.permissions.includes("privacy:manage")}
         canExport={!!me.data?.permissions.includes("company:export")}

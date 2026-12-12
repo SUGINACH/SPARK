@@ -1,3 +1,4 @@
+import type { SheetsOptions } from "../modules/sheets/client";
 import type { SignInOptions } from "../modules/auth/routes";
 import { hasPermission, Role, type Permission } from "@spark/domain";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -33,6 +34,8 @@ export interface AppDeps {
   mailer: Mailer | null;
   /** The web app's sign-in through the identity provider (F-02); null in dev mode. */
   signIn: SignInOptions | null;
+  /** Google Sheets sync; null when the installation has no key to seal its tokens. */
+  sheets: SheetsOptions | null;
 }
 
 export interface HandlerContext<B, Q, P> {

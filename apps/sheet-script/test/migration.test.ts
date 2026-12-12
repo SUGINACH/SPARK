@@ -1,180 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { legacyPasswordHash, loadSheetScript, type Cell, type SheetScript } from "../harness";
-
-/**
- * The first version's layout, with made-up rows in the shapes that version wrote: a phone that lost its
- * leading zero, totals as formatted text, JSON cells, an empty header column in the price list.
- */
-const CUSTOMER_HEADERS = [
-  "ID (מזהה)",
-  "שם הלקוח",
-  "כתובת",
-  "איש קשר",
-  "טלפון",
-  "כותרת הפרויקט",
-  "תאריך הצעה",
-  "שטח גג",
-  "טופס 4",
-  'מכסה מחח"י',
-  "מקורות חשמל (JSON)",
-  "צרכנים (JSON)",
-  "הספק פאנלים",
-  "קיבולת אגירה",
-  "מצברים",
-  "ממירים",
-  "פאנלים",
-  "התקנה",
-  "תוספות",
-  "עלות מערכת",
-  "חיסכון שנתי",
-  "תשואה",
-  "רווח מצטבר",
-  "הערות ניתוח",
-  "תמונות לקוח (JSON)",
-  "רכיבי מערכת (JSON)",
-  "כרטיסייה פעילה (אינדקס)",
-  "עוצמת ממיר נדרשת",
-  "נתוני חישוב גולמיים (JSON)",
-  "נתוני צריכה מועשרים (JSON)",
-  "המלצת גודל מערכת (JSON)",
-  "נתוני ייצור מועשרים (JSON)",
-];
-const row = (values: Record<string, Cell>) => CUSTOMER_HEADERS.map((h) => values[h] ?? "");
-const CATALOG_HEADERS = [
-  "קטגוריה",
-  "חברה",
-  "דגם",
-  "מחיר יחידה (₪)",
-  "",
-  "אחריות תפוקה",
-  "תיאור טכני",
-  "תמונות",
-  "מידות",
-  "הספק",
-  "קיבולת",
-  "מגבלת הכפלה",
-  "מגבלת שרשור",
-  "BMS כלול",
-  "עוצמה",
-  "היברידי",
-  "התאמה למערכת",
-  "קבוצת התאמה",
-];
-const item = (values: Record<string, Cell>) => CATALOG_HEADERS.map((h) => (h ? (values[h] ?? "") : ""));
-
-function oldSheet(): SheetScript {
-  const s = loadSheetScript();
-  s.properties.set("BS_AUTH_PEPPER", "old-pepper");
-  s.properties.set("BS_API_KEY", "11111111111111111111111111111111");
-  s.book.tab("מחירון", [
-    CATALOG_HEADERS,
-    item({
-      קטגוריה: "התקנה",
-      חברה: "חברה בדויה",
-      דגם: "התקנה בסיסית",
-      "מחיר יחידה (₪)": 10000,
-      "תיאור טכני": "התקנה כולל חיווט",
-    }),
-    item({
-      קטגוריה: "ממירים",
-      חברה: "יצרן בדוי ",
-      דגם: "INV-20",
-      "מחיר יחידה (₪)": 16949,
-      עוצמה: 20,
-      היברידי: "כן",
-      "התאמה למערכת": "הכל",
-      "קבוצת התאמה": "10, 99",
-    }),
-    item({
-      קטגוריה: "מצברים",
-      חברה: "יצרן בדוי",
-      דגם: "BAT-16",
-      "מחיר יחידה (₪)": 9000,
-      קיבולת: 16,
-      "מגבלת הכפלה": 4,
-      "BMS כלול": "כן",
-      "קבוצת התאמה": "10",
-    }),
-    item({
-      קטגוריה: "פאנלים",
-      חברה: "יצרן בדוי",
-      דגם: "PV-550",
-      "מחיר יחידה (₪)": 600,
-      הספק: 550,
-      מידות: "2278x1134x35",
-      "אחריות תפוקה": 25,
-      תמונות: "data:image/png;base64,AAAA",
-    }),
-    item({ קטגוריה: "כבלים", חברה: "יצרן בדוי", דגם: "כבל 6 ממ", "מחיר יחידה (₪)": 12 }),
-    item({ קטגוריה: "תוספות" }),
-  ]);
-  s.book.tab("לקוחות ופרוייקטים", [
-    CUSTOMER_HEADERS,
-    row({
-      "ID (מזהה)": "BS-2944",
-      "שם הלקוח": "לקוח בדוי א",
-      כתובת: "רחוב בדוי 1",
-      טלפון: 505333115,
-      "שטח גג": 100,
-      "טופס 4": "Yes",
-      "מקורות חשמל (JSON)": '[{"type":"חברת החשמל","days":["א"],"hours":[]}]',
-      "הספק פאנלים": 17,
-      "עלות מערכת": 3500,
-      "חיסכון שנתי": "15,428₪",
-      תשואה: "440.80%",
-      "רווח מצטבר": "382,188₪",
-      "הערות ניתוח": "גג רעפים",
-      "רכיבי מערכת (JSON)": '[{"name":"רכיבי מערכת 1","panels":[{"model":"PV-550","qty":"30"}]}]',
-      "כרטיסייה פעילה (אינדקס)": 0,
-      "נתוני צריכה מועשרים (JSON)": '{"series":"AAAA"}',
-    }),
-    row({
-      "ID (מזהה)": "BS-2048",
-      "שם הלקוח": "לקוח בדוי ב",
-      כתובת: "רחוב בדוי 2",
-      טלפון: 25551234,
-      "כותרת הפרויקט": "חווה בדויה",
-      "טופס 4": "No",
-      'מכסה מחח"י': 50,
-    }),
-    row({
-      "ID (מזהה)": "BS-3001",
-      "שם הלקוח": "לקוח בדוי א",
-      כתובת: "רחוב בדוי 1",
-      טלפון: "0505333115",
-      "כותרת הפרויקט": "מחסן",
-      "עלות מערכת": 254000,
-      "חיסכון שנתי": "0₪",
-      "רווח מצטבר": "-254,000₪",
-    }),
-    row({}),
-  ]);
-  s.book.tab("הגדרות", [
-    ["מקורות חשמל", "צרכנים"],
-    ["חברת החשמל", "תאורה"],
-  ]);
-  s.book.tab("פירוט הצעת מחיר", [
-    ["מזהה לקוח (ID)", "מזהה הצעה (ID)", "פריט/דגם", "כמות", "מחיר יחידה (Auto)", 'סה"כ פריט'],
-  ]);
-  s.book.tab("המלצות ושיווק", [["שם הממליץ", "מוסד/תפקיד", "תוכן ההמלצה", "פעיל? (Yes/No)"]]);
-  s.book.tab("משתמשים", [
-    ["שם משתמש", "אימייל Google", "תפקיד", "salt", "hash", "פעיל", "נוצר"],
-    [
-      "ותיק",
-      "",
-      "editor",
-      "salt-1",
-      legacyPasswordHash("old-pepper", "salt-1", "סיסמה-ותיקה-1"),
-      "כן",
-      "2026-11-24T18:04:08.812Z",
-    ],
-  ]);
-  return s;
-}
+import { firstVersionSheet, loadSheetScript } from "../harness";
 
 describe("moving a sheet from the first version", () => {
   it("keeps the old tabs as a backup, and leaves users and testimonials alone", () => {
-    const s = oldSheet();
+    const s = firstVersionSheet();
     s.run("migrateFromV2_oneTime");
     expect(s.book.getSheets().map((t) => t.getName())).toEqual([
       "ישן - מחירון",
@@ -199,7 +28,7 @@ describe("moving a sheet from the first version", () => {
   });
 
   it("splits each old row into a customer and a project, joining a customer who appears twice", () => {
-    const s = oldSheet();
+    const s = firstVersionSheet();
     expect(s.run("migrateFromV2_oneTime")).toEqual({
       customers: 2,
       projects: 3,
@@ -227,7 +56,7 @@ describe("moving a sheet from the first version", () => {
   });
 
   it("keeps the old totals as a summary, without guessing which return the old one was", () => {
-    const s = oldSheet();
+    const s = firstVersionSheet();
     s.run("migrateFromV2_oneTime");
     const designs = s.book.getSheetByName("חלופות")!.records();
     expect(designs).toHaveLength(2);
@@ -250,7 +79,7 @@ describe("moving a sheet from the first version", () => {
   });
 
   it("brings the price list over with prices before VAT and the specs it can read", () => {
-    const s = oldSheet();
+    const s = firstVersionSheet();
     s.run("migrateFromV2_oneTime");
     const items = s.book.getSheetByName("פריטים")!.records();
     expect(
@@ -277,7 +106,7 @@ describe("moving a sheet from the first version", () => {
   });
 
   it("lets the first version's users sign in afterwards, and serves the moved rows", () => {
-    const s = oldSheet();
+    const s = firstVersionSheet();
     s.run("migrateFromV2_oneTime");
     const login = s.post({ action: "login", args: ["ותיק", "סיסמה-ותיקה-1"] });
     expect(login.ok).toBe(true);

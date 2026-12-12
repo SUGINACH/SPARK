@@ -23,6 +23,14 @@ export const Config = z
     OIDC_CLIENT_SECRET: z.string().min(1).optional(),
     OIDC_SCOPES: z.string().default("openid email profile"),
     CORS_ORIGINS: z.string().default(""),
+    /**
+     * Google Sheets sync: 32 random bytes in base64 that seal the sheet's device token in the database
+     * (openssl rand -base64 32). Unset: the company cannot connect a sheet.
+     */
+    SHEETS_TOKEN_KEY: z
+      .string()
+      .refine((v) => Buffer.from(v, "base64").length === 32, "SHEETS_TOKEN_KEY must be 32 bytes in base64")
+      .optional(),
     /** Chromium for proposal PDFs; empty → the browser installed by `playwright install chromium`. */
     PDF_CHROME_PATH: z.string().optional(),
     /** "false" turns PDF rendering off (PDF endpoints answer 503). */

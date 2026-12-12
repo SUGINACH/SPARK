@@ -309,7 +309,10 @@ export function registerPrivacyRoutes(app: FastifyInstance, deps: AppDeps, regis
               ? "select id, project_id, name, content_type, size_bytes, sha256, origin, intake_link_id, created_by, created_at from files"
               : table === "company_images"
                 ? "select id, name, content_type, size_bytes, sha256, created_by, created_at from company_images"
-                : `select * from ${table}`;
+                : table === "sheet_connections"
+                  ? // the sealed device token stays out of the export
+                    "select url, username, default_customer_kind, default_vat_reclaim, last_pull_at, last_sync, created_at, updated_at from sheet_connections"
+                  : `select * from ${table}`;
           zipFiles[`${table}.json`] = strToU8(JSON.stringify(await all(sql.raw(query)), null, 1));
         }
         for (const f of await t

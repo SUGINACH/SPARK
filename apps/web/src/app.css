@@ -939,3 +939,24 @@ th .image-thumb {
 .tpl-picture .sp-field {
   flex: 1 1 14rem;
 }
+
+/* ---- The company's Google Sheet ---- */
+
+.sheet-status,
+.sheet-summary {
+  display: grid;
+  gap: var(--sp-space-2);
+  justify-items: start;
+  min-inline-size: 0;
+}
+.sheet-status p,
+.sheet-summary p {
+  margin: 0;
+}
+.sheet-url {
+  overflow-wrap: anywhere;
+}
+.sheet-summary ul {
+  margin: var(--sp-space-2) 0 0;
+  padding-inline-start: 1.4rem;
+}

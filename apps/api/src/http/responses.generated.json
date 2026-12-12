@@ -6209,6 +6209,121 @@
         "paybackYears"
       ]
     },
+    "SheetSyncSummary": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "pulled": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "created": {
+                "type": "number"
+              },
+              "updated": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "created",
+              "updated"
+            ]
+          }
+        },
+        "pushed": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "created": {
+                "type": "number"
+              },
+              "updated": {
+                "type": "number"
+              },
+              "deleted": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "created",
+              "updated",
+              "deleted"
+            ]
+          }
+        },
+        "notes": {
+          "type": "number"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "table": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kept": {
+                "enum": [
+                  "sheet",
+                  "here"
+                ]
+              }
+            },
+            "required": [
+              "table",
+              "id",
+              "kept"
+            ]
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "table": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "table",
+              "id",
+              "code"
+            ]
+          }
+        },
+        "deletedInSheet": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "at",
+        "pulled",
+        "pushed",
+        "notes",
+        "conflicts",
+        "skipped",
+        "deletedInSheet"
+      ]
+    },
     "SignedIn": {
       "type": "object",
       "properties": {
@@ -7279,6 +7394,96 @@
     "get /v1/intake/{}": {
       "$ref": "#/components/schemas/IntakeForm"
     },
+    "get /v1/integrations/sheets": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "connected": {
+              "const": false
+            }
+          },
+          "required": [
+            "available",
+            "connected"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "connected": {
+              "const": true
+            },
+            "url": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "defaultCustomerKind": {
+              "enum": [
+                "individual",
+                "business",
+                "nonProfit"
+              ]
+            },
+            "defaultVatReclaim": {
+              "type": "boolean"
+            },
+            "lastPullAt": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "lastSync": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/SheetSyncSummary"
+                }
+              ]
+            },
+            "syncing": {
+              "type": "boolean"
+            },
+            "connectedAt": {
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "viewer",
+                "editor"
+              ]
+            }
+          },
+          "required": [
+            "available",
+            "connected",
+            "url",
+            "username",
+            "defaultCustomerKind",
+            "defaultVatReclaim",
+            "lastPullAt",
+            "lastSync",
+            "syncing",
+            "connectedAt"
+          ]
+        }
+      ]
+    },
     "get /v1/jobs/{}": {
       "$ref": "#/components/schemas/JobDto"
     },
@@ -8028,6 +8233,50 @@
         "submittedAt"
       ]
     },
+    "post /v1/integrations/sheets/sample": {
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "sync": {
+          "$ref": "#/components/schemas/SheetSyncSummary"
+        }
+      },
+      "required": [
+        "customerId",
+        "projectId",
+        "sync"
+      ]
+    },
+    "post /v1/integrations/sheets/sync": {
+      "$ref": "#/components/schemas/SheetSyncSummary"
+    },
+    "post /v1/integrations/sheets/test": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "viewer",
+            "editor"
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "username",
+        "role"
+      ]
+    },
     "post /v1/invitations": {
       "type": "object",
       "properties": {
@@ -8372,6 +8621,96 @@
       },
       "required": [
         "saved"
+      ]
+    },
+    "put /v1/integrations/sheets": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "connected": {
+              "const": false
+            }
+          },
+          "required": [
+            "available",
+            "connected"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "connected": {
+              "const": true
+            },
+            "url": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "defaultCustomerKind": {
+              "enum": [
+                "individual",
+                "business",
+                "nonProfit"
+              ]
+            },
+            "defaultVatReclaim": {
+              "type": "boolean"
+            },
+            "lastPullAt": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "lastSync": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/SheetSyncSummary"
+                }
+              ]
+            },
+            "syncing": {
+              "type": "boolean"
+            },
+            "connectedAt": {
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "viewer",
+                "editor"
+              ]
+            }
+          },
+          "required": [
+            "available",
+            "connected",
+            "url",
+            "username",
+            "defaultCustomerKind",
+            "defaultVatReclaim",
+            "lastPullAt",
+            "lastSync",
+            "syncing",
+            "connectedAt"
+          ]
+        }
       ]
     },
     "put /v1/load-estimates/{}": {

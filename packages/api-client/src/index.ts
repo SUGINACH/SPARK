@@ -620,6 +620,45 @@ export interface LoadSources {
   warnings: { source: string; code: string; message: string }[];
 }
 
+/** How a sync with the company's Google Sheet went. */
+export interface SheetSyncSummary {
+  at: string;
+  pulled: Record<string, { created: number; updated: number }>;
+  pushed: Record<string, { created: number; updated: number; deleted: number }>;
+  /** Notes made in projects from what only the sheet keeps. */
+  notes: number;
+  conflicts: { table: string; id: string; kept: "sheet" | "here" }[];
+  skipped: { table: string; id: string; code: string; detail?: string }[];
+  /** Rows deleted in the sheet that are kept here. */
+  deletedInSheet: number;
+}
+
+/** The company's connection to its Google Sheet (apps/sheet-script). */
+export type SheetConnection =
+  | { available: boolean; connected: false }
+  | {
+      available: boolean;
+      connected: true;
+      url: string;
+      username: string;
+      defaultCustomerKind: "individual" | "business" | "nonProfit";
+      defaultVatReclaim: boolean;
+      lastPullAt: string | null;
+      lastSync: SheetSyncSummary | null;
+      syncing: boolean;
+      connectedAt: string;
+      /** Given when the connection was just made. */
+      role?: "editor" | "viewer";
+    };
+
+export interface SheetConnectInput {
+  url: string;
+  username: string;
+  password: string;
+  defaultCustomerKind?: "individual" | "business" | "nonProfit";
+  defaultVatReclaim?: boolean;
+}
+
 /** An outgoing email and how its delivery went (B-10). */
 export interface OutboxItem {
   id: string;
@@ -1058,6 +1097,24 @@ export function createApiClient(options: ClientOptions) {
     audit: {
       list: (q?: { entity?: string; entityId?: string; limit?: number }) =>
         request<{ items: AuditEntry[] }>("GET", `/v1/audit${qs({ ...q })}`),
+    },
+    /** The company's Google Sheet: connection and sync. */
+    sheets: {
+      get: () => request<SheetConnection>("GET", "/v1/integrations/sheets"),
+      connect: (input: SheetConnectInput) =>
+        request<SheetConnection>("PUT", "/v1/integrations/sheets", input),
+      test: () =>
+        request<{ version: string; username: string; role: "editor" | "viewer" }>(
+          "POST",
+          "/v1/integrations/sheets/test",
+        ),
+      sync: () => request<SheetSyncSummary>("POST", "/v1/integrations/sheets/sync"),
+      sample: () =>
+        request<{ customerId: string; projectId: string; sync: SheetSyncSummary }>(
+          "POST",
+          "/v1/integrations/sheets/sample",
+        ),
+      disconnect: () => request<void>("DELETE", "/v1/integrations/sheets"),
     },
     email: {
       status: () => request<{ enabled: boolean }>("GET", "/v1/email/status"),
