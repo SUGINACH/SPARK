@@ -23,7 +23,7 @@ import {
   TextField,
 } from "@spark/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { AssumptionList } from "../components/assumptions";
 import { errorMessage, useApp } from "../lib/context";
@@ -266,7 +266,8 @@ function Step({
 }) {
   const { t } = useApp();
   const headingId = useId();
-  useEffect(() => {
+  // before the browser paints, so a screen reader announces the new step at once
+  useLayoutEffect(() => {
     headingRef.current?.focus();
   }, [headingRef]);
   return (
