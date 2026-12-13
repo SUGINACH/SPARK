@@ -1144,6 +1144,27 @@ create policy tenant_isolation on sheet_sync_state using (tenant_id = app_curren
 grant select, insert, update, delete on sheet_sync_state to app_user;
 `;
 
+const m0023 = String.raw`
+-- The sizing wizard (W-01): one saved set of answers per project, with the last job it started.
+create table sizing_wizards (
+  tenant_id uuid not null,
+  project_id uuid not null,
+  answers jsonb not null,
+  last_job_id uuid,
+  created_by uuid,
+  updated_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (tenant_id, project_id),
+  foreign key (tenant_id, project_id) references projects (tenant_id, id) on delete cascade
+);
+alter table sizing_wizards enable row level security;
+alter table sizing_wizards force row level security;
+create policy tenant_isolation on sizing_wizards using (tenant_id = app_current_tenant()) with check (tenant_id = app_current_tenant());
+grant select, insert, update, delete on sizing_wizards to app_user;
+create trigger sizing_wizards_touch before update on sizing_wizards for each row execute function app_touch_updated_at();
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { id: "0001_init", sql: m0001 },
   { id: "0002_designs", sql: m0002 },
@@ -1167,6 +1188,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { id: "0020_foreign_key_indexes", sql: m0020 },
   { id: "0021_company_images", sql: m0021 },
   { id: "0022_sheet_sync", sql: m0022 },
+  { id: "0023_sizing_wizards", sql: m0023 },
 ];
 
 /** Tables that hold tenant data: each must have RLS enabled, forced, and a tenant policy (checked in tests). */
@@ -1197,4 +1219,5 @@ export const TENANT_TABLES = [
   "company_images",
   "sheet_connections",
   "sheet_sync_state",
+  "sizing_wizards",
 ] as const;

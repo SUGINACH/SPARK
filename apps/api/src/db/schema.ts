@@ -398,6 +398,25 @@ export const emailOutbox = pgTable("email_outbox", {
   sentAt: ts("sent_at"),
 });
 
+/**
+ * The sizing wizard (W-01): one saved set of answers per project, and the last job it started. The answers are
+ * the wizard's versioned schema; the API recomputes the assumptions and confidence from them.
+ */
+export const sizingWizards = pgTable(
+  "sizing_wizards",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    answers: jsonb("answers").notNull(),
+    lastJobId: uuid("last_job_id"),
+    createdBy: uuid("created_by"),
+    updatedBy: uuid("updated_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.projectId] })],
+);
+
 export const schema = {
   tenants,
   users,
@@ -425,6 +444,7 @@ export const schema = {
   jobs,
   proposalTemplates,
   emailOutbox,
+  sizingWizards,
 };
 
 /** A company's link to its Google Sheet (migration 0022). The device token is sealed; never sent out. */

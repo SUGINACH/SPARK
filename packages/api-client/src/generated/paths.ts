@@ -10120,6 +10120,316 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/sizing-wizard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The project's sizing wizard: saved answers, defaults, assumptions and confidence */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WizardDto"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Save the wizard's answers (partial answers are allowed) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        v: 1;
+                        /** @enum {string} */
+                        state?: "none" | "pv" | "storage" | "both";
+                        existingPv?: {
+                            kwp?: number;
+                            inverterKva?: number;
+                            year?: number;
+                            /** @enum {string} */
+                            arrangement?: "netMetering" | "selfConsumptionSurplus" | "fullSale";
+                            panelCount?: number;
+                            panelWatts?: number;
+                        };
+                        existingStorage?: {
+                            usableKwh?: number;
+                            powerKw?: number;
+                            year?: number;
+                        };
+                        goals?: ("bill" | "sale" | "backup" | "shabbat" | "independence")[];
+                        /** @enum {string} */
+                        propertyType?: "residential" | "business" | "institution" | "agricultural" | "industrial";
+                        consumption?: {
+                            /** @constant */
+                            kind: "iec";
+                            /** Format: uuid */
+                            profileId: string;
+                        } | {
+                            /** @constant */
+                            kind: "annual";
+                            annualKwh: number;
+                        } | {
+                            /** @constant */
+                            kind: "bill";
+                            monthlyIls: number;
+                            /** @default true */
+                            includesVat?: boolean;
+                        } | {
+                            /** @constant */
+                            kind: "unknown";
+                        };
+                        size?: {
+                            floorAreaM2?: number;
+                            residents?: number;
+                        };
+                        /** @enum {string} */
+                        timing?: "day" | "eveningNight" | "aroundTheClock" | "shabbat";
+                        site?: {
+                            areaM2?: number;
+                            /** @enum {string} */
+                            roofType?: "flat" | "pitched" | "other";
+                            /** @enum {string} */
+                            shading?: "none" | "partial" | "heavy";
+                        };
+                        connection?: {
+                            /** @constant */
+                            kind: "3x25";
+                        } | {
+                            /** @constant */
+                            kind: "3x40";
+                        } | {
+                            /** @constant */
+                            kind: "3x63";
+                        } | {
+                            /** @constant */
+                            kind: "other";
+                            amps: number;
+                        } | {
+                            /** @constant */
+                            kind: "unknown";
+                        };
+                        backup?: {
+                            criticalKw: number;
+                            hours: number;
+                        };
+                        budget?: {
+                            maxIls: number;
+                            /** @default true */
+                            includesVat?: boolean;
+                            /** @default null */
+                            loan?: {
+                                rate: number;
+                                years: number;
+                            } | null;
+                        };
+                        /** @enum {string} */
+                        vat?: "yes" | "no";
+                        /** @enum {string} */
+                        costSource?: "catalog" | "manual";
+                        costs?: {
+                            /** @default 0 */
+                            pvPerKwp?: number;
+                            /** @default 0 */
+                            storagePerKwh?: number;
+                            /** @default 0 */
+                            pvFixed?: number;
+                            /** @default 0 */
+                            storageFixed?: number;
+                            /** @default 0 */
+                            otherFixed?: number;
+                        };
+                        /** @default [] */
+                        skipped?: ("state" | "existingPv" | "existingStorage" | "goals" | "propertyType" | "consumption" | "size" | "timing" | "site" | "connection" | "backup" | "budget" | "vat" | "costs")[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WizardDto"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/sizing-wizard/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a sizing run from the wizard's saved answers (background job) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["JobDto"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not authenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a member of the company, or missing permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found (or belongs to another company) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The calculation cannot run with these inputs (explained error) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/proposal-templates": {
         parameters: {
             query?: never;
@@ -12549,6 +12859,10 @@ export interface components {
             totalProfitIls: number;
             annualPvKwh: number;
             selfConsumptionShare: null | number;
+            billSavingsIls: null | number;
+            year1IncomeIls: null | number;
+            batteryKw: number;
+            inverterKva: null | number;
             parts?: null | components["schemas"]["Combination"];
         };
         SizingResult: {
@@ -12678,6 +12992,140 @@ export interface components {
             /** @enum {unknown} */
             orientation: "default" | "site";
             companyYield: number;
+        };
+        WizardAssumption: {
+            /** @enum {unknown} */
+            code: "STATE_SKIPPED" | "EXISTING_PV" | "EXISTING_PV_UNKNOWN" | "EXISTING_PV_SKIPPED" | "EXISTING_STORAGE_IGNORED" | "GOALS_SKIPPED" | "METERING" | "PROPERTY_TYPE_SKIPPED" | "PROPERTY_PROFILE_PROXY" | "CONSUMPTION_SKIPPED" | "CONSUMPTION_ESTIMATED" | "BILL_TO_KWH" | "TIMING_SKIPPED" | "TIMING_PROFILE" | "SITE_SKIPPED" | "ROOF_FROM_SITE" | "ROOF_TYPE" | "SHADING" | "CONNECTION_SKIPPED" | "CONNECTION_FROM_SITE" | "CONNECTION_OTHER_3_PHASES" | "BACKUP" | "BACKUP_SKIPPED" | "BUDGET" | "BUDGET_SKIPPED" | "LOAN_FULL" | "VAT_SKIPPED" | "COSTS_CATALOG" | "COSTS_MANUAL" | "INVERTER_DC_AC";
+            params?: {
+                [key: string]: string | number;
+            };
+        };
+        WizardCatalogDto: {
+            available: boolean;
+            panelId: null | string;
+            batteryId: null | string;
+            priceListId: null | string;
+            panelName: null | string;
+            batteryName: null | string;
+            priceListName: null | string;
+        };
+        WizardDto: {
+            answers: {
+                /** @constant */
+                v: 1;
+                skipped: ("propertyType" | "consumption" | "costs" | "state" | "existingPv" | "existingStorage" | "backup" | "goals" | "size" | "timing" | "site" | "connection" | "budget" | "vat")[];
+                /** @enum {unknown} */
+                state?: "pv" | "storage" | "none" | "both";
+                existingPv?: {
+                    kwp?: number;
+                    inverterKva?: number;
+                    year?: number;
+                    /** @enum {unknown} */
+                    arrangement?: "fullSale" | "selfConsumptionSurplus" | "netMetering";
+                    panelCount?: number;
+                    panelWatts?: number;
+                };
+                existingStorage?: {
+                    usableKwh?: number;
+                    powerKw?: number;
+                    year?: number;
+                };
+                goals?: ("bill" | "sale" | "backup" | "shabbat" | "independence")[];
+                /** @enum {unknown} */
+                propertyType?: "business" | "residential" | "institution" | "agricultural" | "industrial";
+                consumption?: {
+                    /** @constant */
+                    kind: "iec";
+                    profileId: string;
+                } | {
+                    /** @constant */
+                    kind: "annual";
+                    annualKwh: number;
+                } | {
+                    /** @constant */
+                    kind: "bill";
+                    monthlyIls: number;
+                    includesVat: boolean;
+                } | {
+                    /** @constant */
+                    kind: "unknown";
+                };
+                size?: {
+                    floorAreaM2?: number;
+                    residents?: number;
+                };
+                /** @enum {unknown} */
+                timing?: "shabbat" | "day" | "eveningNight" | "aroundTheClock";
+                site?: {
+                    areaM2?: number;
+                    /** @enum {unknown} */
+                    roofType?: "other" | "flat" | "pitched";
+                    /** @enum {unknown} */
+                    shading?: "none" | "partial" | "heavy";
+                };
+                connection?: {
+                    /** @constant */
+                    kind: "3x25";
+                } | {
+                    /** @constant */
+                    kind: "3x40";
+                } | {
+                    /** @constant */
+                    kind: "3x63";
+                } | {
+                    /** @constant */
+                    kind: "other";
+                    amps: number;
+                } | {
+                    /** @constant */
+                    kind: "unknown";
+                };
+                backup?: {
+                    criticalKw: number;
+                    hours: number;
+                };
+                budget?: {
+                    maxIls: number;
+                    includesVat: boolean;
+                    loan: null | {
+                        rate: number;
+                        years: number;
+                    };
+                };
+                /** @enum {unknown} */
+                vat?: "yes" | "no";
+                /** @enum {unknown} */
+                costSource?: "catalog" | "manual";
+                costs?: {
+                    pvPerKwp: number;
+                    storagePerKwh: number;
+                    pvFixed: number;
+                    storageFixed: number;
+                    otherFixed: number;
+                };
+            };
+            assumptions: components["schemas"]["WizardAssumption"][];
+            /** @enum {unknown} */
+            confidence: "high" | "medium" | "low";
+            flags: ("STATE_SKIPPED" | "EXISTING_STORAGE_IGNORED" | "SURVEY_NEEDED" | "CONNECTION_UNKNOWN" | "EXISTING_PV_CONFIRM" | "NO_BACKUP_SIZING" | "SHABBAT_NOTE" | "NO_ROOF_LIMIT")[];
+            limits: components["schemas"]["WizardLimits"];
+            ready: boolean;
+            /** @enum {unknown} */
+            missing: null | "COSTS_REQUIRED" | "CATALOG_REQUIRED" | "SIZE_REQUIRED" | "BILL_TARIFF_MISSING" | "PROFILE_REQUIRED" | "NO_PV_SPACE";
+            catalog: components["schemas"]["WizardCatalogDto"];
+            vatRate: number;
+            vatReclaim: boolean;
+            lastJobId: null | string;
+            profiles: {
+                id: string;
+                name: string;
+            }[];
+        };
+        WizardLimits: {
+            roofKwp: null | number;
+            connectionKva: null | number;
+            budgetExVat: null | number;
+            storageMaxKwh: number;
         };
     };
     responses: never;

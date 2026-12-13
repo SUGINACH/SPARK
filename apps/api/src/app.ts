@@ -35,6 +35,7 @@ import { registerProjectRoutes } from "./modules/projects/routes";
 import { registerRegulationRoutes } from "./modules/regulation/routes";
 import { registerSettingsRoutes } from "./modules/settings/routes";
 import { registerSizingRoutes } from "./modules/sizing/routes";
+import { registerWizardRoutes } from "./modules/wizard/routes";
 import { registerTemplateRoutes } from "./modules/templates/routes";
 import { registerPrivacyRoutes } from "./modules/privacy/routes";
 import { registerEmailRoutes } from "./modules/email/routes";
@@ -212,6 +213,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerSheetRoutes(app, deps, registry);
   if (options.webDir) serveWebApp(app, options.webDir);
   registerSizingRoutes(app, deps, registry);
+  registerWizardRoutes(app, deps, registry);
   registerTemplateRoutes(app, deps, registry);
   registerPrivacyRoutes(app, deps, registry);
   registerEmailRoutes(app, deps, registry);

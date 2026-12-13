@@ -165,7 +165,7 @@ export function registerSizingRoutes(app: FastifyInstance, deps: AppDeps, regist
  * inverter, with their prices in the price list (the one given, or the one in force). Refused with what is
  * missing, so the form can say which choice to fix.
  */
-async function sizingCatalog(
+export async function sizingCatalog(
   t: Tx,
   c: NonNullable<SizingInputParsed["catalog"]>,
   today: string,

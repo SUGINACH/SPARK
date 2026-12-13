@@ -35,6 +35,12 @@ import type {
   SiteInput,
   SizingInput,
   SizingResult,
+  SizingWizardAnswers,
+  WizardAssumption,
+  WizardConfidence,
+  WizardErrorCode,
+  WizardFlag,
+  WizardLimits,
 } from "@spark/domain";
 import type { QuickEstimate, QuickEstimateInput } from "@spark/engine-lite";
 import type { paths } from "./generated/paths";
@@ -763,6 +769,33 @@ export interface JobDto {
 }
 export type SizingRunDto = Omit<JobDto, "input" | "result"> & { best: SizingResult["best"] | null };
 
+/** The catalog models a wizard can size from (null when the company has no priced panel). */
+export interface WizardCatalogDto {
+  available: boolean;
+  panelId: string | null;
+  batteryId: string | null;
+  priceListId: string | null;
+  panelName: string | null;
+  batteryName: string | null;
+  priceListName: string | null;
+}
+
+/** A project's sizing wizard: saved answers, the assumptions they lead to, and the confidence. */
+export interface WizardDto {
+  answers: SizingWizardAnswers;
+  assumptions: WizardAssumption[];
+  confidence: WizardConfidence;
+  flags: WizardFlag[];
+  limits: WizardLimits;
+  ready: boolean;
+  missing: WizardErrorCode | null;
+  catalog: WizardCatalogDto;
+  vatRate: number;
+  vatReclaim: boolean;
+  lastJobId: string | null;
+  profiles: { id: string; name: string }[];
+}
+
 export interface ProposalDto {
   id: string;
   projectId: string;
@@ -1156,6 +1189,12 @@ export function createApiClient(options: ClientOptions) {
         request<JobDto>("POST", `/v1/projects/${projectId}/sizing`, input),
       list: (projectId: string) =>
         request<{ items: SizingRunDto[] }>("GET", `/v1/projects/${projectId}/sizing`),
+    },
+    wizard: {
+      get: (projectId: string) => request<WizardDto>("GET", `/v1/projects/${projectId}/sizing-wizard`),
+      save: (projectId: string, answers: SizingWizardAnswers) =>
+        request<WizardDto>("PUT", `/v1/projects/${projectId}/sizing-wizard`, answers),
+      run: (projectId: string) => request<JobDto>("POST", `/v1/projects/${projectId}/sizing-wizard/run`),
     },
     jobs: {
       get: (id: string) => request<JobDto>("GET", `/v1/jobs/${id}`),

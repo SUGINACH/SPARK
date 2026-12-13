@@ -6542,6 +6542,39 @@
             }
           ]
         },
+        "billSavingsIls": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "year1IncomeIls": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "batteryKw": {
+          "type": "number"
+        },
+        "inverterKva": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
         "parts": {
           "anyOf": [
             {
@@ -6563,7 +6596,11 @@
         "paybackYears",
         "totalProfitIls",
         "annualPvKwh",
-        "selfConsumptionShare"
+        "selfConsumptionShare",
+        "billSavingsIls",
+        "year1IncomeIls",
+        "batteryKw",
+        "inverterKva"
       ]
     },
     "SizingResult": {
@@ -7232,6 +7269,647 @@
         "orientation",
         "companyYield"
       ]
+    },
+    "WizardAssumption": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "STATE_SKIPPED",
+            "EXISTING_PV",
+            "EXISTING_PV_UNKNOWN",
+            "EXISTING_PV_SKIPPED",
+            "EXISTING_STORAGE_IGNORED",
+            "GOALS_SKIPPED",
+            "METERING",
+            "PROPERTY_TYPE_SKIPPED",
+            "PROPERTY_PROFILE_PROXY",
+            "CONSUMPTION_SKIPPED",
+            "CONSUMPTION_ESTIMATED",
+            "BILL_TO_KWH",
+            "TIMING_SKIPPED",
+            "TIMING_PROFILE",
+            "SITE_SKIPPED",
+            "ROOF_FROM_SITE",
+            "ROOF_TYPE",
+            "SHADING",
+            "CONNECTION_SKIPPED",
+            "CONNECTION_FROM_SITE",
+            "CONNECTION_OTHER_3_PHASES",
+            "BACKUP",
+            "BACKUP_SKIPPED",
+            "BUDGET",
+            "BUDGET_SKIPPED",
+            "LOAN_FULL",
+            "VAT_SKIPPED",
+            "COSTS_CATALOG",
+            "COSTS_MANUAL",
+            "INVERTER_DC_AC"
+          ]
+        },
+        "params": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "WizardCatalogDto": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "panelId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "batteryId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "priceListId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "panelName": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "batteryName": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "priceListName": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "available",
+        "panelId",
+        "batteryId",
+        "priceListId",
+        "panelName",
+        "batteryName",
+        "priceListName"
+      ]
+    },
+    "WizardDto": {
+      "type": "object",
+      "properties": {
+        "answers": {
+          "type": "object",
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "propertyType",
+                  "consumption",
+                  "costs",
+                  "state",
+                  "existingPv",
+                  "existingStorage",
+                  "backup",
+                  "goals",
+                  "size",
+                  "timing",
+                  "site",
+                  "connection",
+                  "budget",
+                  "vat"
+                ]
+              }
+            },
+            "state": {
+              "enum": [
+                "pv",
+                "storage",
+                "none",
+                "both"
+              ]
+            },
+            "existingPv": {
+              "type": "object",
+              "properties": {
+                "kwp": {
+                  "type": "number"
+                },
+                "inverterKva": {
+                  "type": "number"
+                },
+                "year": {
+                  "type": "number"
+                },
+                "arrangement": {
+                  "enum": [
+                    "fullSale",
+                    "selfConsumptionSurplus",
+                    "netMetering"
+                  ]
+                },
+                "panelCount": {
+                  "type": "number"
+                },
+                "panelWatts": {
+                  "type": "number"
+                }
+              }
+            },
+            "existingStorage": {
+              "type": "object",
+              "properties": {
+                "usableKwh": {
+                  "type": "number"
+                },
+                "powerKw": {
+                  "type": "number"
+                },
+                "year": {
+                  "type": "number"
+                }
+              }
+            },
+            "goals": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "bill",
+                  "sale",
+                  "backup",
+                  "shabbat",
+                  "independence"
+                ]
+              }
+            },
+            "propertyType": {
+              "enum": [
+                "business",
+                "residential",
+                "institution",
+                "agricultural",
+                "industrial"
+              ]
+            },
+            "consumption": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "iec"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "profileId"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "annual"
+                    },
+                    "annualKwh": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "annualKwh"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "bill"
+                    },
+                    "monthlyIls": {
+                      "type": "number"
+                    },
+                    "includesVat": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "monthlyIls",
+                    "includesVat"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "unknown"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                }
+              ]
+            },
+            "size": {
+              "type": "object",
+              "properties": {
+                "floorAreaM2": {
+                  "type": "number"
+                },
+                "residents": {
+                  "type": "number"
+                }
+              }
+            },
+            "timing": {
+              "enum": [
+                "shabbat",
+                "day",
+                "eveningNight",
+                "aroundTheClock"
+              ]
+            },
+            "site": {
+              "type": "object",
+              "properties": {
+                "areaM2": {
+                  "type": "number"
+                },
+                "roofType": {
+                  "enum": [
+                    "other",
+                    "flat",
+                    "pitched"
+                  ]
+                },
+                "shading": {
+                  "enum": [
+                    "none",
+                    "partial",
+                    "heavy"
+                  ]
+                }
+              }
+            },
+            "connection": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "3x25"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "3x40"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "3x63"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "other"
+                    },
+                    "amps": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "amps"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "unknown"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                }
+              ]
+            },
+            "backup": {
+              "type": "object",
+              "properties": {
+                "criticalKw": {
+                  "type": "number"
+                },
+                "hours": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "criticalKw",
+                "hours"
+              ]
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "maxIls": {
+                  "type": "number"
+                },
+                "includesVat": {
+                  "type": "boolean"
+                },
+                "loan": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "rate": {
+                          "type": "number"
+                        },
+                        "years": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "rate",
+                        "years"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "maxIls",
+                "includesVat",
+                "loan"
+              ]
+            },
+            "vat": {
+              "enum": [
+                "yes",
+                "no"
+              ]
+            },
+            "costSource": {
+              "enum": [
+                "catalog",
+                "manual"
+              ]
+            },
+            "costs": {
+              "type": "object",
+              "properties": {
+                "pvPerKwp": {
+                  "type": "number"
+                },
+                "storagePerKwh": {
+                  "type": "number"
+                },
+                "pvFixed": {
+                  "type": "number"
+                },
+                "storageFixed": {
+                  "type": "number"
+                },
+                "otherFixed": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "pvPerKwp",
+                "storagePerKwh",
+                "pvFixed",
+                "storageFixed",
+                "otherFixed"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "skipped"
+          ]
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/WizardAssumption"
+          }
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "STATE_SKIPPED",
+              "EXISTING_STORAGE_IGNORED",
+              "SURVEY_NEEDED",
+              "CONNECTION_UNKNOWN",
+              "EXISTING_PV_CONFIRM",
+              "NO_BACKUP_SIZING",
+              "SHABBAT_NOTE",
+              "NO_ROOF_LIMIT"
+            ]
+          }
+        },
+        "limits": {
+          "$ref": "#/components/schemas/WizardLimits"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "missing": {
+          "enum": [
+            null,
+            "COSTS_REQUIRED",
+            "CATALOG_REQUIRED",
+            "SIZE_REQUIRED",
+            "BILL_TARIFF_MISSING",
+            "PROFILE_REQUIRED",
+            "NO_PV_SPACE"
+          ]
+        },
+        "catalog": {
+          "$ref": "#/components/schemas/WizardCatalogDto"
+        },
+        "vatRate": {
+          "type": "number"
+        },
+        "vatReclaim": {
+          "type": "boolean"
+        },
+        "lastJobId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "answers",
+        "assumptions",
+        "confidence",
+        "flags",
+        "limits",
+        "ready",
+        "missing",
+        "catalog",
+        "vatRate",
+        "vatReclaim",
+        "lastJobId",
+        "profiles"
+      ]
+    },
+    "WizardLimits": {
+      "type": "object",
+      "properties": {
+        "roofKwp": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "connectionKva": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "budgetExVat": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "storageMaxKwh": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "roofKwp",
+        "connectionKva",
+        "budgetExVat",
+        "storageMaxKwh"
+      ]
     }
   },
   "operations": {
@@ -7652,6 +8330,9 @@
       "required": [
         "items"
       ]
+    },
+    "get /v1/projects/{}/sizing-wizard": {
+      "$ref": "#/components/schemas/WizardDto"
     },
     "get /v1/proposal-templates": {
       "$ref": "#/components/schemas/TemplateList"
@@ -8519,6 +9200,9 @@
     "post /v1/projects/{}/sizing": {
       "$ref": "#/components/schemas/JobDto"
     },
+    "post /v1/projects/{}/sizing-wizard/run": {
+      "$ref": "#/components/schemas/JobDto"
+    },
     "post /v1/projects/{}/stage": {
       "$ref": "#/components/schemas/ProjectDto"
     },
@@ -8715,6 +9399,9 @@
     },
     "put /v1/load-estimates/{}": {
       "$ref": "#/components/schemas/LoadEstimateDto"
+    },
+    "put /v1/projects/{}/sizing-wizard": {
+      "$ref": "#/components/schemas/WizardDto"
     },
     "put /v1/proposal-templates/{}": {
       "type": "object",
