@@ -29,9 +29,9 @@ jobs:
     env:
       PGURL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -50,7 +50,7 @@ jobs:
         run: pnpm --filter @spark/api exec tsx scripts/load-test.ts --breakdown --out "$GITHUB_WORKSPACE/load-results.json"
         env:
           TEST_PG_ADMIN_URL: ${{ env.PGURL }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: load-results
