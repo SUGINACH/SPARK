@@ -10,6 +10,7 @@ import {
   type SizingInputParsed,
   type SizingResult,
   type SizingRow,
+  WIZARD_DC_AC_RATIO,
 } from "@spark/domain";
 import { ENGINE_VERSION, EngineError, searchSizes, type DesignResult, type SearchInput } from "@spark/engine";
 import { prepareProjectDesign, type DesignContext, connectionCapacityKva } from "../designs/evaluate";
@@ -59,14 +60,31 @@ function batteryTemplateOf(b: BomItemFacts | null, s: DesignContext["settings"][
 function candidate(
   r: DesignResult & { kwp: number; storageKwh: number },
   input: SizingInputParsed,
+  c: DesignContext,
   parts?: Parts,
 ): SizingCandidate {
   const y1 = r.energyByYear[0]!;
+  const fit = r.fitAgorotByYear[0] ?? 0;
+  const batteryKw =
+    r.storageKwh > 0
+      ? batteryTemplateOf(c.catalog?.parts.battery ?? null, c.settings.battery).cRate * r.storageKwh
+      : 0;
+  const combination = parts ? (parts(r.kwp, r.storageKwh)?.combination ?? null) : null;
+  const inverterId = combination?.inverter?.itemId;
+  const catalogInverter = inverterId
+    ? (c.catalog?.parts.inverters.find((i) => i.id === inverterId)?.specs.acKw as number | undefined)
+    : undefined;
+  const inverterKva =
+    typeof catalogInverter === "number" && combination?.inverter
+      ? Math.round(catalogInverter * combination.inverter.count * 10) / 10
+      : r.kwp > 0 || batteryKw > 0
+        ? Math.round(Math.max(r.kwp / WIZARD_DC_AC_RATIO, batteryKw) * 10) / 10
+        : null;
   return {
     kwp: r.kwp,
     storageKwh: r.storageKwh,
     capexExVat: capexOf(input.costs, r.kwp, r.storageKwh, parts),
-    ...(parts ? { parts: parts(r.kwp, r.storageKwh)?.combination ?? null } : {}),
+    ...(parts ? { parts: combination } : {}),
     investmentIls: r.finance.capex0,
     npvIls: r.finance.metrics.npvEquity,
     irr: r.finance.metrics.irrEquity,
@@ -79,6 +97,10 @@ function candidate(
         : y1.pvKwh > 0
           ? Math.min(1, Math.max(0, (y1.pvKwh - y1.soldKwh) / y1.pvKwh))
           : 0,
+    billSavingsIls: y1.billSavingsIls,
+    year1IncomeIls: (y1.soldKwh * fit) / 100,
+    batteryKw: Math.round(batteryKw * 10) / 10,
+    inverterKva,
   };
 }
 
@@ -184,7 +206,7 @@ export function runSizing(
     paybackYears: row.paybackYears,
     totalProfitIls: row.totalProfit,
   }));
-  const best = candidate(r.best, input, parts);
+  const best = candidate(r.best, input, c, parts);
   const feasible = rows.filter((x) => x.feasible);
   const pvOnly = feasible
     .filter((x) => x.storageKwh === 0 && x.npvIls !== null)
@@ -199,7 +221,7 @@ export function runSizing(
     objective: input.objective,
     hurdleRate: f.discountRate,
     best,
-    alternatives: r.alternatives.map((a) => candidate(a, input, parts)),
+    alternatives: r.alternatives.map((a) => candidate(a, input, c, parts)),
     rows,
     pvCandidates: candidates.pv,
     storageCandidates: candidates.storage,

@@ -185,6 +185,15 @@ describe("joint size search (CALC-17)", () => {
     expect(r.best.storageKwh).toBe(100);
     expect(r.table.filter((x) => x.reason === "below the backup floor").length).toBe(9); // (0, 0) is "empty system"
   });
+
+  it("carries the first-year figures the sizing wizard shows", () => {
+    const r = searchSizes(search());
+    const y1 = r.best.energyByYear[0]!;
+    expect(y1.billSavingsIls).toEqual(expect.any(Number));
+    expect(y1.soldKwh).toBeGreaterThanOrEqual(0);
+    expect(r.best.fitAgorotByYear[0]).toBeGreaterThan(0);
+    expect(r.best.storageKwh).toBeGreaterThanOrEqual(0);
+  });
 });
 
 describe("source unification (CALC-06)", () => {

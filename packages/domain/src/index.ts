@@ -5,6 +5,7 @@ import { Id, Share } from "./primitives";
 export * from "./primitives";
 export * from "./catalog";
 export * from "./combinations";
+export * from "./wizard";
 import type { Combination } from "./combinations";
 
 /** A proposal template's id: a built-in name or a company template's id (Q-03). */
@@ -840,6 +841,13 @@ export interface SizingCandidate {
   totalProfitIls: number;
   annualPvKwh: number;
   selfConsumptionShare: number | null;
+  /** First-year bill reduction and export income, in ILS (before income tax). */
+  billSavingsIls: number | null;
+  year1IncomeIls: number | null;
+  /** The battery's charge and discharge power the engine used (kW); 0 without storage. */
+  batteryKw: number;
+  /** The inverter's AC size in kVA: from the catalog, or the DC/AC ratio without one. */
+  inverterKva: number | null;
   /** The catalog parts priced for this size, when sizing from the catalog. */
   parts?: Combination | null;
 }
