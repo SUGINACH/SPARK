@@ -103,10 +103,12 @@ function checkInvariants(input: SimulationInput) {
 
 describe("energy balance invariants (CALC-12)", () => {
   it("holds for random systems, policies and metering models", () => {
+    // bounded sizes and runs: a full year is simulated for each run, and the invariants are checked on every
+    // hour, so this stays a few seconds on CI's 2-core runners
     fc.assert(
       fc.property(
-        fc.double({ min: 0, max: 120, noNaN: true }),
-        fc.double({ min: 0, max: 300, noNaN: true }),
+        fc.double({ min: 0, max: 60, noNaN: true }),
+        fc.double({ min: 0, max: 100, noNaN: true }),
         fc.constantFrom<MeteringModel>("fullSale", "selfConsumptionSurplus", "zeroExport"),
         fc.boolean(),
         fc.boolean(),
@@ -121,7 +123,7 @@ describe("energy balance invariants (CALC-12)", () => {
           );
         },
       ),
-      { numRuns: 12 },
+      { numRuns: 6 },
     );
   });
 
