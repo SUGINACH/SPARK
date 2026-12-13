@@ -7286,6 +7286,7 @@
             "PROPERTY_PROFILE_PROXY",
             "CONSUMPTION_SKIPPED",
             "CONSUMPTION_ESTIMATED",
+            "SIZE_SKIPPED",
             "BILL_TO_KWH",
             "TIMING_SKIPPED",
             "TIMING_PROFILE",
