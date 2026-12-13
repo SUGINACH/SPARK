@@ -36,6 +36,12 @@ ENV NODE_ENV=production \
     WEB_DIR=/app/web
 WORKDIR /app
 COPY --from=build --chown=pwuser:pwuser /out/ ./
+# the base image's OS and the npm it carries: apply the security fixes the image scan requires
+USER root
+RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules /usr/lib/node_modules
 USER pwuser
 EXPOSE 10000
 CMD ["node", "dist/server.mjs"]
