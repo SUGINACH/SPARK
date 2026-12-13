@@ -11,7 +11,7 @@ RUN pnpm --filter @spark/web build && pnpm bundle:check
 # source maps stay out of the image (they are for error reporting, not for visitors)
 RUN find apps/web/dist -name '*.map' -delete
 
-FROM caddy:2.10-alpine AS runtime
+FROM caddy:2.11.9-alpine AS runtime
 # the base image's packages: apply the security fixes the image scan requires
 RUN apk upgrade --no-cache
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
