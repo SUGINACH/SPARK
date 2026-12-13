@@ -1225,9 +1225,11 @@ function WizardJob({
     );
   }
   if (j.status === "failed" || !j.result) {
+    const code = j.error?.code ?? "";
+    const known = ["NO_FEASIBLE", "TIMEOUT", "INTERRUPTED"].includes(code);
     return (
       <>
-        <Alert title={t.t("sizing.error.other")} />
+        <Alert title={t.t(known ? (`sizing.error.${code}` as MessageKey) : "sizing.error.other")} />
         <div className="sp-form__actions">
           <Button variant="primary" onClick={onAgain}>
             {t.t("wizard.again")}
@@ -1271,7 +1273,8 @@ function WizardResult({
           {options.map(({ key, c }) => {
             const pick = exact.findIndex((x) => x.kwp === c.kwp && x.storageKwh === c.storageKwh);
             const capex = capexOf(c);
-            const inclVat = wizard.vatReclaim ? capex : capex * (1 + wizard.vatRate);
+            // the gross price always includes VAT; the customer's net cost depends on reclaiming it
+            const inclVat = capex * (1 + wizard.vatRate);
             return (
               <article key={key} className="wizard-option">
                 <h3>{t.t(`wizard.option.${key}`)}</h3>

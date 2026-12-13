@@ -1332,6 +1332,7 @@ export const he = {
   "sizing.show": "הצגה",
   "sizing.showFor": "הצגה של החישוב מ-{date}",
   "errors.code.TOO_MANY_JOBS": "יש כבר חישובים שרצים. אפשר להריץ חישוב נוסף כשאחד מהם יסתיים.",
+  "errors.code.WIZARD_NOT_READY": "האשף לא שלם. ענו או דלגו על כל שאלה לפני החישוב.",
   "errors.code.SIZING_CATALOG":
     "אי אפשר למדוד מהקטלוג: הדגם שנבחר לא פעיל או בלי מחיר במחירון, או שאין במחירון ממיר פעיל עם מחיר.",
   "sizing.missing.priceList": "אין מחירון בתוקף, או שהמחירון שנבחר לא קיים",
