@@ -26,4 +26,6 @@ RUN apk upgrade --no-cache && apk add --no-cache ca-certificates
 COPY --from=caddy /caddy /usr/bin/caddy
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /repo/apps/web/dist /srv
+ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
 EXPOSE 80
