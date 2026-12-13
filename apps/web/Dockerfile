@@ -13,7 +13,7 @@ RUN find apps/web/dist -name '*.map' -delete
 
 # Caddy 2.11.9, built with the two Go modules whose older versions had fixed HIGH advisories. The
 # official 2.11.9 image pins them at the older versions, and apk cannot change a Go binary.
-FROM golang:1.25-alpine AS caddy
+FROM golang:1.26-alpine AS caddy
 WORKDIR /src
 RUN go mod init caddy-build \
   && go get github.com/caddyserver/caddy/v2/cmd/caddy@v2.11.9 \
