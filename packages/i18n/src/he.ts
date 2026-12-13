@@ -2356,6 +2356,7 @@ export const he = {
   "assumption.PROPERTY_PROFILE_PROXY": "אין פרופיל ל{kind}; נעשה שימוש בפרופיל של {propertyType} (הערכה)",
   "assumption.CONSUMPTION_SKIPPED": "נתוני הצריכה דולגו; הצריכה מוערכת מסוג הנכס ומהשטח (הערכה)",
   "assumption.CONSUMPTION_ESTIMATED": 'צריכה שנתית מוערכת: {kwh} קוט"ש (הערכה)',
+  "assumption.SIZE_SKIPPED": "שטח הנכס דולג; הצריכה לפי ברירת מחדל לסוג הנכס (הערכה)",
   "assumption.BILL_TO_KWH": 'החשבון הומר לצריכה בתעריף של {price} אגורות לקוט"ש, לפי {source}',
   "assumption.TIMING_SKIPPED": "זמן הצריכה דולג; נעשה שימוש בפרופיל הטיפוסי של סוג הנכס",
   "assumption.TIMING_PROFILE": "זמן הצריכה ({timing}) מיוצג בפרופיל של {propertyType} (הערכה)",

@@ -208,17 +208,24 @@ describe("sizing wizard: normalize", () => {
     if (plan.input.load.kind === "annual") expect(plan.input.load.annualKwh).toBe(6_400);
     expect(plan.assumptions.map((x) => x.code)).toContain("CONSUMPTION_ESTIMATED");
     expect(plan.confidence).toBe("low");
-    const missing = normalizeWizard(
+    // with the size skipped, a documented default for the property kind is used and labelled an estimate
+    const skippedSize = normalizeWizard(
       SizingWizardAnswers.parse({
         v: 1,
         ...base,
         consumption: { kind: "unknown" },
         size: undefined,
+        skipped: ["size"],
       }),
       project,
       regulation,
     );
-    expect(missing).toMatchObject({ ok: false, code: "SIZE_REQUIRED" });
+    expect(skippedSize.ok).toBe(true);
+    if (skippedSize.ok && skippedSize.input.load.kind === "annual") {
+      expect(skippedSize.input.load.annualKwh).toBe(30_000);
+    }
+    expect(skippedSize.assumptions.map((x) => x.code)).toContain("CONSUMPTION_ESTIMATED");
+    expect(skippedSize.assumptions.map((x) => x.code)).toContain("SIZE_SKIPPED");
   });
 
   it("turns the backup need into a storage floor", () => {

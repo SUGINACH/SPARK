@@ -222,6 +222,7 @@ export type WizardAssumptionCode =
   | "PROPERTY_PROFILE_PROXY"
   | "CONSUMPTION_SKIPPED"
   | "CONSUMPTION_ESTIMATED"
+  | "SIZE_SKIPPED"
   | "BILL_TO_KWH"
   | "TIMING_SKIPPED"
   | "TIMING_PROFILE"
@@ -329,6 +330,17 @@ export const WIZARD_KWH_PER_M2: Record<WizardPropertyKind, number> = {
 };
 /** kWh a year per resident, for a home whose floor area is not known. */
 export const WIZARD_KWH_PER_RESIDENT = 1600;
+/**
+ * A year's consumption by property kind when neither a meter file, an annual total, a bill nor the property's
+ * size is known. An assumption, not a measured value: the result is marked "estimate" and low confidence.
+ */
+export const WIZARD_DEFAULT_ANNUAL_KWH: Record<WizardPropertyKind, number> = {
+  residential: 8_000,
+  business: 30_000,
+  institution: 20_000,
+  agricultural: 50_000,
+  industrial: 100_000,
+};
 
 /** A wide search when no roof or connection limits it; a search bound, not a physical limit. */
 export const WIZARD_WIDE_PV_MAX_KWP = 100;
@@ -538,15 +550,7 @@ export function normalizeWizard(a: SizingWizardAnswers, p: WizardProject, r: Wiz
         ? a.size.residents * WIZARD_KWH_PER_RESIDENT
         : a.size?.floorAreaM2
           ? a.size.floorAreaM2 * WIZARD_KWH_PER_M2[propertyKind]
-          : null;
-    if (!annualKwh) {
-      return fail("SIZE_REQUIRED", "Give the floor area or the number of residents.", {
-        roofKwp: null,
-        connectionKva: null,
-        budgetExVat: null,
-        storageMaxKwh: 0,
-      });
-    }
+          : WIZARD_DEFAULT_ANNUAL_KWH[propertyKind];
     load = {
       kind: "annual",
       annualKwh: Math.round(annualKwh),
@@ -554,6 +558,7 @@ export function normalizeWizard(a: SizingWizardAnswers, p: WizardProject, r: Wiz
     };
     loadKind = "unknown";
     assumption("CONSUMPTION_ESTIMATED", { kwh: Math.round(annualKwh) });
+    if (a.size === undefined && a.skipped.includes("size")) assumption("SIZE_SKIPPED");
   }
 
   // the timing answer chooses a documented typical profile; without it, the property type's profile is used
