@@ -28,6 +28,15 @@ export function AssumptionList({
               ...(a.params?.propertyType
                 ? { propertyType: t.t(`propertyType.${a.params.propertyType}` as MessageKey) }
                 : {}),
+              ...(a.params?.kind ? { kind: t.t(`wizard.property.${a.params.kind}` as MessageKey) } : {}),
+              ...(a.params?.timing ? { timing: t.t(`wizard.timing.${a.params.timing}` as MessageKey) } : {}),
+              ...(a.params?.roofType
+                ? { roofType: t.t(`wizard.roof.${a.params.roofType}` as MessageKey) }
+                : {}),
+              ...(a.params?.shading
+                ? { shading: t.t(`wizard.shading.${a.params.shading}` as MessageKey) }
+                : {}),
+              ...(a.params?.model ? { model: t.t(`metering.${a.params.model}` as MessageKey) } : {}),
             })}
           </li>
         ))}

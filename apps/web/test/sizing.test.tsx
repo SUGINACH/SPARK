@@ -32,6 +32,10 @@ const candidate = (kwp: number, storageKwh: number, npvIls: number) => ({
   totalProfitIls: npvIls * 2,
   annualPvKwh: kwp * 1600,
   selfConsumptionShare: 0.8,
+  billSavingsIls: 12_000,
+  year1IncomeIls: 1_500,
+  batteryKw: storageKwh > 0 ? storageKwh * 0.5 : 0,
+  inverterKva: kwp > 0 ? kwp / 1.3 : 0,
 });
 const result: SizingResult = {
   objective: "npvAtHurdle",

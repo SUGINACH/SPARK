@@ -146,9 +146,14 @@ export function ProjectPage() {
             <Section
               title={t.t("sizing.title")}
               action={
-                <Link className="sp-button sp-button--secondary" to={`/projects/${p.id}/sizing`}>
-                  {t.t("sizing.open")}
-                </Link>
+                <>
+                  <Link className="sp-button sp-button--secondary" to={`/projects/${p.id}/sizing`}>
+                    {t.t("sizing.open")}
+                  </Link>{" "}
+                  <Link className="sp-button sp-button--secondary" to={`/projects/${p.id}/wizard`}>
+                    {t.t("wizard.title")}
+                  </Link>
+                </>
               }
             >
               <p className="sp-muted" style={{ marginBlockStart: 0 }}>

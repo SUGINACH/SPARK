@@ -18,6 +18,8 @@ export function DesignNewPage() {
   // or from a sizing run: its input and the size picked (0 = the best, 1.. = the alternatives)
   const sizingId = from ? null : params.get("sizing");
   const pick = Number(params.get("pick") ?? 0);
+  // a low-confidence wizard result is saved as an estimate
+  const estimate = params.get("estimate") === "1";
   const { api, t } = useApp();
   const toast = useToast();
   const qc = useQueryClient();
@@ -145,7 +147,9 @@ export function DesignNewPage() {
             base
               ? `${base.name} (2)`
               : seed
-                ? t.t("designs.fromSizing", { n: String(count + 1) })
+                ? t.t(estimate ? "designs.fromSizingEstimate" : "designs.fromSizing", {
+                    n: String(count + 1),
+                  })
                 : t.t("designs.defaultName", { n: String(count + 1) })
           }
           roofAreaM2={site?.roofAreaM2 ?? null}

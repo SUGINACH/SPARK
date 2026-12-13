@@ -95,7 +95,15 @@ export function SizingPage() {
 
   return (
     <>
-      <PageHeader title={t.t("sizing.title")} lead={p.title} />
+      <PageHeader
+        title={t.t("sizing.title")}
+        lead={p.title}
+        action={
+          <Link className="sp-button sp-button--quiet" to={`/projects/${projectId}/wizard`}>
+            {t.t("wizard.title")}
+          </Link>
+        }
+      />
       <p style={{ marginBlockEnd: "var(--sp-space-5)" }}>
         <Link to={`/projects/${projectId}?tab=sizing`}>{t.t("designs.back")}</Link>
       </p>

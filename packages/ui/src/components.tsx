@@ -3,6 +3,7 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type RefObject,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
@@ -205,10 +206,13 @@ export function Section({
   title,
   children,
   action,
+  headingRef,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  /** Focuses the heading (a wizard step), so a screen reader announces the new step. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const id = useId();
   return (
@@ -217,7 +221,7 @@ export function Section({
         className="sp-cluster"
         style={{ justifyContent: "space-between", marginBlockEnd: "var(--sp-space-4)" }}
       >
-        <h2 id={id} style={{ margin: 0 }}>
+        <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} style={{ margin: 0 }}>
           {title}
         </h2>
         {action ?? null}
