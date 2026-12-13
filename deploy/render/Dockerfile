@@ -5,8 +5,23 @@
 FROM node:22.23.5-bookworm-slim AS build
 RUN corepack enable
 WORKDIR /repo
-COPY . .
+# The manifests and the install come before the source: a code change does not reinstall the dependencies.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc turbo.json tsconfig.base.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/desktop/package.json apps/desktop/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/sheet-script/package.json apps/sheet-script/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/domain/package.json packages/domain/package.json
+COPY packages/engine-lite/package.json packages/engine-lite/package.json
+COPY packages/engine/package.json packages/engine/package.json
+COPY packages/i18n/package.json packages/i18n/package.json
+COPY packages/regulation/package.json packages/regulation/package.json
+COPY packages/templates/package.json packages/templates/package.json
+COPY packages/ui/package.json packages/ui/package.json
 RUN pnpm install --frozen-lockfile
+COPY . .
 RUN pnpm --filter @spark/api build && pnpm --filter @spark/web build
 # production dependencies only (workspace packages are bundled into dist)
 RUN pnpm --filter @spark/api deploy --prod --legacy /out \

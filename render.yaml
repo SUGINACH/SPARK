@@ -12,6 +12,15 @@ services:
     dockerfilePath: ./deploy/render/Dockerfile
     dockerContext: .
     healthCheckPath: /health
+    # monorepo: only the API, the web app, their packages and the deployment files trigger a build
+    buildFilter:
+      paths:
+        - apps/api/**
+        - apps/web/**
+        - packages/**
+        - deploy/render/**
+        - pnpm-lock.yaml
+        - render.yaml
     envVars:
       - key: NODE_ENV
         value: production
